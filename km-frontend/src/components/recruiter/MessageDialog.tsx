@@ -12,6 +12,8 @@ export type Recipient = { candidateId: string; name: string; job?: string };
 const BODY_MAX = 1000;
 const TITLE_MAX = 60;
 const PARALLEL = 3;
+/** Shown as-is in the help text: they are filled in only when sending */
+const TOKENS = { name: '{name}', job: '{job}' };
 /** The chat allows 60 messages a minute, so one send stays under that */
 export const MAX_RECIPIENTS = 50;
 
@@ -139,8 +141,8 @@ export default function MessageDialog({ recipients, onClose, onSent }: {
                             </div>
                             <div>
                                 <label htmlFor="tpl-body" className={field.label}>{t('templateBody')}</label>
-                                <textarea id="tpl-body" rows={4} value={editing.body} maxLength={BODY_MAX} onChange={(e) => setEditing({ ...editing, body: e.target.value })} placeholder={t('bodyPlaceholder')} className={field.textarea} />
-                                <p className={field.hint}>{t('placeholdersHint')}</p>
+                                <textarea id="tpl-body" rows={4} value={editing.body} maxLength={BODY_MAX} onChange={(e) => setEditing({ ...editing, body: e.target.value })} placeholder={t('bodyPlaceholder', TOKENS)} className={field.textarea} />
+                                <p className={field.hint}>{t('placeholdersHint', TOKENS)}</p>
                             </div>
                             <div className="flex justify-end gap-2">
                                 <button type="button" onClick={() => setEditing(null)} disabled={savingTpl} className={cx(btn.secondary, 'h-9')}>{t('cancel')}</button>
@@ -181,10 +183,10 @@ export default function MessageDialog({ recipients, onClose, onSent }: {
                         value={body}
                         maxLength={BODY_MAX}
                         onChange={(e) => { setBody(e.target.value); setPicked(''); }}
-                        placeholder={t('bodyPlaceholder')}
+                        placeholder={t('bodyPlaceholder', TOKENS)}
                         className={field.textarea}
                     />
-                    <p className={field.hint}>{t('placeholdersHint')}</p>
+                    <p className={field.hint}>{t('placeholdersHint', TOKENS)}</p>
                 </section>
 
                 {body.trim() && first && (
