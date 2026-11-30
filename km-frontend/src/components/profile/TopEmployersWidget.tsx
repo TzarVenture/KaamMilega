@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { ArrowSquareOutIcon, BuildingOfficeIcon, CaretRightIcon, CheckCircleIcon } from '@phosphor-icons/react';
 import api from '@/lib/axios';
 import { HiringCompany, companiesFromApi } from '@/lib/constants/companies';
@@ -18,6 +19,7 @@ export const TopEmployersWidget: React.FC<TopEmployersWidgetProps> = ({
     limit = 3,
     className = '',
 }) => {
+    const t = useTranslations('profileForms');
     // Registered employers only. Without a `companies` prop the widget loads them itself, and it
     // renders nothing when there are none (no showcase list or invented ratings).
     const [loaded, setLoaded] = React.useState<HiringCompany[] | null>(null);
@@ -41,13 +43,13 @@ export const TopEmployersWidget: React.FC<TopEmployersWidgetProps> = ({
             <div className="flex justify-between items-center mb-4">
                 <div className="flex items-center gap-2">
                     <BuildingOfficeIcon size={20} className="text-km-text-secondary" aria-hidden="true" />
-                    <h3 className="font-semibold text-km-heading text-base">Top Employers</h3>
+                    <h3 className="font-semibold text-km-heading text-base">{t('topEmployers.title')}</h3>
                 </div>
                 <Link
                     href="/jobs"
                     className="text-xs font-bold text-km-heading hover:text-km-primary-dark hover:underline inline-flex items-center gap-0.5 dark:hover:text-km-link"
                 >
-                    <span>Browse Jobs</span>
+                    <span>{t('topEmployers.browseJobs')}</span>
                     <CaretRightIcon weight="bold" size={14} />
                 </Link>
             </div>
@@ -75,7 +77,7 @@ export const TopEmployersWidget: React.FC<TopEmployersWidgetProps> = ({
                                             {comp.name}
                                         </Link>
                                         {comp.verified && (
-                                            <span title="Verified employer" className="shrink-0 text-blue-500 dark:text-blue-400">
+                                            <span title={t('topEmployers.verified')} className="shrink-0 text-blue-500 dark:text-blue-400">
                                                 <CheckCircleIcon weight="fill" size={13} className="fill-blue-500 text-white" />
                                             </span>
                                         )}
@@ -90,7 +92,7 @@ export const TopEmployersWidget: React.FC<TopEmployersWidgetProps> = ({
                             </div>
 
                             <Link href={searchHref} className="w-full h-9 px-3 bg-km-surface-card hover:bg-km-primary text-km-heading hover:text-white border border-km-border hover:border-km-primary rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1">
-                                <span>View jobs</span>
+                                <span>{t('topEmployers.viewJobs')}</span>
                                 <ArrowSquareOutIcon size={12} aria-hidden="true" />
                             </Link>
                         </div>

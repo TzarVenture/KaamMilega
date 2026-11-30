@@ -4,6 +4,7 @@ import { useState, useEffect, useId } from 'react';
 import api from '@/lib/axios';
 import ModalWrapper from '@/components/ui/ModalWrapper';
 import { notify } from "@/lib/notify";
+import { useTranslations } from 'next-intl';
 
 interface SkillModalProps {
     isOpen: boolean;
@@ -12,6 +13,7 @@ interface SkillModalProps {
 }
 
 const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
+    const t = useTranslations('profileForms');
     const [searchQuery, setSearchQuery] = useState('');
     const [results, setResults] = useState<{ id: string; name: string }[]>([]);
     const [loading, setLoading] = useState(false);
@@ -34,7 +36,7 @@ const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
                 setActive(-1);
             } catch (error) {
                 console.error("Failed to fetch skills:", error);
-                notify.error(error, "Skills couldn’t be searched. Please try again.");
+                notify.error(error, t('skill.searchFailed'));
             } finally {
                 setLoading(false);
             }
@@ -42,7 +44,7 @@ const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
 
         const timer = setTimeout(fetchSkills, 300);
         return () => clearTimeout(timer);
-    }, [searchQuery]);
+    }, [searchQuery, t]);
 
     const handleSelectSkill = async (skillName: string) => {
         setSaving(true);
@@ -50,17 +52,17 @@ const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
             const response = await api.post('/user/skill', { skill_name: skillName });
             onSuccess(response);
             onClose();
-            notify.success("Skill added");
+            notify.success(t('skill.added'));
         } catch (error) {
             console.error("Failed to add skill:", error);
-            notify.error(error, "Could not add this skill. Please try again.");
+            notify.error(error, t('skill.addFailed'));
         } finally {
             setSaving(false);
         }
     };
 
     return (
-        <ModalWrapper isOpen={isOpen} onClose={onClose} title="Add Skill">
+        <ModalWrapper isOpen={isOpen} onClose={onClose} title={t('skill.title')}>
             <div className="space-y-4 relative">
                 {saving && (
                     <div className="absolute inset-0 bg-km-surface-card/50 z-20 flex items-center justify-center rounded-xl">
@@ -68,7 +70,7 @@ const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
                     </div>
                 )}
 
-                <p className="text-sm text-km-text-secondary">Search for a skill to add to your profile. (Pre-defined skills only)</p>
+                <p className="text-sm text-km-text-secondary">{t('skill.intro')}</p>
                 <div className="relative">
                     <MagnifyingGlassIcon weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 text-km-text-muted" size={18} />
                     <input
@@ -78,7 +80,7 @@ const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
                         aria-controls={listId}
                         aria-autocomplete="list"
                         aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-                        aria-label="Search skills"
+                        aria-label={t('skill.searchLabel')}
                         onKeyDown={(e) => {
                             if (!results.length) return;
                             if (e.key === 'ArrowDown') {
@@ -93,14 +95,14 @@ const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
                             }
                         }}
                         autoFocus
-                        placeholder="Ex: React, Go, Project Management..."
+                        placeholder={t('skill.placeholder')}
                         className="w-full px-10 py-3 border border-km-border rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
                 </div>
 
-                <div id={listId} role="listbox" aria-label="Skills" className="min-h-50 max-h-75 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+                <div id={listId} role="listbox" aria-label={t('skill.listLabel')} className="min-h-50 max-h-75 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
                     {loading && (
                         <div className="flex items-center justify-center py-8">
                             <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-km-primary"></div>
@@ -109,7 +111,7 @@ const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
 
                     {!loading && searchQuery.length >= 2 && results.length === 0 && (
                         <div className="text-center py-8 text-km-text-muted text-sm">
-                            No skills found matching &ldquo;{searchQuery}&rdquo;
+                            {t('skill.noResults', { query: searchQuery })}
                         </div>
                     )}
 
@@ -133,7 +135,7 @@ const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
 
                     {searchQuery.length < 2 && !loading && (
                         <div className="text-center py-8 text-km-text-muted text-sm">
-                            Type at least 2 characters to search
+                            {t('skill.minChars')}
                         </div>
                     )}
                 </div>
@@ -144,7 +146,7 @@ const SkillModal = ({ isOpen, onClose, onSuccess }: SkillModalProps) => {
                         onClick={onClose}
                         className="px-6 py-2 border border-km-border text-km-text-primary rounded-xl font-medium hover:bg-km-surface transition-colors"
                     >
-                        Close
+                        {t('common.close')}
                     </button>
                 </div>
             </div>

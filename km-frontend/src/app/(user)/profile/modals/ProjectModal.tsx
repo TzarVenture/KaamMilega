@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/axios';
 import ModalWrapper from '@/components/ui/ModalWrapper';
 import { errorText } from "@/lib/notify";
+import { useFormatter, useTranslations } from 'next-intl';
 
 interface ProjectModalProps {
     isOpen: boolean;
@@ -61,6 +62,10 @@ function formatDate(month: string, year: string): string {
 }
 
 const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModalProps) => {
+    const t = useTranslations('profileForms');
+    const format = useFormatter();
+    // Labels follow the user's language; stored values (MONTHS) stay unchanged.
+    const monthLabel = (index: number) => format.dateTime(new Date(2000, index, 1), { month: 'long' });
     const isEditMode = Boolean(projectToEdit);
 
     const [title, setTitle] = useState('');
@@ -140,7 +145,7 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
         setError(null);
 
         if (!title.trim()) {
-            setError('Please enter a project title');
+            setError(t('project.titleRequired'));
             return;
         }
 
@@ -178,7 +183,7 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
         } catch (err: any) {
             console.error('Failed to save project:', err);
             setError(
-                errorText(err, 'Failed to save project. Please try again.')
+                errorText(err, t('project.saveFailed'))
             );
         } finally {
             setLoading(false);
@@ -189,7 +194,7 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
         <ModalWrapper
             isOpen={isOpen}
             onClose={onClose}
-            title={isEditMode ? 'Edit Project' : 'Add Project'}
+            title={isEditMode ? t('project.editTitle') : t('project.addTitle')}
         >
             <form onSubmit={handleSubmit} className="space-y-4">
                 {error && (
@@ -201,12 +206,12 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                 {/* Project Title */}
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Project / Work Name <span className="text-red-500 dark:text-red-400">*</span>
+                        {t('project.nameLabel')} <span className="text-red-500 dark:text-red-400">*</span>
                     </label>
                     <input
                         type="text"
                         required
-                        placeholder="Ex: KaamMilega Mobile App, Modular Kitchen Woodwork, Brand Campaign"
+                        placeholder={t('project.namePlaceholder')}
                         className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-sm text-gray-800"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
@@ -216,11 +221,11 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                 {/* Associated With */}
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Associated With (Optional)
+                        {t('project.associatedLabel')}
                     </label>
                     <input
                         type="text"
-                        placeholder="Ex: Freelance, TCS, Self-employed, or Client Name"
+                        placeholder={t('project.associatedPlaceholder')}
                         className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-sm text-gray-800"
                         value={associatedWith}
                         onChange={(e) => setAssociatedWith(e.target.value)}
@@ -232,7 +237,7 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                     {/* Start Date */}
                     <div>
                         <label className="block text-sm font-semibold text-gray-700 mb-1">
-                            Start Date
+                            {t('common.startDate')}
                         </label>
                         <div className="grid grid-cols-2 gap-2">
                             <select
@@ -240,10 +245,10 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                                 onChange={(e) => setStartMonth(e.target.value)}
                                 className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-xs sm:text-sm text-gray-800 bg-km-surface-card"
                             >
-                                <option value="">Month</option>
-                                {MONTHS.map((m) => (
+                                <option value="">{t('common.month')}</option>
+                                {MONTHS.map((m, i) => (
                                     <option key={m.value} value={m.value}>
-                                        {m.label}
+                                        {monthLabel(i)}
                                     </option>
                                 ))}
                             </select>
@@ -252,7 +257,7 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                                 onChange={(e) => setStartYear(e.target.value)}
                                 className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-xs sm:text-sm text-gray-800 bg-km-surface-card"
                             >
-                                <option value="">Year</option>
+                                <option value="">{t('common.year')}</option>
                                 {YEARS.map((y) => (
                                     <option key={y} value={y}>
                                         {y}
@@ -265,13 +270,13 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                     {/* End Date */}
                     <div>
                         <label className="block text-sm font-semibold text-gray-700 mb-1">
-                            End Date
+                            {t('common.endDate')}
                         </label>
                         {isCurrent ? (
                             <div className="w-full px-3.5 py-2.5 bg-blue-50 border border-blue-200 rounded-xl text-km-heading font-bold text-xs sm:text-sm flex items-center justify-between">
-                                <span>Present</span>
+                                <span>{t('common.present')}</span>
                                 <span className="text-[10px] bg-blue-200 text-km-heading px-2 py-0.5 rounded-full font-semibold">
-                                    Ongoing
+                                    {t('project.ongoing')}
                                 </span>
                             </div>
                         ) : (
@@ -281,10 +286,10 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                                     onChange={(e) => setEndMonth(e.target.value)}
                                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-xs sm:text-sm text-gray-800 bg-km-surface-card"
                                 >
-                                    <option value="">Month</option>
-                                    {MONTHS.map((m) => (
+                                    <option value="">{t('common.month')}</option>
+                                    {MONTHS.map((m, i) => (
                                         <option key={m.value} value={m.value}>
-                                            {m.label}
+                                            {monthLabel(i)}
                                         </option>
                                     ))}
                                 </select>
@@ -293,7 +298,7 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                                     onChange={(e) => setEndYear(e.target.value)}
                                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-xs sm:text-sm text-gray-800 bg-km-surface-card"
                                 >
-                                    <option value="">Year</option>
+                                    <option value="">{t('common.year')}</option>
                                     {YEARS.map((y) => (
                                         <option key={y} value={y}>
                                             {y}
@@ -313,17 +318,17 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                         onChange={(e) => handleToggleCurrent(e.target.checked)}
                         className="w-4 h-4 rounded text-km-heading focus:ring-km-primary/20 border-gray-300 cursor-pointer"
                     />
-                    <span>I am currently working on this project</span>
+                    <span>{t('project.currentlyWorking')}</span>
                 </label>
 
                 {/* Project URL */}
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Project URL (Optional)
+                        {t('project.urlLabel')}
                     </label>
                     <input
                         type="url"
-                        placeholder="https://example.com, GitHub, Google Drive, or Demo link"
+                        placeholder={t('project.urlPlaceholder')}
                         className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-sm text-gray-800"
                         value={projectUrl}
                         onChange={(e) => setProjectUrl(e.target.value)}
@@ -333,11 +338,11 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                 {/* Description */}
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Description
+                        {t('project.descriptionLabel')}
                     </label>
                     <textarea
                         rows={3}
-                        placeholder="Describe your role, responsibilities, tools used, or client results..."
+                        placeholder={t('project.descriptionPlaceholder')}
                         className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-sm text-gray-800"
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
@@ -347,11 +352,11 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                 {/* Skills Tags */}
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Skills Used (Comma separated, optional)
+                        {t('project.skillsLabel')}
                     </label>
                     <input
                         type="text"
-                        placeholder="Ex: React, Go, MongoDB, Carpentry, Customer Handling"
+                        placeholder={t('project.skillsPlaceholder')}
                         className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-sm text-gray-800"
                         value={skills}
                         onChange={(e) => setSkills(e.target.value)}
@@ -365,7 +370,7 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                         onClick={onClose}
                         className="px-5 py-2 border border-gray-300 text-gray-700 rounded-full text-sm font-semibold hover:bg-gray-50 transition-colors"
                     >
-                        Cancel
+                        {t('common.cancel')}
                     </button>
                     <button
                         type="submit"
@@ -373,10 +378,10 @@ const ProjectModal = ({ isOpen, projectToEdit, onClose, onSuccess }: ProjectModa
                         className="px-6 py-2 bg-km-primary hover:bg-km-primary-dark disabled:bg-gray-300 text-white rounded-full text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
                     >
                         {loading
-                            ? 'Saving...'
+                            ? t('common.saving')
                             : isEditMode
-                            ? 'Update Project'
-                            : 'Save Project'}
+                            ? t('project.update')
+                            : t('project.save')}
                     </button>
                 </div>
             </form>

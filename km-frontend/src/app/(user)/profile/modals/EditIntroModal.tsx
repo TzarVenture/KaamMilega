@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import ModalWrapper from '@/components/ui/ModalWrapper';
 import api from '@/lib/axios';
 import { notify } from "@/lib/notify";
+import { useTranslations } from 'next-intl';
 
 interface EditIntroModalProps {
     isOpen: boolean;
@@ -11,6 +12,7 @@ interface EditIntroModalProps {
 }
 
 const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProps) => {
+    const t = useTranslations('profileForms');
     const [formData, setFormData] = useState({
         first_name: '',
         last_name: '',
@@ -53,24 +55,24 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
             const response = await api.patch('/user/profile', { ...formData, city: formData.city.trim() });
             onSuccess(response);
             onClose();
-            notify.success("Profile intro saved");
+            notify.success(t('intro.saved'));
         } catch (error) {
             console.error('Failed to update intro:', error);
-            notify.error(error, "Could not save your intro. Please try again.");
+            notify.error(error, t('intro.saveFailed'));
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <ModalWrapper isOpen={isOpen} onClose={onClose} title="Edit Intro">
+        <ModalWrapper isOpen={isOpen} onClose={onClose} title={t('intro.title')}>
             <form onSubmit={handleSubmit} className="space-y-6">
-                <p className="text-xs text-gray-500 font-medium">* Indicates required</p>
+                <p className="text-xs text-gray-500 font-medium">{t('intro.requiredNote')}</p>
 
                 {/* Name Row */}
                 <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
-                        <label className="text-sm text-gray-600">First Name*</label>
+                        <label className="text-sm text-gray-600">{t('intro.firstName')}*</label>
                         <input
                             type="text"
                             required
@@ -80,7 +82,7 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
                         />
                     </div>
                     <div className="space-y-1">
-                        <label className="text-sm text-gray-600">Last Name*</label>
+                        <label className="text-sm text-gray-600">{t('intro.lastName')}*</label>
                         <input
                             type="text"
                             required
@@ -93,7 +95,7 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
 
                 {/* Additional Name */}
                 <div className="space-y-1">
-                    <label className="text-sm text-gray-600">Additional Name</label>
+                    <label className="text-sm text-gray-600">{t('intro.additionalName')}</label>
                     <input
                         type="text"
                         value={formData.additional_name}
@@ -104,25 +106,25 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
 
                 {/* Pronouns */}
                 <div className="space-y-1">
-                    <label className="text-sm text-gray-600">Pronouns</label>
+                    <label className="text-sm text-gray-600">{t('intro.pronouns')}</label>
                     <select
                         className="w-full border border-gray-300 rounded-xl p-2.5 bg-km-surface-card focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none appearance-none cursor-pointer"
                         value={formData.pronouns}
                         onChange={(e) => setFormData({ ...formData, pronouns: e.target.value })}
                     >
-                        <option value="">Please Select</option>
-                        <option value="he/him">He/Him</option>
-                        <option value="she/her">She/Her</option>
-                        <option value="they/them">They/Them</option>
+                        <option value="">{t('intro.pronounsSelect')}</option>
+                        <option value="he/him">{t('intro.heHim')}</option>
+                        <option value="she/her">{t('intro.sheHer')}</option>
+                        <option value="they/them">{t('intro.theyThem')}</option>
                     </select>
                     <p className="text-xs text-gray-500 pt-1">
-                        Let others know how to refer to you. <span className="text-km-heading font-semibold cursor-pointer hover:underline">Learn More About Gender Pronouns.</span>
+                        {t('intro.pronounsHelp')} <span className="text-km-heading font-semibold cursor-pointer hover:underline">{t('intro.pronounsLearnMore')}</span>
                     </p>
                 </div>
 
                 {/* Headline */}
                 <div className="space-y-1">
-                    <label className="text-sm text-gray-600">Headline*</label>
+                    <label className="text-sm text-gray-600">{t('intro.headline')}*</label>
                     <textarea
                         required
                         rows={2}
@@ -134,14 +136,14 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
 
                 {/* City: where the member wants to work; used for job matches and the profile score */}
                 <div className="space-y-1">
-                    <label htmlFor="intro-city" className="text-sm text-gray-600">City</label>
+                    <label htmlFor="intro-city" className="text-sm text-gray-600">{t('intro.city')}</label>
                     <input
                         id="intro-city"
                         type="text"
                         list="intro-city-list"
                         autoComplete="address-level2"
                         value={formData.city}
-                        placeholder="e.g. Pune"
+                        placeholder={t('intro.cityPlaceholder')}
                         className="w-full border border-gray-300 rounded-xl p-2.5 focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none transition-all"
                         onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                     />
@@ -157,7 +159,7 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
                         disabled={loading}
                         className="bg-km-primary hover:bg-km-primary-dark text-white font-semibold py-2.5 px-6 rounded-xl transition-colors shadow-sm disabled:opacity-50"
                     >
-                        {loading ? 'Saving...' : 'Save'}
+                        {loading ? t('common.saving') : t('common.save')}
                     </button>
                 </div>
             </form>

@@ -6,6 +6,7 @@ import CustomImage from '@/components/ui/CustomImage';
 import ImageCropper from '@/components/ui/ImageCropper';
 import { notify } from "@/lib/notify";
 import { uploadFile, UPLOAD_LIMITS } from '@/lib/upload';
+import { useTranslations } from 'next-intl';
 
 interface ProfilePhotoModalProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ interface ProfilePhotoModalProps {
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
 
 const ProfilePhotoModal = ({ isOpen, onClose, imageUrl, onSuccess }: ProfilePhotoModalProps) => {
+  const t = useTranslations('profileForms');
   const [loading, setLoading] = useState(false);
   // The photo being cropped, before it is uploaded
   const [picked, setPicked] = useState<File | null>(null);
@@ -34,11 +36,11 @@ const ProfilePhotoModal = ({ isOpen, onClose, imageUrl, onSuccess }: ProfilePhot
     e.target.value = '';
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
-      notify.error("Please choose a JPG, PNG or WebP photo.");
+      notify.error(t('photo.wrongType'));
       return;
     }
     if (file.size > MAX_SOURCE_BYTES) {
-      notify.error("This photo is over 15 MB. Please choose a smaller one.");
+      notify.error(t('photo.tooLarge'));
       return;
     }
     setPicked(file);
@@ -46,7 +48,7 @@ const ProfilePhotoModal = ({ isOpen, onClose, imageUrl, onSuccess }: ProfilePhot
 
   const saveCropped = async (cropped: File) => {
     if (cropped.size > UPLOAD_LIMITS.avatar) {
-      notify.error("This photo is still too large. Please choose a smaller one.");
+      notify.error(t('photo.stillTooLarge'));
       return;
     }
     setLoading(true);
@@ -56,31 +58,31 @@ const ProfilePhotoModal = ({ isOpen, onClose, imageUrl, onSuccess }: ProfilePhot
       onSuccess(userResponse);
       setPicked(null);
       onClose();
-      notify.success("Profile photo updated");
+      notify.success(t('photo.updated'));
     } catch (error) {
-      notify.error(error, "Could not update your profile photo. Please try again.");
+      notify.error(error, t('photo.updateFailed'));
     } finally {
       setLoading(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!confirm("Remove your profile photo?")) return;
+    if (!confirm(t('photo.confirmRemove'))) return;
     setLoading(true);
     try {
       const response = await api.patch('/user/profile', { profile_image: "" });
       onSuccess(response);
       onClose();
-      notify.success("Profile photo removed");
+      notify.success(t('photo.removed'));
     } catch (error) {
-      notify.error(error, "Could not remove your profile photo. Please try again.");
+      notify.error(error, t('photo.removeFailed'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <ModalWrapper isOpen={isOpen} onClose={close} title={picked ? "Crop your photo" : "Profile photo"}>
+    <ModalWrapper isOpen={isOpen} onClose={close} title={picked ? t('photo.cropTitle') : t('photo.title')}>
       <input
         type="file"
         ref={fileInputRef}
@@ -91,7 +93,7 @@ const ProfilePhotoModal = ({ isOpen, onClose, imageUrl, onSuccess }: ProfilePhot
 
       {picked ? (
         <div className="py-2">
-          <p className="mb-4 text-sm text-km-text-secondary text-center">Drag to move the photo and use the slider to zoom.</p>
+          <p className="mb-4 text-sm text-km-text-secondary text-center">{t('photo.cropHelp')}</p>
           <ImageCropper file={picked} busy={loading} onCancel={() => setPicked(null)} onCrop={saveCropped} />
         </div>
       ) : (
@@ -104,7 +106,7 @@ const ProfilePhotoModal = ({ isOpen, onClose, imageUrl, onSuccess }: ProfilePhot
 
           <div className="relative w-72 h-72 md:w-80 md:h-80 rounded-full overflow-hidden bg-[#071A4D] flex items-center justify-center shadow-inner">
             {imageUrl ? (
-              <CustomImage src={imageUrl} alt="Profile" className="w-full h-full object-cover" />
+              <CustomImage src={imageUrl} alt={t('photo.alt')} className="w-full h-full object-cover" />
             ) : (
               <CameraIcon size={64} className="text-white/60" aria-hidden="true" />
             )}
@@ -117,14 +119,14 @@ const ProfilePhotoModal = ({ isOpen, onClose, imageUrl, onSuccess }: ProfilePhot
               className="btn-primary h-10 px-4 text-sm"
             >
               <CameraIcon size={18} aria-hidden="true" />
-              {imageUrl ? "Change photo" : "Add photo"}
+              {imageUrl ? t('photo.changePhoto') : t('photo.addPhoto')}
             </button>
 
             {imageUrl && (
               <button
                 type="button"
                 onClick={handleDelete}
-                aria-label="Remove photo"
+                aria-label={t('photo.removePhoto')}
                 className="p-3 bg-km-surface text-km-text-secondary rounded-xl hover:bg-red-50 hover:text-red-600 transition-colors dark:hover:bg-red-950/40 dark:hover:text-red-400"
               >
                 <TrashIcon size={20} />

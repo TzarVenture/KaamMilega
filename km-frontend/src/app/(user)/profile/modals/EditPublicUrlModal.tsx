@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { CheckCircleIcon, CheckIcon, CircleNotchIcon, CopyIcon, GlobeIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react';
 import api from '@/lib/axios';
 import { notify } from "@/lib/notify";
+import { useTranslations } from 'next-intl';
 
 interface Props {
     isOpen: boolean;
@@ -18,6 +19,7 @@ export const EditPublicUrlModal: React.FC<Props> = ({
     currentUsername,
     onUpdated,
 }) => {
+    const t = useTranslations('profileForms');
     const [username, setUsername] = useState(currentUsername || '');
     const [checking, setChecking] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -48,7 +50,7 @@ export const EditPublicUrlModal: React.FC<Props> = ({
         if (trimmed.length < 3) {
             setAvailability({
                 available: false,
-                message: 'Must be between 3 and 30 characters'
+                message: t('publicUrl.lengthError')
             });
             setChecking(false);
             return;
@@ -58,7 +60,7 @@ export const EditPublicUrlModal: React.FC<Props> = ({
         if (!validRegex.test(trimmed)) {
             setAvailability({
                 available: false,
-                message: 'Only lowercase letters, numbers, and hyphens allowed (cannot start/end with a hyphen)'
+                message: t('publicUrl.formatError')
             });
             setChecking(false);
             return;
@@ -67,7 +69,7 @@ export const EditPublicUrlModal: React.FC<Props> = ({
         if (trimmed === currentUsername?.toLowerCase()) {
             setAvailability({
                 available: true,
-                message: 'This is your current URL'
+                message: t('publicUrl.current')
             });
             setChecking(false);
             return;
@@ -82,10 +84,10 @@ export const EditPublicUrlModal: React.FC<Props> = ({
                 };
                 setAvailability({
                     available: Boolean(res?.available),
-                    message: res?.message || (res?.available ? 'Available' : 'Unavailable')
+                    message: res?.message || (res?.available ? t('publicUrl.available') : t('publicUrl.unavailable'))
                 });
             } catch (err: unknown) {
-                const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : 'Error checking availability';
+                const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : t('publicUrl.checkFailed');
                 setAvailability({
                     available: false,
                     message: msg
@@ -100,7 +102,7 @@ export const EditPublicUrlModal: React.FC<Props> = ({
                 clearTimeout(checkTimerRef.current);
             }
         };
-    }, [username, isOpen, currentUsername]);
+    }, [username, isOpen, currentUsername, t]);
 
     if (!isOpen) return null;
 
@@ -129,11 +131,11 @@ export const EditPublicUrlModal: React.FC<Props> = ({
             const res = (await api.patch('/user/username', { username: trimmed })) as {
                 message?: string;
             };
-            notify.success(res?.message || 'Custom profile URL updated successfully');
+            notify.success(res?.message || t('publicUrl.updated'));
             onUpdated(trimmed);
             onClose();
         } catch (err: unknown) {
-            const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : 'Failed to update URL';
+            const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : t('publicUrl.updateFailed');
             notify.error(msg);
         } finally {
             setSaving(false);
@@ -153,14 +155,14 @@ export const EditPublicUrlModal: React.FC<Props> = ({
                     <div className="flex items-center gap-2.5">
                         <GlobeIcon size={22} className="text-km-heading" aria-hidden="true" />
                         <div>
-                            <h3 className="text-base font-bold text-slate-900">Edit Custom URL</h3>
-                            <p className="text-xs text-slate-500 font-medium">Personalize your public profile link</p>
+                            <h3 className="text-base font-bold text-slate-900">{t('publicUrl.title')}</h3>
+                            <p className="text-xs text-slate-500 font-medium">{t('publicUrl.subtitle')}</p>
                         </div>
                     </div>
                     <button 
                         onClick={onClose}
                         className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                        aria-label="Close modal"
+                        aria-label={t('common.close')}
                     >
                         <XIcon weight="bold" size={18} />
                     </button>
@@ -170,7 +172,7 @@ export const EditPublicUrlModal: React.FC<Props> = ({
                 <form onSubmit={handleSave} className="p-6 space-y-5">
                     <div>
                         <label className="block text-xs font-bold text-slate-700 mb-2">
-                            Public Profile Link
+                            {t('publicUrl.label')}
                         </label>
                         
                         <div className="flex items-center rounded-2xl border border-slate-200 bg-slate-50/80 focus-within:border-km-primary focus-within:ring-2 focus-within:ring-blue-100 transition-all overflow-hidden p-1">
@@ -212,7 +214,7 @@ export const EditPublicUrlModal: React.FC<Props> = ({
                     {/* Preview Box */}
                     <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100/80 flex items-center justify-between">
                         <div className="min-w-0 pr-2">
-                            <p className="text-xs font-bold text-blue-900/70">Your Public URL</p>
+                            <p className="text-xs font-bold text-blue-900/70">{t('publicUrl.preview')}</p>
                             <p className="text-xs font-bold text-km-heading truncate mt-0.5">
                                 kaammilega.com/profile/{username.trim() || 'your-name'}
                             </p>
@@ -225,12 +227,12 @@ export const EditPublicUrlModal: React.FC<Props> = ({
                             {copied ? (
                                 <>
                                     <CheckIcon weight="bold" size={12} className="text-emerald-500 dark:text-emerald-400" />
-                                    <span>Copied</span>
+                                    <span>{t('publicUrl.copied')}</span>
                                 </>
                             ) : (
                                 <>
                                     <CopyIcon weight="bold" size={12} />
-                                    <span>Copy</span>
+                                    <span>{t('publicUrl.copy')}</span>
                                 </>
                             )}
                         </button>
@@ -238,10 +240,10 @@ export const EditPublicUrlModal: React.FC<Props> = ({
 
                     {/* Guidelines */}
                     <div className="rounded-xl p-3 bg-slate-50 border border-slate-200/70 text-[11px] text-slate-500 space-y-1">
-                        <p className="font-bold text-slate-700">URL Guidelines:</p>
-                        <p>• Must be between 3 and 30 characters.</p>
-                        <p>• Use lowercase letters, numbers, and hyphens only.</p>
-                        <p>• Cannot start or end with a hyphen.</p>
+                        <p className="font-bold text-slate-700">{t('publicUrl.rulesTitle')}</p>
+                        <p>• {t('publicUrl.ruleLength')}</p>
+                        <p>• {t('publicUrl.ruleChars')}</p>
+                        <p>• {t('publicUrl.ruleHyphen')}</p>
                     </div>
 
                     {/* Actions */}
@@ -251,7 +253,7 @@ export const EditPublicUrlModal: React.FC<Props> = ({
                             onClick={onClose}
                             className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
-                            Cancel
+                            {t('common.cancel')}
                         </button>
                         <button
                             type="submit"
@@ -259,7 +261,7 @@ export const EditPublicUrlModal: React.FC<Props> = ({
                             className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-km-primary hover:bg-km-primary-dark transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
                         >
                             {saving && <CircleNotchIcon weight="bold" size={14} className="animate-spin" />}
-                            <span>Save URL</span>
+                            <span>{t('publicUrl.save')}</span>
                         </button>
                     </div>
                 </form>

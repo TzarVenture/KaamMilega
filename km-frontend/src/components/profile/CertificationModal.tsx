@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckIcon, FileTextIcon, SpinnerGapIcon, UploadSimpleIcon, XIcon } from '@phosphor-icons/react';
+import { useTranslations } from 'next-intl';
 import ModalWrapper from '@/components/ui/ModalWrapper';
 import { credentialsApi, type Certification, type CertificationInput } from '@/lib/api/credentials';
 import { notify } from '@/lib/notify';
@@ -22,6 +23,7 @@ export default function CertificationModal({ cert, open, skills, onClose, onSave
   onClose: () => void;
   onSaved: () => void | Promise<void>;
 }) {
+  const t = useTranslations('profileForms');
   const [form, setForm] = useState<CertificationInput>(empty);
   const [fileName, setFileName] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -39,8 +41,8 @@ export default function CertificationModal({ cert, open, skills, onClose, onSave
           }
         : empty,
     );
-    setFileName(cert?.file_id ? 'Uploaded file' : '');
-  }, [open, cert]);
+    setFileName(cert?.file_id ? t('certificate.uploadedFile') : '');
+  }, [open, cert, t]);
 
   const set = <K extends keyof CertificationInput>(k: K, v: CertificationInput[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -49,7 +51,7 @@ export default function CertificationModal({ cert, open, skills, onClose, onSave
     e.target.value = '';
     if (!file) return;
     if (file.size > UPLOAD_LIMITS.certificate) {
-      notify.error('This file is over 5 MB. Please choose a smaller one.');
+      notify.error(t('certificate.tooLarge'));
       return;
     }
     setUploading(true);
@@ -58,7 +60,7 @@ export default function CertificationModal({ cert, open, skills, onClose, onSave
       set('file_id', up.id);
       setFileName(file.name);
     } catch (err) {
-      notify.error(err, "Couldn't upload the file");
+      notify.error(err, t('certificate.uploadFailed'));
     } finally {
       setUploading(false);
     }
@@ -76,49 +78,49 @@ export default function CertificationModal({ cert, open, skills, onClose, onSave
     setSaving(true);
     try {
       const saved = cert ? await credentialsApi.updateCertification(cert.id, form) : await credentialsApi.addCertification(form);
-      notify.success(saved.status === 'pending' ? 'Saved and sent for review' : 'Certificate saved');
+      notify.success(saved.status === 'pending' ? t('certificate.sentForReview') : t('certificate.saved'));
       await onSaved();
     } catch (err) {
-      notify.error(err, "Couldn't save the certificate");
+      notify.error(err, t('certificate.saveFailed'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <ModalWrapper isOpen={open} onClose={() => !saving && onClose()} title={cert ? 'Edit certificate' : 'Add certificate'}>
+    <ModalWrapper isOpen={open} onClose={() => !saving && onClose()} title={cert ? t('certificate.editTitle') : t('certificate.addTitle')}>
       <form onSubmit={submit} className="space-y-4">
         <div>
-          <label htmlFor="cert-name" className={label}>Name</label>
-          <input id="cert-name" className={input} value={form.name} maxLength={120} onChange={(e) => set('name', e.target.value)} placeholder="For example: Wireman licence" required />
+          <label htmlFor="cert-name" className={label}>{t('certificate.name')}</label>
+          <input id="cert-name" className={input} value={form.name} maxLength={120} onChange={(e) => set('name', e.target.value)} placeholder={t('certificate.namePh')} required />
         </div>
         <div>
-          <label htmlFor="cert-issuer" className={label}>Issued by</label>
-          <input id="cert-issuer" className={input} value={form.issuer} maxLength={120} onChange={(e) => set('issuer', e.target.value)} placeholder="For example: ITI Pune, NSDC, Google" required />
+          <label htmlFor="cert-issuer" className={label}>{t('certificate.issuer')}</label>
+          <input id="cert-issuer" className={input} value={form.issuer} maxLength={120} onChange={(e) => set('issuer', e.target.value)} placeholder={t('certificate.issuerPh')} required />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label htmlFor="cert-issued" className={label}>Issue month</label>
+            <label htmlFor="cert-issued" className={label}>{t('certificate.issued')}</label>
             <input id="cert-issued" type="month" className={input} value={form.issued_on} max={thisMonth} onChange={(e) => set('issued_on', e.target.value)} required />
           </div>
           <div>
-            <label htmlFor="cert-expires" className={label}>Expiry month <span className="font-normal text-km-text-secondary">(if any)</span></label>
+            <label htmlFor="cert-expires" className={label}>{t('certificate.expires')} <span className="font-normal text-km-text-secondary">{t('certificate.ifAny')}</span></label>
             <input id="cert-expires" type="month" className={input} value={form.expires_on} min={form.issued_on || undefined} onChange={(e) => set('expires_on', e.target.value)} />
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label htmlFor="cert-id" className={label}>Credential ID</label>
+            <label htmlFor="cert-id" className={label}>{t('certificate.credentialId')}</label>
             <input id="cert-id" className={input} value={form.credential_id} maxLength={100} onChange={(e) => set('credential_id', e.target.value)} />
           </div>
           <div>
-            <label htmlFor="cert-url" className={label}>Credential link</label>
+            <label htmlFor="cert-url" className={label}>{t('certificate.credentialUrl')}</label>
             <input id="cert-url" type="url" className={input} value={form.credential_url} maxLength={500} onChange={(e) => set('credential_url', e.target.value)} placeholder="https://" />
           </div>
         </div>
 
         <div>
-          <p className={label}>Certificate file <span className="font-normal text-km-text-secondary">(PDF, JPG or PNG, up to 5 MB)</span></p>
+          <p className={label}>{t('certificate.file')} <span className="font-normal text-km-text-secondary">{t('certificate.fileHint')}</span></p>
           <input ref={fileRef} type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" onChange={pickFile} />
           {form.file_id ? (
             <div className="flex items-center justify-between gap-3 h-11 px-3.5 rounded-xl border border-km-border bg-km-surface">
@@ -126,22 +128,22 @@ export default function CertificationModal({ cert, open, skills, onClose, onSave
                 <FileTextIcon size={18} className="shrink-0" aria-hidden="true" />
                 <span className="truncate">{fileName}</span>
               </span>
-              <button type="button" onClick={() => { set('file_id', ''); setFileName(''); }} aria-label="Remove file" className="p-1 text-km-text-secondary hover:text-red-600 cursor-pointer">
+              <button type="button" onClick={() => { set('file_id', ''); setFileName(''); }} aria-label={t('certificate.removeFile')} className="p-1 text-km-text-secondary hover:text-red-600 cursor-pointer">
                 <XIcon size={16} weight="bold" />
               </button>
             </div>
           ) : (
             <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="btn-outline h-11 w-full text-sm disabled:opacity-60">
               {uploading ? <SpinnerGapIcon size={16} className="animate-spin" aria-hidden="true" /> : <UploadSimpleIcon size={16} aria-hidden="true" />}
-              {uploading ? 'Uploading…' : 'Upload file'}
+              {uploading ? t('certificate.uploading') : t('certificate.upload')}
             </button>
           )}
-          <p className="mt-1.5 text-[13px] text-km-text-secondary">Only you and our review team can open this file.</p>
+          <p className="mt-1.5 text-[13px] text-km-text-secondary">{t('certificate.privateNote')}</p>
         </div>
 
         {skills.length > 0 && (
           <fieldset>
-            <legend className={label}>Skills it covers</legend>
+            <legend className={label}>{t('certificate.skills')}</legend>
             <div className="flex flex-wrap gap-2">
               {skills.map((s) => {
                 const on = form.skills.includes(s);
@@ -161,18 +163,18 @@ export default function CertificationModal({ cert, open, skills, onClose, onSave
                 );
               })}
             </div>
-            <p className="mt-1.5 text-[13px] text-km-text-secondary">Once verified, these skills show a Certified badge.</p>
+            <p className="mt-1.5 text-[13px] text-km-text-secondary">{t('certificate.skillsHint')}</p>
           </fieldset>
         )}
 
         <p className="text-[13px] text-km-text-secondary">
-          {hasEvidence ? 'Our team will check this and add a Verified badge.' : 'Add a file, link or ID so we can verify it. Without one it shows as not verified.'}
+          {hasEvidence ? t('certificate.willVerify') : t('certificate.needEvidence')}
         </p>
 
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} disabled={saving} className="btn-outline h-10 px-4 text-sm">Cancel</button>
+          <button type="button" onClick={onClose} disabled={saving} className="btn-outline h-10 px-4 text-sm">{t('common.cancel')}</button>
           <button type="submit" disabled={!valid || saving || uploading} className="btn-primary h-10 px-5 text-sm disabled:opacity-60 disabled:cursor-not-allowed">
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t('common.saving') : t('common.save')}
           </button>
         </div>
       </form>
