@@ -37,12 +37,15 @@ import (
 	"km-backend/internal/features/file"
 	"km-backend/internal/features/job"
 	"km-backend/internal/features/jobalert"
+	"km-backend/internal/features/jobstale"
+	"km-backend/internal/features/recruiterdigest"
 	"km-backend/internal/features/payment"
 	"km-backend/internal/features/question"
 	"km-backend/internal/features/reminder"
 	"km-backend/internal/features/setting"
 	"km-backend/internal/features/skill"
 	"km-backend/internal/features/sms"
+	"km-backend/internal/features/story"
 	"km-backend/internal/features/system"
 	"km-backend/internal/features/testimonial"
 	"km-backend/internal/features/user"
@@ -167,7 +170,7 @@ func newEmployerLookup(users user.UserRepository) job.EmployerLookup {
 		}
 		out := make(map[primitive.ObjectID]job.Employer, len(found))
 		for id, u := range found {
-			out[id] = job.Employer{Verified: u.VerificationStatus == "verified", Logo: u.CompanyLogo}
+			out[id] = job.Employer{Verified: u.VerificationStatus == "verified", Logo: u.CompanyLogo, Company: u.CompanyName}
 		}
 		return out, nil
 	})
@@ -176,6 +179,27 @@ func newEmployerLookup(users user.UserRepository) job.EmployerLookup {
 // Job posts and new chats count against a recruiter's plan
 func newJobPlanQuota(plans recruiterplan.Service) job.PlanQuota   { return plans }
 func newChatPlanQuota(plans recruiterplan.Service) chat.PlanQuota { return plans }
+
+// A chat message can reply to a story the sender can see
+type storyQuoter struct {
+	stories story.Service
+	on      bool
+}
+
+func newStoryQuoter(stories story.Service, cfg *config.Config) chat.StoryQuoter {
+	return storyQuoter{stories, cfg.StoriesEnabled}
+}
+
+func (q storyQuoter) QuoteStory(ctx context.Context, viewer, id primitive.ObjectID) (*chat.StoryQuote, error) {
+	if !q.on {
+		return nil, story.ErrNotFound
+	}
+	s, err := q.stories.Quote(ctx, viewer, id)
+	if err != nil {
+		return nil, err
+	}
+	return &chat.StoryQuote{ID: s.ID, OwnerID: s.OwnerID, MediaType: s.MediaType, ThumbURL: s.ThumbURL, Caption: s.Caption, ExpiresAt: s.ExpiresAt}, nil
+}
 
 func main() {
 	fx.New(appOptions()).Run()
@@ -282,7 +306,12 @@ func appOptions() fx.Option {
 			promo.NewService,
 			newJobPlanQuota,
 			newChatPlanQuota,
+			newStoryQuoter,
+			story.NewRepository,
+			story.NewService,
 			jobalert.NewService,
+			recruiterdigest.NewService,
+			jobstale.NewService,
 			reminder.NewService,
 			feed.NewFeedService,
 			analytics.NewService,
@@ -292,12 +321,15 @@ func appOptions() fx.Option {
 
 			// controllers
 			file.NewFileController,
+			file.NewChunkedUploads,
+			file.NewVideoProcessor,
 			sms.NewSMSController,
 			setting.NewSettingController,
 			user.NewUserController,
 			wallet.NewWalletController,
 			skill.NewSkillController,
 			job.NewJobController,
+			job.NewViewStore,
 			application.NewApplicationController,
 			interview.NewInterviewController,
 			city.NewCityController,
@@ -328,15 +360,18 @@ func appOptions() fx.Option {
 			AsRoute(sms.NewSMSApi),
 			AsRoute(setting.NewSettingApi),
 			AsRoute(user.NewUserApi),
+			AsRoute(user.NewTalentApi),
 			AsRoute(wallet.NewWalletApi),
 			AsRoute(skill.NewSkillApi),
 			AsRoute(job.NewJobApi),
 			AsRoute(application.NewApplicationApi),
 			AsRoute(interview.NewInterviewApi),
+			AsRoute(jobstale.NewApi),
 			AsRoute(city.NewCityApi),
 			AsRoute(company.NewCompanyApi),
 			AsRoute(question.NewQuestionApi),
 			AsRoute(chat.NewChatApi),
+			AsRoute(story.NewApi),
 			AsRoute(network.NewNetworkApi),
 			AsRoute(event.NewEventApi),
 			AsRoute(mentorship.NewMentorshipApi),
@@ -376,10 +411,17 @@ func appOptions() fx.Option {
 			mentorship.RegisterReleaseWorker,
 			// Daily job-alert emails (settings.email_job_alerts)
 			jobalert.RegisterWorker,
+			recruiterdigest.RegisterWorker,
+			jobstale.RegisterWorker,
 			// Session, event and pass reminders
 			reminder.RegisterWorker,
 			// Referral rewards: first payments, 30-day releases, aggregator groups
 			referral.RegisterWorker,
+			// Clears video uploads that were started but never finished
+			file.RegisterUploadSweeper,
+			file.RegisterVideoProcessor,
+			// Deletes stories 24 hours after they were shared, files and all
+			story.RegisterSweeper,
 			// Register Routes & Start
 			RegisterAllRoutesWithAnnotation,
 			StartServer,

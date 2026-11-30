@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, CalendarBlankIcon, CheckCircleIcon, ClockIcon, LockIcon, MapPinIcon, PrinterIcon, QrCodeIcon, ShieldCheckIcon, TicketIcon, UsersIcon, VideoCameraIcon, WalletIcon, XIcon } from '@phosphor-icons/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import api from '@/lib/axios';
+import { useExpertStatus } from '@/lib/useExpertStatus';
 import { isAuthenticated } from '@/lib/auth';
 import { CheckoutOrder, useCheckout } from "@/lib/razorpay";
 import PaymentMethodPicker from "@/components/km/PaymentMethodPicker";
@@ -85,6 +86,9 @@ const DetailSkeleton = () => (
 );
 
 const EventDetailsPage = () => {
+    // Approved experts get their own action instead of the invite to apply
+    const expertStatus = useExpertStatus();
+    const isExpert = expertStatus === 'approved';
     const { Id } = useParams();
     const router = useRouter();
     const [event, setEvent] = useState<EventDetails | null>(null);
@@ -425,16 +429,16 @@ const EventDetailsPage = () => {
                     <div className="bg-km-surface-card rounded-2xl p-6 border border-km-border shadow-xs">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="space-y-1">
-                                <h4 className="text-sm font-bold text-km-text-primary">Are you an experienced trade professional or expert?</h4>
+                                <h4 className="text-sm font-bold text-km-text-primary">{isExpert ? 'Host your own event' : 'Are you an experienced trade professional or expert?'}</h4>
                                 <p className="text-xs text-km-text-secondary max-w-lg leading-relaxed">
-                                    Apply to become a verified expert on KaamMilega. Host workshops, teach candidates, and earn directly with integrated video links and wallet payouts.
+                                    {isExpert ? 'Run a workshop or webinar for candidates and get paid to your wallet.' : 'Apply to become a verified expert on KaamMilega. Host workshops, teach candidates, and earn directly with integrated video links and wallet payouts.'}
                                 </p>
                             </div>
                             <Link
-                                href="/expert/apply"
+                                href={isExpert ? '/user/events/create' : '/expert/apply'}
                                 className="btn-outline text-xs px-4 py-2 shrink-0 inline-flex items-center gap-1.5"
                             >
-                                <span>Apply as Expert</span>
+                                <span>{isExpert ? 'Create an event' : expertStatus === 'pending' ? 'Application under review' : 'Apply as Expert'}</span>
                                 <ArrowRightIcon weight="bold" size={13} />
                             </Link>
                         </div>

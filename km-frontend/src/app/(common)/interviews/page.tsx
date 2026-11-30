@@ -1,145 +1,82 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import api from "@/lib/axios";
-import { BuildingOfficeIcon, CalendarBlankIcon, CaretRightIcon, CircleNotchIcon, ClockIcon, MapPinIcon, PhoneIcon, VideoCameraIcon } from '@phosphor-icons/react';
 import Link from "next/link";
-import { cn } from "@/lib/utils";
-import { notify } from "@/lib/notify";
+import { useTranslations } from "next-intl";
+import { CalendarBlankIcon, CalendarCheckIcon, CheckCircleIcon, ClipboardTextIcon, ClockIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import PageHero, { HeroAccent } from "@/components/km/PageHero";
+import { InterviewList, splitInterviews } from "@/components/seeker/InterviewList";
+import SeekerEmpty, { HERO_BTN_OUTLINE } from "@/components/seeker/SeekerEmpty";
+import { useSignedIn } from "@/lib/useSignedIn";
+import { seekerApi, type MyInterview } from "@/lib/api/seeker";
+
+const ART = "/seeker-interviews-art.svg";
+const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 export default function UserInterviewsPage() {
-    const [interviews, setInterviews] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+    const t = useTranslations("seekerJobs");
+    const [list, setList] = useState<MyInterview[] | null>(null);
+    const [failed, setFailed] = useState(false);
+    const signedIn = useSignedIn();
+    const [reload, setReload] = useState(0);
+    const [now] = useState(Date.now);
 
     useEffect(() => {
-        const fetchInterviews = async () => {
-            try {
-                const data = await api.get("/interviews/my") as any[];
-                setInterviews(data);
-            } catch (error) {
-                console.error("Failed to fetch interviews:", error);
-                notify.error(error, "Your interviews couldn’t be loaded.");
-            } finally {
-                setLoading(false);
-            }
-        };
+        if (!signedIn) return;
+        let alive = true;
+        seekerApi.myInterviews()
+            .then((res) => { if (alive) { setList(res || []); setFailed(false); } })
+            .catch(() => alive && setFailed(true));
+        return () => { alive = false; };
+    }, [signedIn, reload]);
 
-        fetchInterviews();
-    }, []);
+    const { upcoming, past } = splitInterviews(list || [], now);
+    const thisWeek = upcoming.filter((iv) => new Date(iv.scheduled_at).getTime() - now < WEEK).length;
+    const done = past.filter((iv) => iv.status === "Completed").length;
 
-    if (loading) {
-        return (
-            <div className="flex h-[80vh] items-center justify-center">
-                <CircleNotchIcon className="w-10 h-10 animate-spin text-km-heading" />
+    let body: React.ReactNode;
+    if (!signedIn) {
+        body = <SeekerEmpty art={ART} title={t("interviews.signInTitle")} action={{ href: "/login?redirect=/interviews", label: t("signIn") }} />;
+    } else if (failed) {
+        body = (
+            <div role="alert" className="flex flex-col items-center rounded-2xl border border-km-border bg-km-surface-card px-6 py-12 text-center">
+                <WarningCircleIcon size={32} weight="duotone" className="mb-2 text-red-600" aria-hidden="true" />
+                <p className="font-semibold text-km-heading">{t("interviews.loadFailed")}</p>
+                <button type="button" onClick={() => { setFailed(false); setList(null); setReload((n) => n + 1); }} className="btn-outline mt-4 h-11 px-5 text-sm">{t("retry")}</button>
             </div>
         );
+    } else if (list === null) {
+        body = (
+            <div className="space-y-3" aria-busy="true">
+                {[0, 1].map((n) => <div key={n} className="h-48 animate-shimmer rounded-2xl border border-km-border bg-km-surface-card" />)}
+            </div>
+        );
+    } else {
+        body = <InterviewList list={list} now={now} />;
     }
 
     return (
-        <div className="bg-[#F8FAFC] min-h-screen pb-20 font-sans dark:bg-[#1D253D]">
-            <div className="max-w-5xl mx-auto p-6 md:p-12">
-                <header className="mb-10">
-                    <h1 className="text-3xl sm:text-4xl font-bold text-km-heading tracking-tight">My Interviews</h1>
-                    <p className="text-km-text-secondary font-medium text-xs sm:text-sm mt-1">Track your upcoming interviews with recruiters and verified employers.</p>
-                </header>
-
-                {interviews.length === 0 ? (
-                    <div className="bg-km-surface-card p-12 sm:p-16 rounded-3xl border border-km-border text-center shadow-xs">
-                        <CalendarBlankIcon size={48} weight="duotone" className="text-km-heading mx-auto mb-6" aria-hidden="true" />
-                        <h2 className="text-xl font-bold text-km-heading">No Scheduled Interviews</h2>
-                        <p className="text-km-text-secondary mt-2 max-w-sm mx-auto text-xs font-medium">
-                            Apply to active job postings to get shortlisted and receive direct interview calls!
-                        </p>
-                        <Link
-                            href="/jobs"
-                            className="mt-8 inline-flex items-center gap-2 px-8 py-3.5 bg-km-primary hover:bg-km-primary-dark text-white rounded-xl font-bold text-xs transition-all shadow-md shadow-blue-900/10"
-                        >
-                            Find Active Jobs
-                            <CaretRightIcon weight="bold" className="w-4 h-4" />
-                        </Link>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {interviews.map((inview) => (
-                            <div key={inview.id} className="bg-km-surface-card rounded-3xl border border-km-border overflow-hidden hover:shadow-lg transition-all group">
-                                <div className="p-6 sm:p-8 space-y-6">
-                                    {/* Header: Company & Job */}
-                                    <div className="flex justify-between items-start">
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-14 h-14 bg-linear-to-br from-[#020617] via-km-primary-dark to-[#020617] rounded-2xl flex items-center justify-center border border-slate-700 shadow-xs">
-                                                <BuildingOfficeIcon className="w-7 h-7 text-white" />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-lg font-bold text-km-heading leading-tight">{inview.job?.title}</h3>
-                                                <p className="text-km-text-secondary font-bold text-xs">{inview.job?.company}</p>
-                                            </div>
-                                        </div>
-                                        <div className={cn(
-                                            "px-3.5 py-1 rounded-full text-xs font-bold border",
-                                            inview.status === 'Scheduled' ? "bg-amber-50 text-amber-700 border-amber-200" :
-                                                inview.status === 'Completed' ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
-                                                    "bg-rose-50 text-rose-700 border-rose-200"
-                                        )}>
-                                            {inview.status}
-                                        </div>
-                                    </div>
-
-                                    {/* Timing Section */}
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div className="bg-blue-50/50 p-3.5 rounded-2xl border border-blue-100">
-                                            <p className="text-xs font-bold text-km-heading mb-1 flex items-center gap-1.5">
-                                                <CalendarBlankIcon weight="bold" className="w-3.5 h-3.5" />
-                                                Date
-                                            </p>
-                                            <p className="font-bold text-xs text-km-heading">
-                                                {new Date(inview.scheduled_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                            </p>
-                                        </div>
-                                        <div className="bg-blue-50/50 p-3.5 rounded-2xl border border-blue-100">
-                                            <p className="text-xs font-bold text-km-heading mb-1 flex items-center gap-1.5">
-                                                <ClockIcon weight="bold" className="w-3.5 h-3.5" />
-                                                Time
-                                            </p>
-                                            <p className="font-bold text-xs text-km-heading">
-                                                {new Date(inview.scheduled_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    {/* Location / Join Link */}
-                                    <div className="space-y-3">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 bg-km-surface rounded-xl flex items-center justify-center border border-km-border-subtle">
-                                                {inview.type === 'Video' ? <VideoCameraIcon className="w-5 h-5 text-km-heading" /> :
-                                                    inview.type === 'Phone' ? <PhoneIcon className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /> :
-                                                        <MapPinIcon className="w-5 h-5 text-amber-600 dark:text-amber-400" />}
-                                            </div>
-                                            <div>
-                                                <p className="text-xs font-bold text-km-text-muted">{inview.type} interview</p>
-                                                <p className="text-xs font-bold text-km-text-primary">{inview.location}</p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {inview.notes && (
-                                        <div className="bg-amber-50/40 p-4 rounded-2xl border border-amber-100">
-                                            <p className="text-xs font-bold text-amber-700 mb-1">Notes from Recruiter</p>
-                                            <p className="text-xs text-km-text-primary font-medium">"{inview.notes}"</p>
-                                        </div>
-                                    )}
-
-                                    {inview.status === 'Scheduled' && (
-                                        <button className="w-full py-3.5 bg-km-primary hover:bg-km-primary-dark text-white rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md shadow-blue-900/10">
-                                            {inview.type === 'Video' ? 'Join Virtual Lobby' : 'View Full Details'}
-                                            <CaretRightIcon weight="bold" className="w-4 h-4" />
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
+        <div className="min-h-screen bg-km-surface pb-24 font-sans">
+            <PageHero
+                width="max-w-5xl"
+                kicker={{ label: t("interviews.kicker"), Icon: CalendarBlankIcon, tone: "jobs" }}
+                title={t.rich("interviews.heroTitle", { accent: (c) => <HeroAccent>{c}</HeroAccent> })}
+                description={t("interviews.heroText")}
+                highlights={signedIn && list?.length ? [
+                    { Icon: CalendarCheckIcon, label: t("interviews.statUpcoming", { count: upcoming.length }) },
+                    { Icon: ClockIcon, label: t("interviews.statWeek", { count: thisWeek }) },
+                    { Icon: CheckCircleIcon, label: t("interviews.statDone", { count: done }) },
+                ] : undefined}
+                art={{ src: ART, alt: "" }}
+            >
+                {signedIn && (
+                    <Link href="/applications" className={HERO_BTN_OUTLINE}>
+                        <ClipboardTextIcon size={16} weight="bold" aria-hidden="true" />
+                        {t("interviews.myApplications")}
+                    </Link>
                 )}
-            </div>
+            </PageHero>
+            <div className="mx-auto max-w-3xl px-4 pt-6 sm:px-6">{body}</div>
         </div>
     );
 }

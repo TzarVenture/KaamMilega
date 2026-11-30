@@ -18,6 +18,7 @@ import {
     DeviceMobileIcon,
     FileXlsIcon,
     FlagIcon,
+    FilmStripIcon,
     GraduationCapIcon,
     CertificateIcon,
     IdentificationBadgeIcon,
@@ -49,6 +50,7 @@ import {
 } from '@phosphor-icons/react';
 import { useNotifications } from '@/lib/notifications';
 import AdminGlobalSearch from '@/components/admin/AdminGlobalSearch';
+import { FEATURES } from '@/config/features';
 
 type NavItem = { name: string; icon: Icon; href: string };
 
@@ -114,6 +116,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         label: 'Trust and safety',
         items: [
             { name: 'Post reports', icon: FlagIcon, href: '/admin/post-reports' },
+            ...(FEATURES.STORIES ? [{ name: 'Story reports', icon: FilmStripIcon, href: '/admin/story-reports' }] : []),
             { name: 'Chat reports', icon: ChatCircleTextIcon, href: '/admin/chat-reports' },
             { name: 'Wallet disputes', icon: ShieldWarningIcon, href: '/admin/disputes' },
             { name: 'Session reports', icon: ChatsCircleIcon, href: '/admin/session-reports' },

@@ -3,9 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowRightIcon, CalendarBlankIcon, MedalIcon, UserPlusIcon, UsersIcon } from '@phosphor-icons/react';
+import { CalendarBlankIcon, MedalIcon, UserPlusIcon, UsersIcon } from '@phosphor-icons/react';
 import api from '@/lib/axios';
 import AdSlot from '@/components/ads/AdSlot';
+import ExpertPromo from '@/components/expert/ExpertPromo';
 
 interface SidebarCounts {
   invitations: number;
@@ -203,30 +204,8 @@ export const NetworkSidebar: React.FC = () => {
         </nav>
       </div>
 
-      {/* Desktop Brand Promotion Box: Become an Expert */}
-      <div className="hidden lg:block bg-[#071A4D] border border-slate-700/60 rounded-2xl p-5 text-white shadow-sm dark:bg-km-primary">
-        <div className="flex items-center gap-2 mb-3">
-          <MedalIcon size={16} weight="bold" className="text-amber-300" aria-hidden="true" />
-          <span className="text-[11px] font-bold text-slate-300">
-            Expert Network
-          </span>
-        </div>
-
-        <h3 className="text-sm font-bold text-white mb-1.5 leading-snug">
-          Become a Verified Mentor
-        </h3>
-        <p className="text-xs text-slate-300 leading-relaxed mb-4">
-          Guide ambitious candidates, host 1-on-1 calls, and monetize your professional experience.
-        </p>
-
-        <Link
-          href="/expert/apply"
-          className="inline-flex items-center gap-1.5 bg-[#FF6B00] hover:bg-[#E05E00] text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-xs transition-all duration-150 active:scale-[0.98] cursor-pointer"
-        >
-          <span>Apply Now</span>
-          <ArrowRightIcon weight="bold" size={13} />
-        </Link>
-      </div>
+      {/* Expert programme: invite, review status, or the expert's own tools */}
+      <ExpertPromo className="hidden lg:block" />
 
       <AdSlot placement="network_sidebar" className="hidden lg:block" />
     </div>

@@ -37,10 +37,21 @@ type Job struct {
 	CreatedAt      time.Time `bson:"created_at" json:"created_at"`
 	UpdatedAt      time.Time `bson:"updated_at" json:"updated_at"`
 	ApplicantCount int       `bson:"-" json:"applicant_count"`
+	// Applicants per pipeline stage, filled for the employer's own views
+	StageCounts map[string]int `bson:"-" json:"stage_counts,omitempty"`
+	// How many people opened the job (each once a day); only the employer sees it, as Views
+	ViewCount int64     `bson:"view_count,omitempty" json:"-"`
+	Views     *JobViews `bson:"-" json:"views,omitempty"`
+	// Set when the employer was asked whether this long-open job is still hiring (jobstale)
+	StaleRemindedAt *time.Time `bson:"stale_reminded_at,omitempty" json:"stale_reminded_at,omitempty"`
+	// Set when the job was paused because nobody answered that reminder
+	StalePausedAt *time.Time `bson:"stale_paused_at,omitempty" json:"stale_paused_at,omitempty"`
 
 	// Filled from the recruiter's account when jobs are read, never stored on the job
 	EmployerVerified bool   `bson:"-" json:"employer_verified"`
 	CompanyLogo      string `bson:"-" json:"company_logo,omitempty"`
+	// Open is true while the job takes applications (filled on public reads)
+	Open bool `bson:"-" json:"open"`
 }
 
 type CreateJobRequest struct {
@@ -90,9 +101,21 @@ type JobFilter struct {
 	SalaryMax     *int
 	ExperienceMin *int
 	ExperienceMax *int
+	// Experience is the job seeker's own years: jobs whose range takes them in (no upper limit when max is 0)
+	Experience *int
+	// PostedWithinDays keeps jobs posted in the last N days
+	PostedWithinDays int
+	// IDs lists exactly these jobs (saved jobs), any status except removed and hidden
+	IDs []string
+	// Sort is "newest" (default) or "salary" (highest pay first)
+	Sort string
 
 	// RecruiterID lists one company's jobs (a company is its recruiter's account)
 	RecruiterID string
+	// Status keeps one status group: "open", "paused" or "closed" (any other value: all)
+	Status string
+	// PublicOnly leaves out paused and closed jobs (the public job search)
+	PublicOnly bool
 
 	Page  int
 	Limit int

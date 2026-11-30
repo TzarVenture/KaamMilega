@@ -125,7 +125,7 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
   if (!isOwner && skills.length === 0) return null;
 
   return (
-    <section id="skills" className="bg-km-surface-card rounded-xl p-6 border border-km-border shadow-sm scroll-mt-24">
+    <section id="skills" className="bg-km-surface-card rounded-2xl p-5 sm:p-6 border border-km-border scroll-mt-24">
       <div className="flex justify-between items-start gap-3 mb-5">
         <div>
           <h2 className="text-xl font-bold text-km-heading">Skills</h2>
@@ -310,7 +310,7 @@ function CertificationsSection({ skills, data, isOwner, reload }: { skills: stri
   if (!isOwner && certs.length === 0) return null;
 
   return (
-    <section id="certifications" className="bg-km-surface-card rounded-xl p-6 border border-km-border shadow-sm scroll-mt-24">
+    <section id="certifications" className="bg-km-surface-card rounded-2xl p-5 sm:p-6 border border-km-border scroll-mt-24">
       <div className="flex justify-between items-start gap-3 mb-5">
         <div>
           <h2 className="text-xl font-bold text-km-heading">Licences and certificates</h2>

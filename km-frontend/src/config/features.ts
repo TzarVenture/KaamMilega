@@ -22,4 +22,8 @@ export const FEATURES = {
     // Career). Off until the client sends their contact details, legal text and terms: the links
     // show but can't be clicked. Set NEXT_PUBLIC_ENABLE_INFO_PAGES=true to turn them on.
     INFO_PAGES: process.env.NEXT_PUBLIC_ENABLE_INFO_PAGES === 'true',
+    // Videos on feed posts. Off until set to true; the backend needs ENABLE_VIDEO_POSTS=true too.
+    VIDEO_POSTS: process.env.NEXT_PUBLIC_ENABLE_VIDEO_POSTS === 'true',
+    // Stories (24-hour photo or video). Off until set to true; the backend needs ENABLE_STORIES=true too.
+    STORIES: process.env.NEXT_PUBLIC_ENABLE_STORIES === 'true',
 } as const;

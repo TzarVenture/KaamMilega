@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import api from './axios';
 
 export const PROFILE_UPDATED_EVENT = 'km:profile-updated';
@@ -54,6 +55,43 @@ export const CRITERION_META: Record<string, { title: string; hint: string; modal
 
 export function fetchProfileCompletion(): Promise<ProfileCompletion> {
     return api.get('/user/profile-completion') as Promise<ProfileCompletion>;
+}
+
+/** Profile levels (docs/client_queries_deep_analysis.md §1.1); text in profileProgress.<key> */
+export const PROFILE_LEVELS = [
+    { score: 30, key: 'basic' },
+    { score: 70, key: 'professional' },
+    { score: 100, key: 'expert' },
+] as const;
+
+/** Points still to earn on one item */
+export const criterionGain = (c: ProfileCriterion) => Math.max(0, c.weight - c.earned);
+
+/**
+ * The backend profile score, loaded again whenever `trigger` changes (pass the profile object, so
+ * every save updates it) and whenever another component announces a profile change.
+ */
+export function useProfileCompletion(trigger?: unknown) {
+    const [completion, setCompletion] = useState<ProfileCompletion | null>(null);
+
+    useEffect(() => {
+        let live = true;
+        const load = () => {
+            fetchProfileCompletion()
+                .then((res) => {
+                    if (live && typeof res?.score === 'number') setCompletion(res);
+                })
+                .catch(() => {});
+        };
+        load();
+        window.addEventListener(PROFILE_UPDATED_EVENT, load);
+        return () => {
+            live = false;
+            window.removeEventListener(PROFILE_UPDATED_EVENT, load);
+        };
+    }, [trigger]);
+
+    return completion;
 }
 
 /**
