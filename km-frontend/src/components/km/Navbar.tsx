@@ -585,6 +585,7 @@ const Navbar = ({ showCitySelector = true, user }: NavbarProps) => {
                   {isRecruiter && <MenuItem label="Hiring plan" href="/recruiter/plan" />}
                   <MenuItem label={isRecruiter ? "Billing & wallet" : "Wallet"} href="/wallet" />
                   {isRecruiter && <MenuItem label="My personal profile" href="/profile" />}
+                  <MenuItem label="Invite friends" href="/referrals" />
                   <MenuItem label="Language" href={`${isRecruiter ? "/recruiter/settings" : "/settings"}?tab=preferences`} />
                   <MenuItem label="Help & support" href="/support" />
                   {FEATURES.DARK_MODE && (
@@ -806,6 +807,7 @@ const Navbar = ({ showCitySelector = true, user }: NavbarProps) => {
                 onNavigate={() => setMobileNavOpen(false)}
               />
               <MobileRow href="/wallet" Icon={WalletIcon} label="Wallet" onNavigate={() => setMobileNavOpen(false)} />
+              <MobileRow href="/referrals" Icon={UsersThreeIcon} label="Invite friends" onNavigate={() => setMobileNavOpen(false)} />
               <MobileRow href="/support" Icon={LifebuoyIcon} label="Help & support" onNavigate={() => setMobileNavOpen(false)} />
               {FEATURES.DARK_MODE && (
                 <div className="px-4 pt-2 pb-1">
