@@ -1,0 +1,177 @@
+{
+  "suggestions": [
+    {
+      "placePrediction": {
+        "place": "places/ChIJD3Zj-9PJ5zsRPXoYeDzhiNw",
+        "placeId": "ChIJD3Zj-9PJ5zsRPXoYeDzhiNw",
+        "text": {
+          "text": "Andheri Station (W), Andheri West, Mumbai, Maharashtra, India",
+          "matches": [
+            {
+              "endOffset": 15
+            }
+          ]
+        },
+        "structuredFormat": {
+          "mainText": {
+            "text": "Andheri Station (W)",
+            "matches": [
+              {
+                "endOffset": 15
+              }
+            ]
+          },
+          "secondaryText": {
+            "text": "Andheri West, Mumbai, Maharashtra, India"
+          }
+        },
+        "types": [
+          "bus_stop",
+          "transit_stop",
+          "transportation_service",
+          "point_of_interest",
+          "establishment",
+          "transit_station"
+        ]
+      }
+    },
+    {
+      "placePrediction": {
+        "place": "places/EkpBbmRoZXJpIFN0YXRpb24gUm9hZCwgQXphZCBOYWdhciwgQW5kaGVyaSBFYXN0LCBNdW1iYWksIE1haGFyYXNodHJhLCBJbmRpYSIuKiwKFAoSCXtt55bTyec7EbcCHK_-Q6agEhQKEgnhy5GTLMjnOxFNim2uv8QIsQ",
+        "placeId": "EkpBbmRoZXJpIFN0YXRpb24gUm9hZCwgQXphZCBOYWdhciwgQW5kaGVyaSBFYXN0LCBNdW1iYWksIE1haGFyYXNodHJhLCBJbmRpYSIuKiwKFAoSCXtt55bTyec7EbcCHK_-Q6agEhQKEgnhy5GTLMjnOxFNim2uv8QIsQ",
+        "text": {
+          "text": "Andheri Station Road, Azad Nagar, Andheri East, Mumbai, Maharashtra, India",
+          "matches": [
+            {
+              "endOffset": 15
+            }
+          ]
+        },
+        "structuredFormat": {
+          "mainText": {
+            "text": "Andheri Station Road",
+            "matches": [
+              {
+                "endOffset": 15
+              }
+            ]
+          },
+          "secondaryText": {
+            "text": "Azad Nagar, Andheri East, Mumbai, Maharashtra, India"
+          }
+        },
+        "types": [
+          "route",
+          "geocode"
+        ]
+      }
+    },
+    {
+      "placePrediction": {
+        "place": "places/EmhBbmRoZXJpIFJhaWx3YXkgU3RhdGlvbiBFYXN0IE5vcnRoZXJuIE92ZXJwYXNzLCBSYWlsd2F5IENvbG9ueSwgQW5kaGVyaSBFYXN0LCBNdW1iYWksIE1haGFyYXNodHJhLCBJbmRpYSIuKiwKFAoSCS_nv9HTyec7EXBVCPB3F7_xEhQKEgmLH3Mw0snnOxHzxicugIshfw",
+        "placeId": "EmhBbmRoZXJpIFJhaWx3YXkgU3RhdGlvbiBFYXN0IE5vcnRoZXJuIE92ZXJwYXNzLCBSYWlsd2F5IENvbG9ueSwgQW5kaGVyaSBFYXN0LCBNdW1iYWksIE1haGFyYXNodHJhLCBJbmRpYSIuKiwKFAoSCS_nv9HTyec7EXBVCPB3F7_xEhQKEgmLH3Mw0snnOxHzxicugIshfw",
+        "text": {
+          "text": "Andheri Railway Station East Northern Overpass, Railway Colony, Andheri East, Mumbai, Maharashtra, India",
+          "matches": [
+            {
+              "endOffset": 46
+            }
+          ]
+        },
+        "structuredFormat": {
+          "mainText": {
+            "text": "Andheri Railway Station East Northern Overpass",
+            "matches": [
+              {
+                "endOffset": 46
+              }
+            ]
+          },
+          "secondaryText": {
+            "text": "Railway Colony, Andheri East, Mumbai, Maharashtra, India"
+          }
+        },
+        "types": [
+          "route",
+          "geocode"
+        ]
+      }
+    },
+    {
+      "placePrediction": {
+        "place": "places/ChIJRUTZ-qnJ5zsR7cDtRuzy6Us",
+        "placeId": "ChIJRUTZ-qnJ5zsR7cDtRuzy6Us",
+        "text": {
+          "text": "Andheri Station West Bus Depo, Andheri Station Road, west, Andheri East, Mumbai, Maharashtra, India",
+          "matches": [
+            {
+              "endOffset": 15
+            }
+          ]
+        },
+        "structuredFormat": {
+          "mainText": {
+            "text": "Andheri Station West Bus Depo",
+            "matches": [
+              {
+                "endOffset": 15
+              }
+            ]
+          },
+          "secondaryText": {
+            "text": "Andheri Station Road, west, Andheri East, Mumbai, Maharashtra, India"
+          }
+        },
+        "types": [
+          "transit_depot",
+          "travel_agency",
+          "establishment",
+          "service",
+          "transportation_service",
+          "point_of_interest"
+        ]
+      }
+    },
+    {
+      "placePrediction": {
+        "place": "places/EkxTdGF0aW9uIFJvYWQsIFNlbiBOYWdhciwgU2FudGFjcnV6IEVhc3QsIE11bWJhaSwgQW5kaGVyaSwgTWFoYXJhc2h0cmEsIEluZGlhIi4qLAoUChIJ0Sy9dSLJ5zsRvlPWWHFvb8USFAoSCVv4NmkHyec7EX5-5bnQ8HmS",
+        "placeId": "EkxTdGF0aW9uIFJvYWQsIFNlbiBOYWdhciwgU2FudGFjcnV6IEVhc3QsIE11bWJhaSwgQW5kaGVyaSwgTWFoYXJhc2h0cmEsIEluZGlhIi4qLAoUChIJ0Sy9dSLJ5zsRvlPWWHFvb8USFAoSCVv4NmkHyec7EX5-5bnQ8HmS",
+        "text": {
+          "text": "Station Road, Sen Nagar, Santacruz East, Mumbai, Andheri, Maharashtra, India",
+          "matches": [
+            {
+              "endOffset": 7
+            },
+            {
+              "startOffset": 49,
+              "endOffset": 56
+            }
+          ]
+        },
+        "structuredFormat": {
+          "mainText": {
+            "text": "Station Road",
+            "matches": [
+              {
+                "endOffset": 7
+              }
+            ]
+          },
+          "secondaryText": {
+            "text": "Sen Nagar, Santacruz East, Mumbai, Andheri, Maharashtra, India",
+            "matches": [
+              {
+                "startOffset": 35,
+                "endOffset": 42
+              }
+            ]
+          }
+        },
+        "types": [
+          "route",
+          "geocode"
+        ]
+      }
+    }
+  ]
+}

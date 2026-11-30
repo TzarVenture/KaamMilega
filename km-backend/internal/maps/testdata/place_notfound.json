@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": 400,
+    "message": "The provided Place ID: ChIJinvalid000 is not valid.\n",
+    "status": "INVALID_ARGUMENT"
+  }
+}

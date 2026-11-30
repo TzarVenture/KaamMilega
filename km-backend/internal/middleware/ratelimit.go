@@ -178,6 +178,16 @@ func limitRules(secret string) []*rule {
 		r("impressions", "POST", `/api/(feed/impressions|ads/[^/]+/impression|courses/[^/]+/view|user/[^/]+/view)`, 120, min, ByIP),
 		r("ad-click", "GET", `/api/ads/[^/]+/click`, 60, min, ByIP),
 
+		// Google Maps: every call is billed. Typing an address sends a search per pause, so
+		// autocomplete gets the most room; the rest are a few per screen.
+		r("maps-search", "GET", `/api/maps/autocomplete`, 60, min, user),
+		r("maps-lookup", "GET", `/api/maps/(place/[^/]+|geocode|reverse)`, 30, min, user),
+		r("maps-route", "POST", `/api/maps/route`, 20, min, user),
+		r("maps-day", "", `/api/maps/(autocomplete|place/[^/]+|geocode|reverse|route)`, 1500, day, user),
+		// The Instant Milega radar asks Google for the closest workers' drive times on each refresh
+		r("radar", "GET", `/api/instant-work/recruiter/radar`, 20, min, user),
+		r("radar-day", "GET", `/api/instant-work/recruiter/radar`, 500, day, user),
+
 		// Admin tools that send messages
 		r("sms", "POST", `/api/sms/send`, 30, hour, user),
 

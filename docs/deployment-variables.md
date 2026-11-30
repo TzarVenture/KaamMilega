@@ -123,6 +123,20 @@ Every uploaded video is checked on the server with ffprobe (its real length and 
 | `FFPROBE_PATH` | Where ffprobe is, if it isn't on the PATH | `/usr/bin/ffprobe` | found on the PATH |
 | `VIDEO_WORKERS` | How many videos are checked or converted at once (1 to 4). Raise it only on a server with spare CPU | `1` | `1` |
 
+### Google Maps (Instant Milega: address search, routes and arrival times)
+
+Off until switched on. With it off, Instant Milega still works on straight-line distance and the
+address is taken as typed. A change needs only a backend restart.
+
+| Variable | What it does | Value | Default |
+|---|---|---|---|
+| `MAPS_ENABLED` | Turns on address search, place lookup, routes and drive times | `true` / `false` | `false`: maps endpoints answer "Maps aren't available right now" |
+| 🔒 `GOOGLE_MAPS_SERVER_KEY` | The Google Cloud **server** key (Routes API, Places API (New), Geocoding API). Never put it in the website or the app | Copy from your local `km-backend/.env` | empty: maps stay off even with `MAPS_ENABLED=true` |
+| `MAPS_DAILY_LIMIT` | Most Google calls the server makes in one day (India time), a guard against a surprise bill. Set Google Cloud quota caps and a budget alert as well | `20000` | `20000` |
+
+How to check after a restart: `GET /api/maps/config` (signed in) answers `{"enabled": true}`, and
+typing an address in Instant Milega's job form shows suggestions.
+
 ### Payments (Razorpay)
 
 | Variable | What it does | Value | Default |
@@ -192,6 +206,9 @@ SMTP_FROM_NAME=KaamMilega
 JOB_ALERTS_ENABLED=true
 ENABLE_VIDEO_POSTS=false
 ENABLE_STORIES=false
+MAPS_ENABLED=false
+GOOGLE_MAPS_SERVER_KEY=
+MAPS_DAILY_LIMIT=20000
 CLOUDFLARE_ZONE_ID=
 CLOUDFLARE_CACHE_PURGE_TOKEN=
 VIDEO_WORKERS=1
