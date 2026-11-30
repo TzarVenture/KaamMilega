@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"km-backend/internal/features/city"
 
@@ -17,6 +18,7 @@ type ApplicationCounter interface {
 type Employer struct {
 	Verified bool
 	Logo     string
+	Company  string // the company name on the employer's profile
 }
 
 // EmployerLookup reads the posting accounts for a set of jobs in one query
@@ -81,20 +83,25 @@ func (s *JobService) CreateJob(ctx context.Context, req *CreateJobRequest, recru
 	if err != nil {
 		return nil, err
 	}
+	if err := validateCreate(req); err != nil {
+		return nil, err
+	}
 
-	// Validate City
 	var cityID primitive.ObjectID
 	var cityName string
-	if req.CityID != "" {
-		c, err := s.cityRepo.FindByID(ctx, req.CityID)
-		if err != nil {
-			return nil, fmt.Errorf("invalid city: %w", err)
+	c, cerr := s.cityRepo.FindByID(ctx, req.CityID)
+	if cerr != nil || c == nil {
+		return nil, ErrCityInvalid
+	}
+	cityID, cityName = c.ID, c.Name
+
+	// The job is posted under the company on the employer's profile, never a typed-in name
+	if s.employers != nil {
+		if found, err := s.employers.Employers(ctx, []primitive.ObjectID{rid}); err == nil {
+			if e, ok := found[rid]; ok && strings.TrimSpace(e.Company) != "" {
+				req.Company = strings.TrimSpace(e.Company)
+			}
 		}
-		if c == nil {
-			return nil, fmt.Errorf("city not found")
-		}
-		cityID = c.ID
-		cityName = c.Name
 	}
 
 	job := &Job{
@@ -143,6 +150,7 @@ func (s *JobService) GetJob(ctx context.Context, id string) (*Job, error) {
 	}
 	count, _ := s.appRepo.CountByJob(ctx, job.ID.Hex())
 	job.ApplicantCount = count
+	job.Open = isOpen(job)
 	one := []Job{*job}
 	s.addEmployers(ctx, one)
 	return &one[0], nil
@@ -157,6 +165,7 @@ func (s *JobService) GetAllJobs(ctx context.Context, filter JobFilter) ([]Job, i
 	for i := range jobs {
 		count, _ := s.appRepo.CountByJob(ctx, jobs[i].ID.Hex())
 		jobs[i].ApplicantCount = count
+		jobs[i].Open = isOpen(&jobs[i])
 	}
 	s.addEmployers(ctx, jobs)
 
@@ -169,11 +178,7 @@ func (s *JobService) GetJobsByRecruiter(ctx context.Context, recruiterID string)
 		return nil, err
 	}
 
-	for i := range jobs {
-		count, _ := s.appRepo.CountByJob(ctx, jobs[i].ID.Hex())
-		jobs[i].ApplicantCount = count
-	}
-
+	s.addStageCounts(ctx, jobs)
 	return jobs, nil
 }
 
@@ -185,6 +190,9 @@ func (s *JobService) UpdateJob(ctx context.Context, id string, req *UpdateJobReq
 	}
 	if existingJob == nil {
 		return nil, nil // Not found
+	}
+	if err := validateUpdate(req); err != nil {
+		return nil, err
 	}
 
 	// update fields if provided
@@ -203,12 +211,11 @@ func (s *JobService) UpdateJob(ctx context.Context, id string, req *UpdateJobReq
 
 	if req.CityID != "" {
 		c, err := s.cityRepo.FindByID(ctx, req.CityID)
-		if err != nil {
-			// log error? or fail?
-		} else if c != nil {
-			existingJob.CityID = c.ID
-			existingJob.CityName = c.Name
+		if err != nil || c == nil {
+			return nil, ErrCityInvalid
 		}
+		existingJob.CityID = c.ID
+		existingJob.CityName = c.Name
 	}
 
 	if req.SalaryMin != nil {
@@ -245,10 +252,18 @@ func (s *JobService) UpdateJob(ctx context.Context, id string, req *UpdateJobReq
 		existingJob.ExperienceMax = *req.ExperienceMax
 	}
 	existingJob.Experience = fmt.Sprintf("%d-%d Years", existingJob.ExperienceMin, existingJob.ExperienceMax)
+	if err := validateMerged(existingJob); err != nil {
+		return nil, err
+	}
 
 	return s.repo.Update(ctx, id, existingJob)
 }
 
 func (s *JobService) DeleteJob(ctx context.Context, id string) error {
 	return s.repo.Delete(ctx, id)
+}
+
+// isOpen reports whether a job takes applications
+func isOpen(j *Job) bool {
+	return j.Status != "Deleted" && !j.HiddenByAccount && CanonicalStatus(j.Status) == StatusOpen
 }

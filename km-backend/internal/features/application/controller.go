@@ -4,6 +4,7 @@ import (
 	"errors"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
+	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -63,7 +64,7 @@ func (c *ApplicationController) CheckApplicationStatus(ctx *fiber.Ctx) error {
 		return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
 
-	applied, err := c.service.HasCandidateApplied(ctx.Context(), userID, jobID)
+	state, err := c.service.ApplyStateFor(ctx.Context(), userID, jobID)
 	if err != nil {
 		if errors.Is(err, ErrInvalidCandidate) || errors.Is(err, ErrInvalidJobID) {
 			return ctx.Status(fiber.StatusBadRequest).JSON(apperr.Body(err))
@@ -71,7 +72,7 @@ func (c *ApplicationController) CheckApplicationStatus(ctx *fiber.Ctx) error {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
 	}
 
-	return ctx.JSON(fiber.Map{"applied": applied})
+	return ctx.JSON(state)
 }
 
 func (c *ApplicationController) GetMyApplications(ctx *fiber.Ctx) error {
@@ -85,7 +86,7 @@ func (c *ApplicationController) GetMyApplications(ctx *fiber.Ctx) error {
 	// For now assuming this endpoint returns applications where user is CANDIDATE.
 	// Recruiter endpoint will be separate or query param based.
 
-	apps, err := c.service.GetApplicationsByCandidateDetailed(ctx.Context(), userID)
+	apps, err := c.service.MyApplications(ctx.Context(), userID)
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
 	}
@@ -99,11 +100,9 @@ func (c *ApplicationController) GetJobApplications(ctx *fiber.Ctx) error {
 	if !ok {
 		return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	_ = userID
-
-	apps, err := c.service.GetRecruiterApplicationsDetailed(ctx.Context(), ApplicationFilter{JobID: jobID})
+	apps, err := c.service.GetJobApplicationsForOwner(ctx.Context(), jobID, userID, middleware.HasRole(ctx, "admin"))
 	if err != nil {
-		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
+		return apperr.Respond(ctx, err)
 	}
 
 	return ctx.JSON(apps)
@@ -120,11 +119,9 @@ func (c *ApplicationController) UpdateApplicationStatus(ctx *fiber.Ctx) error {
 	if !ok {
 		return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	_ = userID
-
-	app, err := c.service.UpdateApplicationStatus(ctx.Context(), id, req.Status)
+	app, err := c.service.UpdateApplicationStatus(ctx.Context(), id, req.Status, userID, middleware.HasRole(ctx, "admin"))
 	if err != nil {
-		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
+		return apperr.Respond(ctx, err)
 	}
 	return ctx.JSON(app)
 }
@@ -141,4 +138,3 @@ func (c *ApplicationController) GetRecruiterApplications(ctx *fiber.Ctx) error {
 	}
 	return ctx.JSON(apps)
 }
-

@@ -17,7 +17,10 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
         additional_name: '',
         pronouns: '',
         headline: '',
+        city: '',
     });
+    // City suggestions for the box (any city can still be typed)
+    const [cities, setCities] = useState<string[]>([]);
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
@@ -28,15 +31,26 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
                 additional_name: user.additional_name || '',
                 pronouns: user.pronouns || '',
                 headline: user.headline || '',
+                city: user.city || '',
             });
         }
     }, [user, isOpen]);
+
+    useEffect(() => {
+        if (!isOpen || cities.length) return;
+        (api.get('/cities') as Promise<{ name?: string }[] | { data?: { name?: string }[] }>)
+            .then((res) => {
+                const list = Array.isArray(res) ? res : res?.data || [];
+                setCities(list.map((c) => c.name || '').filter(Boolean));
+            })
+            .catch(() => {});
+    }, [isOpen, cities.length]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
         try {
-            const response = await api.patch('/user/profile', formData);
+            const response = await api.patch('/user/profile', { ...formData, city: formData.city.trim() });
             onSuccess(response);
             onClose();
             notify.success("Profile intro saved");
@@ -116,6 +130,24 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
                         className="w-full border border-gray-300 rounded-xl p-2.5 focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none transition-all resize-none"
                         onChange={(e) => setFormData({ ...formData, headline: e.target.value })}
                     />
+                </div>
+
+                {/* City: where the member wants to work; used for job matches and the profile score */}
+                <div className="space-y-1">
+                    <label htmlFor="intro-city" className="text-sm text-gray-600">City</label>
+                    <input
+                        id="intro-city"
+                        type="text"
+                        list="intro-city-list"
+                        autoComplete="address-level2"
+                        value={formData.city}
+                        placeholder="e.g. Pune"
+                        className="w-full border border-gray-300 rounded-xl p-2.5 focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none transition-all"
+                        onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                    />
+                    <datalist id="intro-city-list">
+                        {[...new Set(cities)].map((c) => <option key={c} value={c} />)}
+                    </datalist>
                 </div>
 
                 {/* Footer Action */}

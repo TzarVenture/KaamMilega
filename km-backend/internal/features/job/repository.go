@@ -23,6 +23,7 @@ type JobRepository interface {
 	FindByRecruiter(ctx context.Context, recruiterID string) ([]Job, error)
 	Update(ctx context.Context, id string, job *Job) (*Job, error)
 	Delete(ctx context.Context, id string) error
+	CountByStatus(ctx context.Context, recruiterID string) (map[string]int, error)
 }
 
 type JobRepositoryImpl struct {
@@ -123,15 +124,18 @@ func listFilter(filter JobFilter) bson.M {
 		}
 	}
 
-	// Genders
+	// Genders: a gender keeps jobs for that gender and jobs open to anyone ("Male" must not match "Female")
 	if len(filter.Genders) > 0 {
-		gendersOr := []bson.M{}
+		gendersOr := []bson.M{
+			{"gender": bson.M{"$exists": false}},
+			{"gender": primitive.Regex{Pattern: `^\s*(any|all|both)?\s*$`, Options: "i"}},
+		}
 		for _, g := range filter.Genders {
-			gendersOr = append(gendersOr, bson.M{"gender": bson.M{"$regex": regexp.QuoteMeta(g), "$options": "i"}})
+			if g = strings.TrimSpace(g); g != "" {
+				gendersOr = append(gendersOr, bson.M{"gender": primitive.Regex{Pattern: "^\\s*" + regexp.QuoteMeta(g) + "\\s*$", Options: "i"}})
+			}
 		}
-		if len(gendersOr) > 0 {
-			andConditions = append(andConditions, bson.M{"$or": gendersOr})
-		}
+		andConditions = append(andConditions, bson.M{"$or": gendersOr})
 	}
 
 	// Education
@@ -149,6 +153,8 @@ func listFilter(filter JobFilter) bson.M {
 			eduOr = append(eduOr, bson.M{"education": bson.M{"$regex": pattern, "$options": "i"}})
 		}
 		if len(eduOr) > 0 {
+			// Jobs that ask for no particular qualification are open to everyone
+			eduOr = append(eduOr, bson.M{"education": bson.M{"$in": []interface{}{"", nil}}})
 			andConditions = append(andConditions, bson.M{"$or": eduOr})
 		}
 	}
@@ -169,6 +175,39 @@ func listFilter(filter JobFilter) bson.M {
 	// Jobs of a deactivated or pending-deletion recruiter account are hidden (internal/features/account)
 	andConditions = append(andConditions, bson.M{"hidden_by_account": bson.M{"$ne": true}})
 	andConditions = append(andConditions, bson.M{"status": bson.M{"$ne": "Deleted"}})
+	if cond := statusCondition(filter.Status); cond != nil {
+		andConditions = append(andConditions, cond)
+	}
+	if filter.PublicOnly {
+		andConditions = append(andConditions, bson.M{"status": bson.M{"$not": notOpenStatus}})
+	}
+
+	// The job seeker's own experience: the job's minimum is met and its maximum (if any) not passed
+	if filter.Experience != nil {
+		x := *filter.Experience
+		andConditions = append(andConditions, bson.M{"experience_min": bson.M{"$lte": x}})
+		andConditions = append(andConditions, bson.M{"$or": []bson.M{
+			{"experience_max": bson.M{"$gte": x}},
+			{"experience_max": bson.M{"$lte": 0}},
+			{"experience_max": bson.M{"$exists": false}},
+		}})
+	}
+
+	// Posted in the last N days
+	if filter.PostedWithinDays > 0 {
+		andConditions = append(andConditions, bson.M{"created_at": bson.M{"$gte": time.Now().AddDate(0, 0, -filter.PostedWithinDays)}})
+	}
+
+	// Exactly these jobs (saved jobs)
+	if len(filter.IDs) > 0 {
+		oids := make([]primitive.ObjectID, 0, len(filter.IDs))
+		for _, id := range filter.IDs {
+			if oid, err := primitive.ObjectIDFromHex(strings.TrimSpace(id)); err == nil {
+				oids = append(oids, oid)
+			}
+		}
+		andConditions = append(andConditions, bson.M{"_id": bson.M{"$in": oids}})
+	}
 
 	// Experience
 	if filter.ExperienceMin != nil {
@@ -189,8 +228,12 @@ func (r *JobRepositoryImpl) Count(ctx context.Context, filter JobFilter) (int64,
 func (r *JobRepositoryImpl) FindAll(ctx context.Context, filter JobFilter) ([]Job, int64, error) {
 	bsonFilter := listFilter(filter)
 
-	// Always sort by created_at desc
-	opts := options.Find().SetSort(bson.M{"created_at": -1})
+	// Newest first, or highest pay first
+	sort := bson.D{{Key: "created_at", Value: -1}}
+	if filter.Sort == "salary" {
+		sort = bson.D{{Key: "salary_max", Value: -1}, {Key: "salary_min", Value: -1}, {Key: "created_at", Value: -1}}
+	}
+	opts := options.Find().SetSort(sort)
 
 	total, err := r.jobColl.CountDocuments(ctx, bsonFilter)
 	if err != nil {
@@ -296,4 +339,60 @@ func (r *JobRepositoryImpl) Delete(ctx context.Context, id string) error {
 	}
 	_, err = r.jobColl.UpdateOne(ctx, bson.M{"_id": oid}, update)
 	return err
+}
+
+// Stored statuses that mean a job is not taking applications (any letter case)
+var (
+	pausedStatus  = primitive.Regex{Pattern: `^\s*(paused|on ?hold|hold)\s*$`, Options: "i"}
+	closedStatus  = primitive.Regex{Pattern: `^\s*(closed|expired|filled)\s*$`, Options: "i"}
+	notOpenStatus = primitive.Regex{Pattern: `^\s*(paused|on ?hold|hold|closed|expired|filled)\s*$`, Options: "i"}
+)
+
+// statusCondition picks one status group (see CanonicalStatus); nil means every status
+func statusCondition(group string) bson.M {
+	switch strings.ToLower(strings.TrimSpace(group)) {
+	case "open":
+		return bson.M{"status": bson.M{"$not": notOpenStatus}}
+	case "paused":
+		return bson.M{"status": pausedStatus}
+	case "closed":
+		return bson.M{"status": closedStatus}
+	}
+	return nil
+}
+
+// CountByStatus counts an employer's jobs in each status group
+func (r *JobRepositoryImpl) CountByStatus(ctx context.Context, recruiterID string) (map[string]int, error) {
+	oid, err := primitive.ObjectIDFromHex(recruiterID)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := r.jobColl.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"recruiter_id": oid, "status": bson.M{"$ne": "Deleted"}}}},
+		{{Key: "$group", Value: bson.M{"_id": "$status", "n": bson.M{"$sum": 1}}}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	var rows []struct {
+		Status string `bson:"_id"`
+		N      int    `bson:"n"`
+	}
+	if err := cur.All(ctx, &rows); err != nil {
+		return nil, err
+	}
+	counts := map[string]int{"all": 0, "open": 0, "paused": 0, "closed": 0}
+	for _, row := range rows {
+		counts["all"] += row.N
+		switch CanonicalStatus(row.Status) {
+		case StatusPaused:
+			counts["paused"] += row.N
+		case StatusClosed:
+			counts["closed"] += row.N
+		default:
+			counts["open"] += row.N
+		}
+	}
+	return counts, nil
 }

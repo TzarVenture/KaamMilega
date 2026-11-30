@@ -30,6 +30,18 @@ type Mailer interface {
 	// SendApplicationUpdate notifies a candidate that their application status has changed.
 	SendApplicationUpdate(p ApplicationUpdateParams) error
 
+	// SendNewApplication tells an employer that someone applied to one of their jobs.
+	SendNewApplication(p NewApplicationParams) error
+
+	// SendApplicationWithdrawn tells an employer that a candidate withdrew their application.
+	SendApplicationWithdrawn(p ApplicationWithdrawnParams) error
+
+	// SendRecruiterDigest is the employer's daily summary: new applicants and today's interviews.
+	SendRecruiterDigest(p RecruiterDigestParams) error
+
+	// SendStaleJob tells an employer a job has been open a long time (or was paused for it).
+	SendStaleJob(p StaleJobParams) error
+
 	// SendTransactionReceipt sends a detailed receipt after a financial transaction.
 	SendTransactionReceipt(p TransactionReceiptParams) error
 
@@ -57,10 +69,66 @@ type InterviewInviteParams struct {
 	CandidateName string
 	JobTitle      string
 	CompanyName   string
-	InterviewType string    // e.g. "Video Call", "In-Person", "Phone Screen"
+	InterviewType string // e.g. "Video Call", "In-Person", "Phone Screen"
 	ScheduledAt   time.Time
 	Location      string // Meeting link or physical address
 	Notes         string
+	Kind          string // InterviewScheduled (default), InterviewRescheduled or InterviewCancelled
+	// InterviewID and Version (the interview's last change, e.g. updated_at in unix seconds) add a
+	// calendar invite; without an ID the email goes without one
+	InterviewID string
+	Version     int64
+}
+
+// Interview email kinds
+const (
+	InterviewScheduled   = "scheduled"
+	InterviewRescheduled = "rescheduled"
+	InterviewCancelled   = "cancelled"
+)
+
+// NewApplicationParams carries data for the employer's "new applicant" email.
+type NewApplicationParams struct {
+	ToEmail       string
+	RecruiterName string
+	CandidateName string
+	Headline      string
+	City          string
+	JobTitle      string
+	ActionURL     string // Deep-link to the applicant in the employer portal
+}
+
+// ApplicationWithdrawnParams carries data for the employer's "application withdrawn" email.
+type ApplicationWithdrawnParams struct {
+	ToEmail       string
+	RecruiterName string
+	CandidateName string
+	JobTitle      string
+	ActionURL     string
+}
+
+// RecruiterDigestParams is one employer's daily summary
+type RecruiterDigestParams struct {
+	ToEmail       string
+	RecruiterName string
+	// New applicants since the last summary, per job (most first)
+	NewByJob []DigestJob
+	// Interviews today, in time order
+	Interviews []DigestInterview
+	ActionURL  string
+}
+
+// DigestJob is one job's new applicants
+type DigestJob struct {
+	Title string
+	Count int
+}
+
+// DigestInterview is one of today's interviews
+type DigestInterview struct {
+	At            time.Time
+	CandidateName string
+	JobTitle      string
 }
 
 // ApplicationUpdateParams carries data for an application status change notification.
@@ -88,15 +156,15 @@ type TransactionReceiptParams struct {
 
 // WithdrawalRequestParams carries data for expert payout request emails.
 type WithdrawalRequestParams struct {
-	AdminEmail    string
-	ExpertEmail   string
-	ExpertName    string
-	Amount        float64
-	ReferenceID   string
-	PayoutMethod  string // "upi" | "bank"
-	Destination   string // masked account or UPI ID
-	Remaining     float64
-	PhoneNumber   string
+	AdminEmail   string
+	ExpertEmail  string
+	ExpertName   string
+	Amount       float64
+	ReferenceID  string
+	PayoutMethod string // "upi" | "bank"
+	Destination  string // masked account or UPI ID
+	Remaining    float64
+	PhoneNumber  string
 }
 
 // EmailOTPParams carries data for authentication & verification OTP emails.
@@ -168,36 +236,58 @@ func (m *smtpMailer) SendInterviewInvite(p InterviewInviteParams) error {
 	if p.Location == "" {
 		p.Location = "To be communicated"
 	}
-	subject := fmt.Sprintf("Interview Scheduled — %s at %s", p.JobTitle, p.CompanyName)
+	status, color := "Interview Scheduled", "#0B5ED7"
+	switch p.Kind {
+	case InterviewRescheduled:
+		status, color = "Interview Rescheduled", "#FF6B00"
+	case InterviewCancelled:
+		status, color = "Interview Cancelled", "#64748B"
+	}
+	subject := fmt.Sprintf("%s — %s", status, p.JobTitle)
+	if p.CompanyName != "" {
+		subject += " at " + p.CompanyName
+	}
 	body, err := renderTemplate(m.templates, "interview_invite", templateData{
 		RecipientName: p.CandidateName,
 		JobTitle:      p.JobTitle,
 		CompanyName:   p.CompanyName,
-		Status:        "Interview Scheduled",
-		StatusColor:   "#0B5ED7",
+		Status:        status,
+		StatusColor:   color,
 		Rows: []tableRow{
-			{Label: "📅 Date & Time", Value: p.ScheduledAt.Format("Monday, 02 Jan 2006 · 03:04 PM")},
+			// Servers run on UTC: the candidate reads India time
+			{Label: "📅 Date & Time", Value: p.ScheduledAt.In(istLocation()).Format("Monday, 02 Jan 2006 · 03:04 PM") + " IST"},
 			{Label: "🎯 Format", Value: p.InterviewType},
 			{Label: "📍 Location / Link", Value: p.Location},
 		},
-		Note:   p.Notes,
-		CTAURL: "https://kaammilega.com/applications",
-		CTALabel: "View My Applications",
+		Note:     p.Notes,
+		CTAURL:   m.siteURL("/interviews"),
+		CTALabel: "View My Interviews",
 	})
 	if err != nil {
 		return fmt.Errorf("notification: render interview invite: %w", err)
 	}
-	return m.SendRaw(p.ToEmail, subject, body)
+	if p.InterviewID == "" {
+		return m.SendRaw(p.ToEmail, subject, body)
+	}
+	if p.ToEmail == "" {
+		return fmt.Errorf("notification: empty recipient address")
+	}
+	return sendCalendar(m.cfg, p.ToEmail, subject, body, interviewEvent(p, m.cfg.SMTPFromEmail, m.siteURL("/interviews")))
 }
 
 func (m *smtpMailer) SendApplicationUpdate(p ApplicationUpdateParams) error {
 	if p.CandidateName == "" {
 		p.CandidateName = "Candidate"
 	}
+	// Candidates see "Not selected", never "Rejected"
+	p.NewStatus = CandidateStatusLabel(p.NewStatus)
 	statusColor := statusToColor(p.NewStatus)
-	subject := fmt.Sprintf("Application Update — %s at %s", p.JobTitle, p.CompanyName)
+	subject := fmt.Sprintf("Application Update — %s", p.JobTitle)
+	if p.CompanyName != "" {
+		subject += " at " + p.CompanyName
+	}
 	if p.ActionURL == "" {
-		p.ActionURL = "https://kaammilega.com/applications"
+		p.ActionURL = m.siteURL("/applications")
 	}
 	body, err := renderTemplate(m.templates, "application_update", templateData{
 		RecipientName: p.CandidateName,
@@ -212,6 +302,126 @@ func (m *smtpMailer) SendApplicationUpdate(p ApplicationUpdateParams) error {
 		return fmt.Errorf("notification: render application update: %w", err)
 	}
 	return m.SendRaw(p.ToEmail, subject, body)
+}
+
+func (m *smtpMailer) SendNewApplication(p NewApplicationParams) error {
+	if p.RecruiterName == "" {
+		p.RecruiterName = "there"
+	}
+	if p.ActionURL == "" {
+		p.ActionURL = m.siteURL("/recruiter/applications")
+	}
+	rows := []tableRow{{Label: "Candidate", Value: p.CandidateName, Bold: true}}
+	if p.Headline != "" {
+		rows = append(rows, tableRow{Label: "Headline", Value: p.Headline})
+	}
+	if p.City != "" {
+		rows = append(rows, tableRow{Label: "City", Value: p.City})
+	}
+	body, err := renderTemplate(m.templates, "new_application", templateData{
+		RecipientName: p.RecruiterName,
+		JobTitle:      p.JobTitle,
+		Status:        "New Applicant",
+		StatusColor:   "#0B5ED7",
+		Rows:          rows,
+		CTAURL:        p.ActionURL,
+		CTALabel:      "Review Applicant",
+	})
+	if err != nil {
+		return fmt.Errorf("notification: render new application: %w", err)
+	}
+	return m.SendRaw(p.ToEmail, fmt.Sprintf("New applicant for %s — %s", p.JobTitle, p.CandidateName), body)
+}
+
+func (m *smtpMailer) SendApplicationWithdrawn(p ApplicationWithdrawnParams) error {
+	if p.RecruiterName == "" {
+		p.RecruiterName = "there"
+	}
+	if p.ActionURL == "" {
+		p.ActionURL = m.siteURL("/recruiter/applications")
+	}
+	body, err := renderTemplate(m.templates, "recruiter_notice", templateData{
+		RecipientName: p.RecruiterName,
+		Intro:         fmt.Sprintf("%s withdrew their application for %s. Any upcoming interview with them for this job has been cancelled.", p.CandidateName, p.JobTitle),
+		Rows:          []tableRow{{Label: "Candidate", Value: p.CandidateName, Bold: true}, {Label: "Job", Value: p.JobTitle}},
+		CTAURL:        p.ActionURL,
+		CTALabel:      "See applicants",
+	})
+	if err != nil {
+		return fmt.Errorf("notification: render application withdrawn: %w", err)
+	}
+	return m.SendRaw(p.ToEmail, fmt.Sprintf("%s withdrew their application for %s", p.CandidateName, p.JobTitle), body)
+}
+
+func (m *smtpMailer) SendRecruiterDigest(p RecruiterDigestParams) error {
+	if p.RecruiterName == "" {
+		p.RecruiterName = "there"
+	}
+	if p.ActionURL == "" {
+		p.ActionURL = m.siteURL("/recruiter")
+	}
+	total := 0
+	var rows []tableRow
+	for _, j := range p.NewByJob {
+		total += j.Count
+		rows = append(rows, tableRow{Label: j.Title, Value: plural(j.Count, "new applicant", "new applicants")})
+	}
+	for _, iv := range p.Interviews {
+		rows = append(rows, tableRow{Label: "Interview " + iv.At.In(istLocation()).Format("03:04 PM"), Value: iv.CandidateName + " · " + iv.JobTitle})
+	}
+	var parts []string
+	if total > 0 {
+		parts = append(parts, plural(total, "new applicant", "new applicants"))
+	}
+	if n := len(p.Interviews); n > 0 {
+		parts = append(parts, plural(n, "interview today", "interviews today"))
+	}
+	summary := strings.Join(parts, " and ")
+	body, err := renderTemplate(m.templates, "recruiter_notice", templateData{
+		RecipientName: p.RecruiterName,
+		Intro:         "Here is your hiring summary for today: " + summary + ".",
+		Rows:          rows,
+		CTAURL:        p.ActionURL,
+		CTALabel:      "Open your dashboard",
+	})
+	if err != nil {
+		return fmt.Errorf("notification: render recruiter digest: %w", err)
+	}
+	return m.SendRaw(p.ToEmail, "Your hiring summary: "+summary, body)
+}
+
+// plural is "1 thing" or "3 things"
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// siteURL is a full link to a page on the website (FRONTEND_URL, kaammilega.com by default)
+func (m *smtpMailer) siteURL(path string) string {
+	base := strings.TrimRight(m.cfg.FrontendURL, "/")
+	if base == "" {
+		base = "https://kaammilega.com"
+	}
+	return base + path
+}
+
+// CandidateStatusLabel is how a pipeline stage reads to the candidate
+func CandidateStatusLabel(status string) string {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "rejected":
+		return "Not selected"
+	case "interviewing":
+		return "Interviewing"
+	case "shortlisted":
+		return "Shortlisted"
+	case "hired":
+		return "Hired"
+	case "applied":
+		return "Applied"
+	}
+	return status
 }
 
 func (m *smtpMailer) SendTransactionReceipt(p TransactionReceiptParams) error {
@@ -392,8 +602,11 @@ func (m *smtpMailer) SendRaw(to, subject, htmlBody string) error {
 	if to == "" {
 		return fmt.Errorf("notification: empty recipient address")
 	}
-	return dialAndSend(m.cfg, to, subject, htmlBody)
+	return sendRaw(m.cfg, to, subject, htmlBody)
 }
+
+// sendRaw delivers an email (tests swap it to keep the email instead)
+var sendRaw = dialAndSend
 
 // ─── No-Op Implementation ─────────────────────────────────────────────────────
 
@@ -401,25 +614,35 @@ func (m *smtpMailer) SendRaw(to, subject, htmlBody string) error {
 // It silently discards all emails and never returns an error.
 type noopMailer struct{}
 
-func (n *noopMailer) SendInterviewInvite(_ InterviewInviteParams) error      { return nil }
-func (n *noopMailer) SendApplicationUpdate(_ ApplicationUpdateParams) error  { return nil }
+func (n *noopMailer) SendInterviewInvite(_ InterviewInviteParams) error     { return nil }
+func (n *noopMailer) SendApplicationUpdate(_ ApplicationUpdateParams) error { return nil }
+func (n *noopMailer) SendNewApplication(_ NewApplicationParams) error       { return nil }
+func (n *noopMailer) SendApplicationWithdrawn(_ ApplicationWithdrawnParams) error {
+	return nil
+}
+func (n *noopMailer) SendRecruiterDigest(_ RecruiterDigestParams) error       { return nil }
+func (n *noopMailer) SendStaleJob(_ StaleJobParams) error                     { return nil }
 func (n *noopMailer) SendTransactionReceipt(_ TransactionReceiptParams) error { return nil }
-func (n *noopMailer) SendWithdrawalRequest(_ WithdrawalRequestParams) error  { return nil }
-func (n *noopMailer) SendEmailOTP(_ EmailOTPParams) error                    { return nil }
-func (n *noopMailer) SendAccountNotice(_ AccountNoticeParams) error          { return nil }
-func (n *noopMailer) SendJobAlert(_ JobAlertParams) error                    { return nil }
-func (n *noopMailer) SendRaw(_, _, _ string) error                           { return nil }
+func (n *noopMailer) SendWithdrawalRequest(_ WithdrawalRequestParams) error   { return nil }
+func (n *noopMailer) SendEmailOTP(_ EmailOTPParams) error                     { return nil }
+func (n *noopMailer) SendAccountNotice(_ AccountNoticeParams) error           { return nil }
+func (n *noopMailer) SendJobAlert(_ JobAlertParams) error                     { return nil }
+func (n *noopMailer) SendRaw(_, _, _ string) error                            { return nil }
 
 // ─── SMTP Dial & Send ─────────────────────────────────────────────────────────
 
 func dialAndSend(cfg *config.Config, to, subject, htmlBody string) error {
-	addr := fmt.Sprintf("%s:%s", cfg.SMTPHost, cfg.SMTPPort)
-	auth := smtp.PlainAuth("", cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPHost)
-
 	header := fmt.Sprintf(
 		"From: %s <%s>\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
 		cfg.SMTPFromName, cfg.SMTPFromEmail, to, subject,
 	)
+	return deliver(cfg, to, header+htmlBody)
+}
+
+// deliver sends a complete message (headers and body) over SMTP
+func deliver(cfg *config.Config, to, message string) error {
+	addr := fmt.Sprintf("%s:%s", cfg.SMTPHost, cfg.SMTPPort)
+	auth := smtp.PlainAuth("", cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPHost)
 
 	client, err := smtp.Dial(addr)
 	if err != nil {
@@ -443,7 +666,7 @@ func dialAndSend(cfg *config.Config, to, subject, htmlBody string) error {
 	if err != nil {
 		return fmt.Errorf("notification: smtp data: %w", err)
 	}
-	if _, err = fmt.Fprint(w, header+htmlBody); err != nil {
+	if _, err = fmt.Fprint(w, message); err != nil {
 		return fmt.Errorf("notification: smtp write: %w", err)
 	}
 	if err = w.Close(); err != nil {
@@ -458,7 +681,9 @@ func dialAndSend(cfg *config.Config, to, subject, htmlBody string) error {
 func statusToColor(status string) string {
 	s := strings.ToLower(status)
 	switch {
-	case strings.Contains(s, "selected") || strings.Contains(s, "offer"):
+	case strings.Contains(s, "not selected") || strings.Contains(s, "cancel"):
+		return "#64748B" // Slate
+	case strings.Contains(s, "selected") || strings.Contains(s, "offer") || strings.Contains(s, "hired"):
 		return "#16A34A" // Growth Green
 	case strings.Contains(s, "interview") || strings.Contains(s, "shortlist"):
 		return "#0B5ED7" // Brand Blue

@@ -36,6 +36,8 @@ import (
 	"km-backend/internal/features/file"
 	"km-backend/internal/features/job"
 	"km-backend/internal/features/jobalert"
+	"km-backend/internal/features/jobstale"
+	"km-backend/internal/features/recruiterdigest"
 	"km-backend/internal/features/payment"
 	"km-backend/internal/features/question"
 	"km-backend/internal/features/reminder"
@@ -167,7 +169,7 @@ func newEmployerLookup(users user.UserRepository) job.EmployerLookup {
 		}
 		out := make(map[primitive.ObjectID]job.Employer, len(found))
 		for id, u := range found {
-			out[id] = job.Employer{Verified: u.VerificationStatus == "verified", Logo: u.CompanyLogo}
+			out[id] = job.Employer{Verified: u.VerificationStatus == "verified", Logo: u.CompanyLogo, Company: u.CompanyName}
 		}
 		return out, nil
 	})
@@ -297,6 +299,8 @@ func appOptions() fx.Option {
 			story.NewRepository,
 			story.NewService,
 			jobalert.NewService,
+			recruiterdigest.NewService,
+			jobstale.NewService,
 			reminder.NewService,
 			feed.NewFeedService,
 			analytics.NewService,
@@ -314,6 +318,7 @@ func appOptions() fx.Option {
 			wallet.NewWalletController,
 			skill.NewSkillController,
 			job.NewJobController,
+			job.NewViewStore,
 			application.NewApplicationController,
 			interview.NewInterviewController,
 			city.NewCityController,
@@ -344,11 +349,13 @@ func appOptions() fx.Option {
 			AsRoute(sms.NewSMSApi),
 			AsRoute(setting.NewSettingApi),
 			AsRoute(user.NewUserApi),
+			AsRoute(user.NewTalentApi),
 			AsRoute(wallet.NewWalletApi),
 			AsRoute(skill.NewSkillApi),
 			AsRoute(job.NewJobApi),
 			AsRoute(application.NewApplicationApi),
 			AsRoute(interview.NewInterviewApi),
+			AsRoute(jobstale.NewApi),
 			AsRoute(city.NewCityApi),
 			AsRoute(company.NewCompanyApi),
 			AsRoute(question.NewQuestionApi),
@@ -392,6 +399,8 @@ func appOptions() fx.Option {
 			mentorship.RegisterReleaseWorker,
 			// Daily job-alert emails (settings.email_job_alerts)
 			jobalert.RegisterWorker,
+			recruiterdigest.RegisterWorker,
+			jobstale.RegisterWorker,
 			// Session, event and pass reminders
 			reminder.RegisterWorker,
 			// Clears video uploads that were started but never finished

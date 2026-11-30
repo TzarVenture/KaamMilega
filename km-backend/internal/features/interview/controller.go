@@ -3,6 +3,7 @@ package interview
 import (
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
+	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -44,6 +45,16 @@ func (c *InterviewController) GetMyInterviews(ctx *fiber.Ctx) error {
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
 	}
+	// ?as=candidate: only the interviews this member is invited to (not ones they scheduled as an employer)
+	if ctx.Query("as") == "candidate" {
+		mine := interviews[:0]
+		for _, in := range interviews {
+			if in.CandidateID == userID {
+				mine = append(mine, in)
+			}
+		}
+		interviews = mine
+	}
 	return ctx.JSON(interviews)
 }
 
@@ -54,16 +65,14 @@ func (c *InterviewController) UpdateInterviewStatus(ctx *fiber.Ctx) error {
 		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
 	}
 
-	// Auth check missing for brevity but required
 	userID, ok := ctx.Locals("user_id").(string)
 	if !ok {
 		return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	_ = userID
 
-	interview, err := c.service.UpdateInterviewStatus(ctx.Context(), id, req.Status)
+	interview, err := c.service.UpdateInterviewStatus(ctx.Context(), id, req.Status, userID, middleware.HasRole(ctx, "admin"))
 	if err != nil {
-		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
+		return apperr.Respond(ctx, err)
 	}
 	return ctx.JSON(interview)
 }

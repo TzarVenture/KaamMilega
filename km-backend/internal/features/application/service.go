@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 
 	"km-backend/internal/features/job"
@@ -19,6 +20,7 @@ type ApplicationService struct {
 	userRepo     user.UserRepository
 	mailer       notification.Mailer
 	notifService notification.NotificationService
+	employers    job.EmployerLookup
 }
 
 // NewApplicationService constructs the service with a Mailer and NotificationService injected by the DI container.
@@ -28,6 +30,7 @@ func NewApplicationService(
 	userRepo user.UserRepository,
 	mailer notification.Mailer,
 	notifService notification.NotificationService,
+	employers job.EmployerLookup,
 ) *ApplicationService {
 	return &ApplicationService{
 		repo:         repo,
@@ -35,6 +38,7 @@ func NewApplicationService(
 		userRepo:     userRepo,
 		mailer:       mailer,
 		notifService: notifService,
+		employers:    employers,
 	}
 }
 
@@ -62,8 +66,8 @@ func (s *ApplicationService) CreateApplication(ctx context.Context, req *CreateA
 		return nil, ErrJobNotFound
 	}
 
-	// Check if job is closed, deleted, or on hold
-	if strings.EqualFold(jobInfo.Status, "closed") || strings.EqualFold(jobInfo.Status, "deleted") || strings.EqualFold(jobInfo.Status, "on hold") || strings.EqualFold(jobInfo.Status, "onhold") || jobInfo.HiddenByAccount {
+	// Only open jobs take applications (paused, closed, expired, filled, removed and hidden ones don't)
+	if !jobIsOpen(jobInfo) {
 		return nil, ErrJobClosed
 	}
 
@@ -138,13 +142,36 @@ func (s *ApplicationService) CreateApplication(ctx context.Context, req *CreateA
 				Category:    notification.CategoryJobs,
 				Title:       "New Application Received",
 				Message:     fmt.Sprintf("%s applied for %s", candName, jobInfo.Title),
-				Link:        fmt.Sprintf("/recruiter/applications?job_id=%s", jobInfo.ID.Hex()),
+				Link:        fmt.Sprintf("/recruiter/applications?job_id=%s&a=%s", jobInfo.ID.Hex(), createdApp.ID.Hex()),
 				Metadata: map[string]interface{}{
 					"application_id": createdApp.ID.Hex(),
 					"job_id":         jobInfo.ID.Hex(),
 					"candidate_id":   candidateID,
 				},
 			})
+
+			// Email the employer too, unless they turned application emails off
+			if s.mailer == nil {
+				return
+			}
+			recruiter, _ := s.userRepo.FindUserByID(context.Background(), jobInfo.RecruiterID.Hex())
+			if recruiter == nil || recruiter.Email == "" {
+				return
+			}
+			if recruiter.Settings.ProfileVisibility != "" && !recruiter.Settings.EmailApplicationUpdates {
+				return
+			}
+			p := notification.NewApplicationParams{
+				ToEmail: recruiter.Email, RecruiterName: strings.TrimSpace(recruiter.Name),
+				CandidateName: candName, JobTitle: jobInfo.Title,
+				ActionURL: fmt.Sprintf("%s/recruiter/applications?job_id=%s&a=%s", s.siteURL(), jobInfo.ID.Hex(), createdApp.ID.Hex()),
+			}
+			if c, _ := s.userRepo.FindUserByID(context.Background(), candidateID); c != nil {
+				p.Headline, p.City = c.Headline, c.City
+			}
+			if err := s.mailer.SendNewApplication(p); err != nil {
+				log.Printf("[ApplicationNotification] New applicant email to %s failed: %v", recruiter.Email, err)
+			}
 		}()
 	}
 
@@ -171,54 +198,6 @@ func (s *ApplicationService) GetApplicationsForJob(ctx context.Context, jobID st
 
 func (s *ApplicationService) GetApplicationsByRecruiter(ctx context.Context, recruiterID string) ([]Application, error) {
 	return s.repo.FindAll(ctx, ApplicationFilter{RecruiterID: recruiterID})
-}
-
-func (s *ApplicationService) GetApplicationsByCandidateDetailed(ctx context.Context, candidateID string) ([]ApplicationDetail, error) {
-	apps, err := s.repo.FindAll(ctx, ApplicationFilter{CandidateID: candidateID})
-	if err != nil {
-		return nil, err
-	}
-
-	details := make([]ApplicationDetail, 0, len(apps))
-	for _, app := range apps {
-		jobInfo, _ := s.jobRepo.FindByID(ctx, app.JobID.Hex())
-
-		detail := ApplicationDetail{
-			ID:          app.ID.Hex(),
-			JobID:       app.JobID.Hex(),
-			RecruiterID: app.RecruiterID.Hex(),
-			CandidateID: app.CandidateID.Hex(),
-			Status:      app.Status,
-			CoverLetter: app.CoverLetter,
-			ResumeURL:   app.ResumeURL,
-			CreatedAt:   app.CreatedAt,
-			UpdatedAt:   app.UpdatedAt,
-		}
-
-		if jobInfo != nil {
-			detail.Job = &JobInfo{
-				ID:            jobInfo.ID.Hex(),
-				Title:         jobInfo.Title,
-				Company:       jobInfo.Company,
-				Location:      jobInfo.Location,
-				CityName:      jobInfo.CityName,
-				SalaryMin:     jobInfo.SalaryMin,
-				SalaryMax:     jobInfo.SalaryMax,
-				JobType:       jobInfo.JobType,
-				Status:        jobInfo.Status,
-				ExperienceMin: jobInfo.ExperienceMin,
-				ExperienceMax: jobInfo.ExperienceMax,
-				Rating:        4.2,             // Mocked
-				Reviews:       "4.4K+ Reviews", // Mocked
-				StatusText:    "Resume viewed 7 week ago",
-				LastActive:    "Recruiter last active 5w ago",
-			}
-		}
-
-		details = append(details, detail)
-	}
-
-	return details, nil
 }
 
 func (s *ApplicationService) GetRecruiterApplicationsDetailed(ctx context.Context, filter ApplicationFilter) ([]ApplicationDetail, error) {
@@ -279,7 +258,52 @@ func (s *ApplicationService) GetRecruiterApplicationsDetailed(ctx context.Contex
 	return details, nil
 }
 
-func (s *ApplicationService) UpdateApplicationStatus(ctx context.Context, id string, status string) (*Application, error) {
+// ownsJob reports whether userID posted the job (admins may act on any job)
+func (s *ApplicationService) ownsJob(ctx context.Context, jobID, userID string, isAdmin bool) error {
+	if _, err := primitive.ObjectIDFromHex(jobID); err != nil {
+		return ErrJobNotFound
+	}
+	j, err := s.jobRepo.FindByID(ctx, jobID)
+	if err != nil {
+		return err
+	}
+	if j == nil {
+		return ErrJobNotFound
+	}
+	if !isAdmin && j.RecruiterID.Hex() != userID {
+		return ErrApplicationForbidden
+	}
+	return nil
+}
+
+// GetJobApplicationsForOwner lists a job's applicants for the employer who posted it
+func (s *ApplicationService) GetJobApplicationsForOwner(ctx context.Context, jobID, userID string, isAdmin bool) ([]ApplicationDetail, error) {
+	if err := s.ownsJob(ctx, jobID, userID, isAdmin); err != nil {
+		return nil, err
+	}
+	return s.GetRecruiterApplicationsDetailed(ctx, ApplicationFilter{JobID: jobID})
+}
+
+// UpdateApplicationStatus moves an application to another stage. Only the job's employer (or an
+// admin) may do it, only to a known stage, and a move to the stage it is already in changes nothing
+// (so the candidate isn't emailed twice).
+func (s *ApplicationService) UpdateApplicationStatus(ctx context.Context, id, status, userID string, isAdmin bool) (*Application, error) {
+	status = CanonicalStatus(status)
+	if status == "" {
+		return nil, ErrInvalidStatus
+	}
+	// A removed job falls back to the employer stamped on the application
+	existing, err := s.ownApplication(ctx, id, userID, isAdmin)
+	if err != nil {
+		return nil, err
+	}
+	if existing.Status == status {
+		return existing, nil
+	}
+	if knownStatus(existing.Status) == StatusWithdrawn {
+		return nil, ErrApplicationWithdrawn
+	}
+
 	// 1. Update the status
 	updated, err := s.repo.UpdateStatus(ctx, id, status)
 	if err != nil {
@@ -327,7 +351,6 @@ func (s *ApplicationService) UpdateApplicationStatus(ctx context.Context, id str
 				JobTitle:      jobTitle,
 				CompanyName:   company,
 				NewStatus:     status,
-				ActionURL:     "https://kaammilega.com/applications",
 			})
 			if merr != nil {
 				log.Printf("[ApplicationNotification] Failed to send status email to %s: %v", candidate.Email, merr)
@@ -353,19 +376,17 @@ func (s *ApplicationService) UpdateApplicationStatus(ctx context.Context, id str
 				}
 			}
 
-			statusLabel := status
-			if len(statusLabel) > 0 {
-				statusLabel = strings.ToUpper(statusLabel[:1]) + strings.ToLower(statusLabel[1:])
-			}
+			// "Not selected" rather than "Rejected"
+			statusLabel := notification.CandidateStatusLabel(status)
 
 			_, _ = s.notifService.CreateNotification(context.Background(), notification.CreateNotificationRequest{
-				UserID:      updated.CandidateID,
-				ActorName:   companyName,
-				Type:        notification.TypeApplicationStatus,
-				Category:    notification.CategoryJobs,
-				Title:       "Application Status Updated",
-				Message:     fmt.Sprintf("Your application for %s is now %s", jobTitle, statusLabel),
-				Link:        "/applications",
+				UserID:    updated.CandidateID,
+				ActorName: companyName,
+				Type:      notification.TypeApplicationStatus,
+				Category:  notification.CategoryJobs,
+				Title:     "Application Status Updated",
+				Message:   fmt.Sprintf("Your application for %s: %s", jobTitle, statusLabel),
+				Link:      "/applications",
 				Metadata: map[string]interface{}{
 					"application_id": updated.ID.Hex(),
 					"job_id":         updated.JobID.Hex(),
@@ -378,4 +399,10 @@ func (s *ApplicationService) UpdateApplicationStatus(ctx context.Context, id str
 	return updated, nil
 }
 
-
+// siteURL is the website origin for links in emails (FRONTEND_URL, kaammilega.com by default)
+func (s *ApplicationService) siteURL() string {
+	if u := strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/"); u != "" {
+		return u
+	}
+	return "https://kaammilega.com"
+}

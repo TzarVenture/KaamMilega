@@ -5,6 +5,7 @@ import { ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import Pagination from '@/components/ui/Pagination';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/axios';
+import { useExpertStatus } from '@/lib/useExpertStatus';
 import { ConnectJustLikeYou } from '@/components/network/ConnectJustLikeYou';
 import ProfileConnectionCard from '@/components/network/ProfileConnectionCard';
 import { errorText, notify } from "@/lib/notify";
@@ -21,6 +22,9 @@ export interface ExpertUser {
 }
 
 export default function ExpertsPage() {
+    // Approved experts get their own action instead of the invite to apply
+    const expertStatus = useExpertStatus();
+    const isExpert = expertStatus === 'approved';
     const router = useRouter();
     const [currentPage, setCurrentPage] = useState(1);
     const [searchQuery, setSearchQuery] = useState('');
@@ -209,10 +213,10 @@ export default function ExpertsPage() {
 
                         <button 
                             type="button"
-                            onClick={() => router.push('/expert/apply')}
+                            onClick={() => router.push(isExpert ? '/expert/mentorship' : '/expert/apply')}
                             className="bg-[#FF6B00] hover:bg-[#E05E00] text-white px-5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 shadow-xs active:scale-[0.98] cursor-pointer self-start sm:self-auto"
                         >
-                            Become An Expert
+                            {isExpert ? 'Manage mentorships' : expertStatus === 'pending' ? 'Application under review' : 'Become An Expert'}
                         </button>
                     </div>
 
