@@ -72,11 +72,11 @@ type Application struct {
 	CoverLetter string             `bson:"cover_letter" json:"cover_letter"`
 	ResumeURL   string             `bson:"resume_url" json:"resume_url"`
 	// The employer's private review: never shown to the candidate
-	Rating  int          `bson:"rating,omitempty" json:"rating,omitempty"`
-	Note    string       `bson:"note,omitempty" json:"note,omitempty"`
-	History []StageEvent `bson:"history,omitempty" json:"history,omitempty"`
-	CreatedAt   time.Time          `bson:"created_at" json:"created_at"`
-	UpdatedAt   time.Time          `bson:"updated_at" json:"updated_at"`
+	Rating    int          `bson:"rating,omitempty" json:"rating,omitempty"`
+	Note      string       `bson:"note,omitempty" json:"note,omitempty"`
+	History   []StageEvent `bson:"history,omitempty" json:"history,omitempty"`
+	CreatedAt time.Time    `bson:"created_at" json:"created_at"`
+	UpdatedAt time.Time    `bson:"updated_at" json:"updated_at"`
 }
 
 type CreateApplicationRequest struct {
@@ -126,20 +126,16 @@ type CandidateInfo struct {
 }
 
 type JobInfo struct {
-	ID            string  `json:"id"`
-	Title         string  `json:"title"`
-	Company       string  `json:"company"`
-	CompanyID     string  `json:"company_id"`
-	Location      string  `json:"location"`
-	CityName      string  `json:"city_name"`
-	SalaryMin     int     `json:"salary_min"`
-	SalaryMax     int     `json:"salary_max"`
-	JobType       string  `json:"job_type"`
-	Status        string  `json:"status"`
-	ExperienceMin int     `json:"experience_min"`
-	ExperienceMax int     `json:"experience_max"`
-	Rating        float64 `json:"rating"`        // Mocked for now
-	Reviews       string  `json:"reviews_count"` // Mocked for now
-	StatusText    string  `json:"status_text"`   // e.g. "Resume viewed 7 week ago"
-	LastActive    string  `json:"last_active"`   // e.g. "Recruiter last active 5w ago"
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Company       string `json:"company"`
+	CompanyID     string `json:"company_id"`
+	Location      string `json:"location"`
+	CityName      string `json:"city_name"`
+	SalaryMin     int    `json:"salary_min"`
+	SalaryMax     int    `json:"salary_max"`
+	JobType       string `json:"job_type"`
+	Status        string `json:"status"`
+	ExperienceMin int    `json:"experience_min"`
+	ExperienceMax int    `json:"experience_max"`
 }

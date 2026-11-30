@@ -31,7 +31,9 @@ func (f *fakeApps) UpdateStatus(_ context.Context, _ string, status string) (*Ap
 	return &c, nil
 }
 
-func (f *fakeApps) FindAll(context.Context, ApplicationFilter) ([]Application, error) { return nil, nil }
+func (f *fakeApps) FindAll(context.Context, ApplicationFilter) ([]Application, error) {
+	return nil, nil
+}
 
 type fakeJobs struct {
 	job.JobRepository
@@ -53,7 +55,7 @@ func setup() (*ApplicationService, *fakeApps, string, string) {
 	owner := primitive.NewObjectID()
 	j := &job.Job{ID: primitive.NewObjectID(), RecruiterID: owner}
 	apps := &fakeApps{app: &Application{ID: primitive.NewObjectID(), JobID: j.ID, RecruiterID: owner, Status: "Applied"}}
-	svc := NewApplicationService(apps, &fakeJobs{j: j}, fakeUsers{}, nil, nil)
+	svc := NewApplicationService(apps, &fakeJobs{j: j}, fakeUsers{}, nil, nil, nil)
 	return svc, apps, owner.Hex(), j.ID.Hex()
 }
 

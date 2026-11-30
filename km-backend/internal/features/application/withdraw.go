@@ -139,5 +139,6 @@ func (c *ApplicationController) Withdraw(ctx *fiber.Ctx) error {
 	if err != nil {
 		return apperr.Respond(ctx, err)
 	}
-	return ctx.JSON(app)
+	// Only what the candidate may see: the employer's rating and note stay private
+	return ctx.JSON(candidateOnly(app))
 }

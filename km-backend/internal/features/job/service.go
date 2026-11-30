@@ -150,6 +150,7 @@ func (s *JobService) GetJob(ctx context.Context, id string) (*Job, error) {
 	}
 	count, _ := s.appRepo.CountByJob(ctx, job.ID.Hex())
 	job.ApplicantCount = count
+	job.Open = isOpen(job)
 	one := []Job{*job}
 	s.addEmployers(ctx, one)
 	return &one[0], nil
@@ -164,6 +165,7 @@ func (s *JobService) GetAllJobs(ctx context.Context, filter JobFilter) ([]Job, i
 	for i := range jobs {
 		count, _ := s.appRepo.CountByJob(ctx, jobs[i].ID.Hex())
 		jobs[i].ApplicantCount = count
+		jobs[i].Open = isOpen(&jobs[i])
 	}
 	s.addEmployers(ctx, jobs)
 
@@ -259,4 +261,9 @@ func (s *JobService) UpdateJob(ctx context.Context, id string, req *UpdateJobReq
 
 func (s *JobService) DeleteJob(ctx context.Context, id string) error {
 	return s.repo.Delete(ctx, id)
+}
+
+// isOpen reports whether a job takes applications
+func isOpen(j *Job) bool {
+	return j.Status != "Deleted" && !j.HiddenByAccount && CanonicalStatus(j.Status) == StatusOpen
 }

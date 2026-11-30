@@ -1,443 +1,207 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import api from "@/lib/axios";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowSquareOutIcon, BriefcaseIcon, CaretRightIcon, ChatIcon, CheckCircleIcon, CircleNotchIcon, ClockIcon, LightningIcon, PhoneCallIcon, StarIcon, WarningCircleIcon } from '@phosphor-icons/react';
-import { cn } from "@/lib/utils";
-import { errorText, notify } from "@/lib/notify";
-import { useFormatter, useTranslations } from "next-intl";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { CalendarCheckIcon, ClipboardTextIcon, HourglassMediumIcon, MagnifyingGlassIcon, SealCheckIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import PageHero, { HeroAccent } from "@/components/km/PageHero";
+import { ApplicationDetail, ApplicationListItem } from "@/components/seeker/ApplicationViews";
+import SeekerEmpty, { HERO_BTN_ACCENT, HERO_BTN_OUTLINE } from "@/components/seeker/SeekerEmpty";
+import { useSignedIn } from "@/lib/useSignedIn";
+import { isActiveStatus, seekerApi, type AppStatus, type MatchProfile, type MyApplication } from "@/lib/api/seeker";
 
-type JobInfo = {
-    id: string;
-    title: string;
-    company: string;
-    company_id?: string;
-    location: string;
-    city_name: string;
-    salary_min: number;
-    salary_max: number;
-    job_type: string;
-    status?: string;
-    experience_min: number;
-    experience_max: number;
-    rating: number;
-    reviews_count: string;
-    status_text: string;
-    last_active: string;
-};
+const ART = "/seeker-applications-art.svg";
 
-type ApplicationDetail = {
-    id: string;
-    job_id: string;
-    status: string;
-    created_at: string;
-    updated_at: string;
-    job?: JobInfo | null;
-};
+type Tab = "all" | "replied" | "active" | "ended";
+const TABS: Tab[] = ["all", "active", "replied", "ended"];
+/** The employer has acted on it (moved it forward or turned it down) */
+const employerReplied = (s: AppStatus) => s !== "Applied" && s !== "Withdrawn";
+const inTab = (tab: Tab, s: AppStatus) =>
+    tab === "all" || (tab === "replied" ? employerReplied(s) : tab === "active" ? isActiveStatus(s) : !isActiveStatus(s));
 
-const STEPS = ["Applied", "Viewed", "Shortlisted", "Interviewing", "Hired"] as const;
-const STATUSES = ["Applied", "Viewed", "Shortlisted", "Interviewing", "Rejected", "Hired", "Withdrawn"];
-
-function getStatusBadgeClass(status: string) {
-    switch (status) {
-        case "Applied":
-            return "bg-blue-50 text-blue-700 border-blue-200";
-        case "Viewed":
-            return "bg-indigo-50 text-indigo-700 border-indigo-200";
-        case "Shortlisted":
-            return "bg-amber-50 text-amber-700 border-amber-200";
-        case "Interviewing":
-            return "bg-purple-50 text-purple-700 border-purple-200";
-        case "Hired":
-            return "bg-emerald-50 text-emerald-700 border-emerald-200";
-        case "Rejected":
-            return "bg-rose-50 text-rose-700 border-rose-200";
-        case "Withdrawn":
-            return "bg-slate-100 text-slate-700 border-slate-200";
-        default:
-            return "bg-km-surface text-km-text-primary border-km-border";
-    }
+function ListSkeleton() {
+    return (
+        <div className="space-y-3" aria-hidden="true">
+            {[0, 1, 2].map((n) => (
+                <div key={n} className="space-y-3 rounded-2xl border border-km-border bg-km-surface-card p-4">
+                    <div className="flex gap-3">
+                        <div className="h-11 w-11 animate-shimmer rounded-xl bg-km-surface" />
+                        <div className="flex-1 space-y-2">
+                            <div className="h-4 w-2/3 animate-shimmer rounded bg-km-surface" />
+                            <div className="h-3 w-1/3 animate-shimmer rounded bg-km-surface" />
+                        </div>
+                    </div>
+                    <div className="h-1.5 animate-shimmer rounded-full bg-km-surface" />
+                </div>
+            ))}
+        </div>
+    );
 }
 
-export default function ApplicationsPage() {
-    const t = useTranslations("myApplications");
-    const format = useFormatter();
-    const statusText = (status: string) => (STATUSES.includes(status) ? t(`status.${status}`) : status);
-    const ago = (d: string) => (d ? format.relativeTime(new Date(d), new Date()) : "");
-    const [applications, setApplications] = useState<ApplicationDetail[]>([]);
-    const [selectedId, setSelectedId] = useState<string | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    // Withdrawing asks once more before it happens
-    const [confirmWithdraw, setConfirmWithdraw] = useState<string | null>(null);
-    const [withdrawing, setWithdrawing] = useState(false);
+function ApplicationsContent() {
+    const t = useTranslations("seekerJobs");
+    const router = useRouter();
+    const pathname = usePathname();
+    const params = useSearchParams();
+    const selectedId = params.get("id");
+    const tab = (TABS.includes(params.get("tab") as Tab) ? params.get("tab") : "all") as Tab;
+    const signedIn = useSignedIn();
 
-    const withdraw = async (id: string) => {
-        setWithdrawing(true);
-        try {
-            const updated = await api.post(`/applications/${id}/withdraw`) as { status?: string; updated_at?: string };
-            setApplications((list) => list.map((a) => a.id === id ? { ...a, status: updated?.status || "Withdrawn", updated_at: updated?.updated_at || new Date().toISOString() } : a));
-            notify.success(t("withdrawDone"));
-        } catch (err) {
-            notify.error(err, t("withdrawFailed"));
-        } finally {
-            setWithdrawing(false);
-            setConfirmWithdraw(null);
-        }
-    };
+    const [apps, setApps] = useState<MyApplication[] | null>(null);
+    const [failed, setFailed] = useState(false);
+    const [reload, setReload] = useState(0);
+    const [profile, setProfile] = useState<MatchProfile | null>(null);
 
     useEffect(() => {
-        const load = async () => {
-            try {
-                const data = await api.get("/applications/my") as ApplicationDetail[];
-                setApplications(data);
-                if (data.length > 0) {
-                    setSelectedId(data[0].id);
-                }
-            } catch (err: any) {
-                setError(errorText(err, t("loadFailed")));
-            } finally {
-                setLoading(false);
-            }
-        };
-        load();
-    }, [t]);
+        if (!signedIn) return;
+        let alive = true;
+        seekerApi.myApplications()
+            .then((res) => { if (alive) { setApps(res || []); setFailed(false); } })
+            .catch(() => { if (alive) setFailed(true); });
+        return () => { alive = false; };
+    }, [signedIn, reload]);
 
-    const selectedApp = useMemo(() =>
-        applications.find(a => a.id === selectedId),
-        [applications, selectedId]);
+    // The profile, to show how well each application matches its job
+    useEffect(() => {
+        if (!signedIn) return;
+        let alive = true;
+        seekerApi.profile().then((p) => alive && setProfile(p || null)).catch(() => undefined);
+        return () => { alive = false; };
+    }, [signedIn]);
 
-    if (loading) {
-        return (
-            <div className="flex h-[80vh] items-center justify-center">
-                <div className="text-center space-y-4">
-                    <CircleNotchIcon className="w-10 h-10 animate-spin text-km-heading mx-auto" />
-                    <p className="text-km-text-secondary font-medium">{t("loading")}</p>
+    const setQuery = (next: { id?: string | null; tab?: Tab }) => {
+        const sp = new URLSearchParams(params.toString());
+        if (next.id !== undefined) { if (next.id) sp.set("id", next.id); else sp.delete("id"); }
+        if (next.tab) { if (next.tab === "all") sp.delete("tab"); else sp.set("tab", next.tab); }
+        const qs = sp.toString();
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    };
+
+    const counts = useMemo(() => {
+        const list = apps || [];
+        return Object.fromEntries(TABS.map((k) => [k, list.filter((a) => inTab(k, a.status)).length])) as Record<Tab, number>;
+    }, [apps]);
+    const interviews = (apps || []).filter((a) => a.status === "Interviewing").length;
+    const hired = (apps || []).filter((a) => a.status === "Hired").length;
+
+    const shown = (apps || []).filter((a) => inTab(tab, a.status));
+    const selected = apps?.find((a) => a.id === selectedId) || null;
+    // Desktop shows the first application when none is picked
+    const desktopPick = selected || shown[0] || null;
+
+    const open = (id: string) => {
+        setQuery({ id });
+        if (window.matchMedia("(max-width: 1023px)").matches) window.scrollTo({ top: 0 });
+    };
+    const replaceApp = (a: MyApplication) => setApps((list) => (list || []).map((x) => (x.id === a.id ? a : x)));
+
+    const hasList = signedIn && !failed && !!apps?.length;
+
+    let body: React.ReactNode;
+    if (!signedIn) {
+        body = <SeekerEmpty art={ART} title={t("apps.signInTitle")} text={t("apps.signInText")} action={{ href: "/login?redirect=/applications", label: t("signIn") }} />;
+    } else if (failed) {
+        body = (
+            <div role="alert" className="flex flex-col items-center rounded-2xl border border-km-border bg-km-surface-card px-6 py-12 text-center">
+                <WarningCircleIcon size={32} weight="duotone" className="mb-2 text-red-600" aria-hidden="true" />
+                <p className="font-semibold text-km-heading">{t("apps.loadFailed")}</p>
+                <button type="button" onClick={() => { setFailed(false); setApps(null); setReload((n) => n + 1); }} className="btn-outline mt-4 h-11 px-5 text-sm">{t("retry")}</button>
+            </div>
+        );
+    } else if (apps === null) {
+        body = <ListSkeleton />;
+    } else if (apps.length === 0) {
+        body = <SeekerEmpty art={ART} title={t("apps.emptyTitle")} text={t("apps.emptyText")} action={{ href: "/jobs", label: t("apps.findJobs") }} />;
+    } else {
+        const list = shown.length === 0 ? (
+            <p className="rounded-2xl border border-km-border bg-km-surface-card p-8 text-center text-sm text-km-text-secondary">{t(`apps.emptyTab.${tab}`)}</p>
+        ) : (
+            <ul className="space-y-3">
+                {shown.map((a) => (
+                    <li key={a.id}>
+                        <ApplicationListItem app={a} active={desktopPick?.id === a.id} onOpen={() => open(a.id)} />
+                    </li>
+                ))}
+            </ul>
+        );
+
+        body = (
+            <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+                {/* Phones: the list, or one application full width */}
+                <div className={`lg:col-span-5 ${selected ? "hidden lg:block" : ""}`}>{list}</div>
+                <div className={`lg:col-span-7 lg:sticky lg:top-20 ${selected ? "" : "hidden lg:block"}`}>
+                    {desktopPick && <ApplicationDetail key={desktopPick.id} app={desktopPick} profile={profile} onBack={() => setQuery({ id: null })} onWithdrawn={replaceApp} />}
                 </div>
-            </div>
-        );
-    }
-
-    if (error) {
-        return (
-            <div className="max-w-4xl mx-auto mt-20 p-8 bg-red-50 border border-red-100 rounded-3xl text-center">
-                <WarningCircleIcon className="w-12 h-12 text-red-500 mx-auto mb-4 dark:text-red-400" />
-                <h2 className="text-xl font-bold text-red-900 mb-2">{t("errorTitle")}</h2>
-                <p className="text-red-700">{error}</p>
-                <button
-                    onClick={() => window.location.reload()}
-                    className="mt-6 px-6 py-2 bg-red-600 text-white rounded-xl font-semibold hover:bg-red-700 transition"
-                >
-                    {t("tryAgain")}
-                </button>
-            </div>
-        );
-    }
-
-    if (applications.length === 0) {
-        return (
-            <div className="max-w-4xl mx-auto mt-20 p-12 bg-km-surface-card border border-km-border rounded-3xl text-center shadow-sm">
-                <BriefcaseIcon size={48} weight="duotone" className="text-km-text-muted mx-auto mb-6" aria-hidden="true" />
-                <h2 className="text-2xl font-bold text-km-text-primary mb-2">{t("emptyTitle")}</h2>
-                <p className="text-km-text-secondary max-w-md mx-auto mb-8">
-                    {t("emptyText")}
-                </p>
-                <a
-                    href="/jobs"
-                    className="inline-flex items-center gap-2 px-8 py-3 bg-km-primary text-white rounded-xl font-bold hover:bg-km-primary-dark transition shadow-lg shadow-blue-900/10"
-                >
-                    {t("exploreJobs")}
-                    <CaretRightIcon weight="bold" className="w-4 h-4" />
-                </a>
             </div>
         );
     }
 
     return (
-        <div className="bg-[#fcfcff] min-h-screen dark:bg-[#1D253D]">
-            <div className="max-w-350 mx-auto p-4 md:p-10">
-                <div className="flex flex-col lg:flex-row gap-8">
-                    {/* Sidebar: Application List */}
-                    <div className="w-full lg:w-100 shrink-0 space-y-6">
-                        <div className="flex gap-2">
-                            <button className="px-4 py-2 bg-km-surface-card border border-km-border rounded-xl text-sm font-medium text-km-text-secondary hover:border-km-primary hover:text-km-heading transition">
-                                {t("filterRecruiterAction")}
-                            </button>
-                            <button className="px-4 py-2 bg-km-surface-card border border-km-border rounded-xl text-sm font-medium text-km-text-secondary hover:border-km-primary hover:text-km-heading transition">
-                                {t("filterApplied")}
-                            </button>
-                        </div>
-
-                        <div className="space-y-3">
-                            {applications.map((app) => {
-                                const isJobDeleted = !app.job || app.job.status === "Deleted";
-                                const isJobClosed = app.job?.status === "Closed";
-
-                                return (
-                                    <button
-                                        key={app.id}
-                                        onClick={() => setSelectedId(app.id)}
-                                        className={cn(
-                                            "w-full text-left p-5 rounded-2xl transition-all duration-300 border cursor-pointer",
-                                            selectedId === app.id
-                                                ? "bg-blue-50/40 border-blue-200 shadow-sm ring-1 ring-km-primary/30"
-                                                : "bg-km-surface-card border-km-border hover:border-blue-100 hover:bg-km-surface"
-                                        )}
-                                    >
-                                        <div className="flex items-start justify-between gap-2">
-                                            <h3 className="font-bold text-km-text-primary truncate text-[17px]">
-                                                {app?.job?.title || t("jobRemoved")}
-                                            </h3>
-                                            {isJobDeleted ? (
-                                                <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-km-surface text-km-text-secondary font-medium">
-                                                    {t("removed")}
-                                                </span>
-                                            ) : isJobClosed ? (
-                                                <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200/80 font-medium">
-                                                    {t("closed")}
-                                                </span>
-                                            ) : null}
-                                        </div>
-                                        <div className="flex items-center gap-2 mt-1 text-sm text-km-text-secondary">
-                                            <span>{app?.job?.company || t("listingArchived")}</span>
-                                            {app?.job?.rating ? (
-                                                <>
-                                                    <div className="flex items-center gap-0.5 text-amber-500 font-medium dark:text-amber-400">
-                                                        <StarIcon weight="fill" className="w-3.5 h-3.5 fill-current" />
-                                                        <span>{app?.job?.rating}</span>
-                                                    </div>
-                                                    <span className="text-km-text-muted">|</span>
-                                                    <span>{app?.job?.reviews_count}</span>
-                                                </>
-                                            ) : null}
-                                        </div>
-
-                                        <div className="mt-4 flex items-center justify-between">
-                                            <div className={cn("flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border", getStatusBadgeClass(app.status))}>
-                                                <CheckCircleIcon weight="bold" className="w-3 h-3" />
-                                                {statusText(app.status)} {ago(app.updated_at)}
-                                            </div>
-                                            <span className="text-[11px] text-km-text-secondary font-medium">
-                                                {app?.job?.last_active || (isJobDeleted ? t("archived") : "")}
-                                            </span>
-                                        </div>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
-
-                    {/* Main Content: Application Detail */}
-                    <div className="flex-1 bg-km-surface-card border border-km-border rounded-4xl p-8 md:p-12 shadow-sm min-h-175">
-                        {selectedApp ? (
-                            <div className="space-y-10">
-                                {/* Job Header */}
-                                <div className="space-y-3">
-                                    <h1 className="text-2xl sm:text-3xl font-bold text-km-text-primary">
-                                        {selectedApp?.job?.title || t("jobRemoved")}
-                                        {selectedApp?.job?.location ? ` | ${selectedApp.job.location}` : ""}
-                                    </h1>
-
-                                    {(!selectedApp.job || selectedApp.job.status === "Deleted") && (
-                                        <div className="p-3 rounded-xl bg-km-surface border border-km-border text-xs text-km-text-secondary flex items-center gap-2">
-                                            <WarningCircleIcon size={16} weight="regular" className="text-km-text-secondary shrink-0" aria-hidden="true" />
-                                            <span>{t("removedNote")}</span>
-                                        </div>
-                                    )}
-
-                                    {selectedApp.job && selectedApp.job.status === "Closed" && (
-                                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-                                            <WarningCircleIcon size={16} weight="regular" className="text-amber-600 shrink-0" aria-hidden="true" />
-                                            <span>{t("closedNote")}</span>
-                                        </div>
-                                    )}
-
-                                    <div className="flex items-center gap-3 text-km-text-secondary font-medium">
-                                        <span className="text-km-text-primary font-bold">{selectedApp?.job?.company || t("employer")}</span>
-                                        {selectedApp?.job?.rating ? (
-                                            <>
-                                                <div className="flex items-center gap-1 text-amber-500 dark:text-amber-400">
-                                                    <StarIcon weight="fill" className="w-4 h-4 fill-current" />
-                                                    <span>{selectedApp?.job?.rating}</span>
-                                                </div>
-                                                <span className="text-km-text-muted">|</span>
-                                                <span>{selectedApp?.job?.reviews_count}</span>
-                                            </>
-                                        ) : null}
-                                    </div>
-                                    <Link 
-                                        href={`/jobs${selectedApp?.job?.title ? `?search=${encodeURIComponent(selectedApp.job.title)}` : ""}`}
-                                        className="mt-2 text-km-heading font-bold text-sm hover:underline inline-flex items-center gap-1"
-                                    >
-                                        <span>{t("similarJobs")}</span>
-                                        <ArrowSquareOutIcon weight="bold" className="w-3.5 h-3.5" aria-hidden="true" />
-                                    </Link>
-                                </div>
-
-                                <div className="h-px bg-km-surface w-full" />
-
-                                {/* Status Stepper */}
-                                <div className="space-y-8">
-                                    <h2 className="text-xl font-bold text-km-text-primary">{t("statusTitle")}</h2>
-                                    <div className="relative pt-4 px-4">
-                                        {/* Background Trace */}
-                                        <div className="absolute top-4.5 left-[5%] right-[5%] h-1 bg-km-surface rounded-full" />
-
-                                        {(() => {
-                                            const statusMap: Record<string, number> = {
-                                                "Applied": 0,
-                                                "Viewed": 1,
-                                                "Shortlisted": 2,
-                                                "Interviewing": 3,
-                                                "Hired": 4,
-                                                "Rejected": -1,
-                                                "Withdrawn": -1
-                                            };
-                                            const currentIndex = statusMap[selectedApp.status] ?? 0;
-                                            const progressWidth = currentIndex >= 0 ? (currentIndex / (STEPS.length - 1)) * 90 : 0;
-
-                                            return (
-                                                <>
-                                                    {/* Progress Trace */}
-                                                    <div
-                                                        className="absolute top-4.5 left-[5%] h-1 bg-km-primary rounded-full transition-all duration-1000"
-                                                        style={{ width: `${progressWidth}%` }}
-                                                    />
-
-                                                    <div className="relative flex justify-between">
-                                                        {STEPS.map((step, idx) => {
-                                                            const isActive = currentIndex >= idx;
-                                                            return (
-                                                                <div key={step} className="flex flex-col items-center group w-1/5">
-                                                                    <div className={cn(
-                                                                        "w-4 h-4 rounded-full border-4 z-10 transition-all duration-300 ring-4",
-                                                                        isActive
-                                                                            ? "bg-km-surface-card border-km-primary ring-blue-100"
-                                                                            : "bg-km-surface-card border-km-border ring-transparent"
-                                                                    )} />
-                                                                    <span className={cn(
-                                                                        "mt-4 text-[11px] font-bold text-center max-w-25",
-                                                                        isActive ? "text-km-heading font-bold" : "text-km-text-secondary"
-                                                                    )}>
-                                                                        {t(`steps.${step}`)}
-                                                                    </span>
-                                                                </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </>
-                                            );
-                                        })()}
-                                    </div>
-                                </div>
-
-                                {["Applied", "Viewed", "Shortlisted", "Interviewing"].includes(selectedApp.status) && (
-                                    <div className="flex flex-col gap-3 rounded-2xl border border-km-border bg-km-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-                                        <p className="text-sm text-km-text-secondary">
-                                            {confirmWithdraw === selectedApp.id
-                                                ? t("withdrawConfirm")
-                                                : t("withdrawPrompt")}
-                                        </p>
-                                        {confirmWithdraw === selectedApp.id ? (
-                                            <div className="flex shrink-0 gap-2">
-                                                <button type="button" onClick={() => setConfirmWithdraw(null)} disabled={withdrawing} className="rounded-xl border border-km-border bg-km-surface-card px-4 py-2 text-sm font-semibold text-km-text-primary hover:bg-km-surface">
-                                                    {t("keepIt")}
-                                                </button>
-                                                <button type="button" onClick={() => withdraw(selectedApp.id)} disabled={withdrawing} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">
-                                                    {withdrawing ? t("withdrawing") : t("withdrawYes")}
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <button type="button" onClick={() => setConfirmWithdraw(selectedApp.id)} className="shrink-0 rounded-xl border border-km-border bg-km-surface-card px-4 py-2 text-sm font-semibold text-km-text-primary hover:border-rose-300 hover:text-rose-700">
-                                                {t("withdraw")}
-                                            </button>
-                                        )}
-                                    </div>
-                                )}
-                                {selectedApp.status === "Withdrawn" && (
-                                    <p className="rounded-2xl border border-km-border bg-km-surface p-4 text-sm text-km-text-secondary">
-                                        {t("withdrawnNote")}
-                                    </p>
-                                )}
-
-                                <div className="h-px bg-km-surface w-full" />
-
-                                {/* Matching Criteria */}
-                                <div className="space-y-6">
-                                    <div className="space-y-1">
-                                        <h2 className="text-xl font-bold text-km-text-primary">{t("matchTitle")}</h2>
-                                        <p className="text-km-text-secondary font-medium">{t("matchText")}</p>
-                                    </div>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-y-4">
-                                        {[
-                                            { label: t("match.early"), match: true },
-                                            { label: t("match.skills"), match: false },
-                                            { label: t("match.location"), match: false },
-                                            { label: t("match.experience"), match: false },
-                                            { label: t("match.industry"), match: false },
-                                            { label: t("match.department"), match: true },
-                                        ].map((item, idx) => (
-                                            <div key={idx} className="flex items-center gap-3">
-                                                <div className={cn(
-                                                    "w-5 h-5 rounded-full flex items-center justify-center transition-colors",
-                                                    item.match ? "bg-emerald-500" : "bg-km-border"
-                                                )}>
-                                                    <CheckCircleIcon weight="bold" className="w-3.5 h-3.5 text-white" />
-                                                </div>
-                                                <span className={cn(
-                                                    "font-bold text-[15px]",
-                                                    item.match ? "text-km-text-primary" : "text-km-text-secondary"
-                                                )}>
-                                                    {item.label}
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                <div className="h-px bg-km-surface w-full" />
-
-                                {/* Company Footer */}
-                                <div className="flex flex-col md:flex-row items-center justify-between gap-6 p-6 rounded-3xl bg-km-surface border border-km-border mt-auto">
-                                    <div className="flex items-center gap-4">
-                                        <div className="w-16 h-16 bg-km-primary-dark rounded-full flex items-center justify-center text-white overflow-hidden shadow-sm">
-                                            <div className="relative">
-                                                <LightningIcon weight="fill" className="w-8 h-8 fill-km-accent text-km-accent transform rotate-12" />
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <h3 className="font-bold text-km-text-primary text-lg">{selectedApp?.job?.company || t("employer")}</h3>
-                                            <p className="text-km-text-secondary text-sm font-medium">{selectedApp?.job?.city_name || selectedApp?.job?.location || t("noLocation")}</p>
-                                            <p className="text-[11px] text-km-text-secondary mt-1 font-bold italic">
-                                                {statusText(selectedApp.status)} {ago(selectedApp.updated_at)}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                        <button className="p-3 bg-blue-50 text-km-heading rounded-xl hover:bg-blue-100 transition">
-                                            <PhoneCallIcon className="w-5 h-5" />
-                                        </button>
-                                        <button className="px-6 py-2.5 bg-km-surface-card border border-km-border rounded-xl font-bold text-km-text-primary hover:border-km-primary hover:text-km-heading transition flex items-center gap-2 text-sm">
-                                            <ChatIcon weight="bold" className="w-4 h-4" />
-                                            {t("chatHr")}
-                                        </button>
-                                        <button className="px-8 py-2.5 bg-km-primary text-white rounded-xl font-bold hover:bg-km-primary-dark transition shadow-sm text-sm">
-                                            {t("connect")}
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="h-full flex flex-col items-center justify-center text-center space-y-4">
-                                <ClockIcon size={48} weight="duotone" className="text-km-text-muted" aria-hidden="true" />
-                                <h3 className="text-xl font-bold text-km-text-primary">{t("selectTitle")}</h3>
-                                <p className="text-km-text-secondary max-w-62.5">{t("selectText")}</p>
-                            </div>
+        <div className="min-h-screen bg-km-surface pb-24 font-sans">
+            {/* On a phone, an open application hides the hero so the details start at the top */}
+            <div className={selected ? "hidden lg:block" : ""}>
+                <PageHero
+                    width="max-w-6xl"
+                    overlap={hasList}
+                    kicker={{ label: t("apps.kicker"), Icon: ClipboardTextIcon, tone: "jobs" }}
+                    title={t.rich("apps.heroTitle", { accent: (c) => <HeroAccent>{c}</HeroAccent> })}
+                    description={t("apps.heroText")}
+                    highlights={hasList ? [
+                        { Icon: HourglassMediumIcon, label: t("apps.statActive", { count: counts.active }) },
+                        { Icon: CalendarCheckIcon, label: t("apps.statInterviews", { count: interviews }) },
+                        { Icon: SealCheckIcon, label: t("apps.statHired", { count: hired }) },
+                    ] : undefined}
+                    art={{ src: ART, alt: "" }}
+                >
+                    <div className="flex flex-wrap gap-3">
+                        <Link href="/jobs" className={HERO_BTN_ACCENT}>
+                            <MagnifyingGlassIcon size={16} weight="bold" aria-hidden="true" />
+                            {t("apps.findJobs")}
+                        </Link>
+                        {signedIn && (
+                            <Link href="/interviews" className={HERO_BTN_OUTLINE}>
+                                <CalendarCheckIcon size={16} weight="bold" aria-hidden="true" />
+                                {t("apps.myInterviews")}
+                            </Link>
                         )}
                     </div>
-                </div>
+                </PageHero>
+            </div>
+
+            <div className={`relative z-20 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 ${!hasList ? "pt-6" : selected ? "pt-4 lg:-mt-10 lg:pt-0" : "-mt-10"}`}>
+                {/* Filters, overlapping the hero */}
+                {hasList && (
+                    <div className={`mb-4 rounded-2xl border border-km-border bg-km-surface-card p-1.5 shadow-sm ${selected ? "hidden lg:block" : ""}`}>
+                        <div role="tablist" aria-label={t("apps.title")} className="flex gap-1 overflow-x-auto">
+                            {TABS.map((k) => (
+                                <button
+                                    key={k}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={tab === k}
+                                    onClick={() => setQuery({ tab: k, id: null })}
+                                    className={`flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors sm:flex-1 sm:justify-center ${
+                                        tab === k ? "bg-[#071A4D] text-white dark:bg-km-link" : "text-km-text-secondary hover:bg-km-surface hover:text-km-heading"
+                                    }`}
+                                >
+                                    {t(`apps.tab.${k}`)}
+                                    <span className={`min-w-6 rounded-full px-1.5 text-xs ${tab === k ? "bg-[#0B5ED7] text-white" : "bg-km-surface text-km-text-secondary"}`}>{counts[k]}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+                {body}
             </div>
         </div>
+    );
+}
+
+export default function MyApplicationsPage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen bg-km-surface" />}>
+            <ApplicationsContent />
+        </Suspense>
     );
 }

@@ -1,944 +1,379 @@
 'use client';
 
-import React, { useState, useEffect, Suspense, useCallback } from 'react';
-import { ArrowCounterClockwiseIcon, ArrowRightIcon, ArrowsDownUpIcon, BookmarkSimpleIcon, BriefcaseIcon, CaretDownIcon, ChatCircleIcon, CaretLeftIcon, CaretRightIcon, CheckCircleIcon, MagnifyingGlassIcon, MapPinIcon, ShieldCheckIcon, SlidersHorizontalIcon, XIcon } from '@phosphor-icons/react';
-import api from '@/lib/axios';
-import { notify, errorText } from "@/lib/notify";
-import { motion, AnimatePresence } from 'framer-motion';
-import { useSearchParams, useRouter } from 'next/navigation';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import PageHero, { HeroAccent } from '@/components/km/PageHero';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import {
+    ArrowRightIcon, BookmarkSimpleIcon, BriefcaseIcon, CaretLeftIcon, CaretRightIcon, ChatCircleIcon, CheckCircleIcon,
+    MagnifyingGlassIcon, MapPinIcon, ShieldCheckIcon, SlidersHorizontalIcon, WarningCircleIcon, XIcon,
+} from '@phosphor-icons/react';
+import PageHero, { HERO_SHELL, HeroAccent } from '@/components/km/PageHero';
 import AdSlot from '@/components/ads/AdSlot';
-import { isProfileIncomplete, useApplyGate } from '@/components/jobs/ApplyProfileGate';
-import JobCard, { type JobCardJob, type JobTag } from '@/components/jobs/JobCard';
-import InstantMilegaPromo from '@/components/jobs/InstantMilegaPromo';
+import JobCard, { type JobTag } from '@/components/jobs/JobCard';
+import JobFilters from '@/components/jobs/JobFilters';
+import { useJobText } from '@/components/jobs/useJobText';
+import { useSeekerJobs } from '@/components/jobs/useSeekerJobs';
+import {
+    PAGE_SIZE, filterCount, readSearch, seekerApi, writeSearch,
+    type JobSearch, type JobsPage,
+} from '@/lib/api/seeker';
 
-// ─── Types ───
+/** One sponsored card per page of results, after this many jobs */
+const AD_AFTER = 4;
+/** Popular searches: the label is translated, the search words stay English (job titles are written in English) */
+const POPULAR = { delivery: 'Delivery', driver: 'Driver', salesExecutive: 'Sales Executive', telecaller: 'Telecaller', electrician: 'Electrician', warehouse: 'Warehouse' } as const;
 
-interface Job extends JobCardJob {
-    id: string;
-    title: string;
-    company: string;
-    city_name: string;
-    location: string;
-    salary_min: number;
-    salary_max: number;
-    job_type: string;
-    experience_min: number;
-    experience_max: number;
-    description: string;
-    created_at: string;
-    is_top_match?: boolean;
-}
-
-interface FilterState {
-    jobType: string[];
-    jobRole: string[];
-    salaryRange: string;
-    experience: string;
-    gender: string[];
-    qualification: string[];
-}
-
-interface JobsResponse {
-    jobs: Job[];
-    total: number;
-    page: number;
-    limit: number;
-}
-
-const JOBS_PER_PAGE = 10;
-const JOB_TYPES = ['Full-time', 'Part-time', 'Contract', 'Freelance', 'Internship'];
-
-const SALARY_RANGES = [
-    { label: 'All Salaries', value: 'all' },
-    { label: '₹ 5,000+ / mo', value: '5000' },
-    { label: '₹ 10,000+ / mo', value: '10000' },
-    { label: '₹ 20,000+ / mo', value: '20000' },
-    { label: '₹ 30,000+ / mo', value: '30000' },
-];
-
-const EXPERIENCE_LEVELS = [
-    { label: 'All Levels', value: 'all' },
-    { label: 'Fresher (0 yrs)', value: '0' },
-    { label: '1 Year', value: '1' },
-    { label: '2 - 4 Years', value: '4' },
-    { label: '5+ Years', value: '5' },
-];
-
-const GENDER_OPTIONS = ['Male', 'Female'];
-const QUALIFICATION_OPTIONS = ['10th Pass', '12th Pass', 'Diploma', 'Graduation', 'Post Graduation'];
-const POPULAR_SEARCH_SUGGESTIONS = ['Software Engineer', 'Sales Executive', 'Driver', 'Delivery Representative', 'Telecaller', 'Accountant', 'Electrician'];
-
-// ─── Design.md Shimmer Skeleton Loader ───
-/** Job results show one sponsored card, after this many jobs */
-const JOBS_AD_AFTER = 4;
-
-const JobCardSkeleton = () => (
-    <div className="bg-km-surface-card p-5 sm:p-6 rounded-2xl border border-km-border shadow-xs space-y-4">
-        <div className="flex items-start justify-between gap-4">
-            <div className="flex items-center gap-4 flex-1">
-                <div className="w-12 h-12 rounded-xl bg-km-surface animate-shimmer shrink-0" />
-                <div className="space-y-2 flex-1">
-                    <div className="h-5 bg-km-surface rounded-lg w-2/3 animate-shimmer" />
-                    <div className="h-3 bg-km-surface rounded-md w-1/3 animate-shimmer" />
+function CardSkeleton() {
+    return (
+        <div className="space-y-3 rounded-2xl border border-km-border bg-km-surface-card p-4 sm:p-5" aria-hidden="true">
+            <div className="flex gap-3">
+                <div className="h-11 w-11 shrink-0 animate-shimmer rounded-full bg-km-surface" />
+                <div className="flex-1 space-y-2">
+                    <div className="h-4 w-2/3 animate-shimmer rounded bg-km-surface" />
+                    <div className="h-3 w-1/3 animate-shimmer rounded bg-km-surface" />
                 </div>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-km-surface animate-shimmer shrink-0" />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            <div className="h-12 bg-km-surface rounded-xl animate-shimmer" />
-            <div className="h-12 bg-km-surface rounded-xl animate-shimmer" />
-        </div>
-        <div className="flex items-center gap-2 pt-2">
-            <div className="h-6 w-16 rounded-lg bg-km-surface animate-shimmer" />
-            <div className="h-6 w-20 rounded-lg bg-km-surface animate-shimmer" />
-            <div className="h-6 w-24 rounded-lg bg-km-surface animate-shimmer" />
-        </div>
-    </div>
-);
-
-// ─── Design.md Accordion Sub-Component ───
-const FilterAccordion = ({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) => {
-    const [isOpen, setIsOpen] = useState(defaultOpen);
-
-    return (
-        <div className="border-b border-km-border py-3.5">
-            <button
-                type="button"
-                onClick={() => setIsOpen(!isOpen)}
-                className="flex items-center justify-between w-full font-bold text-xs text-km-text-primary hover:text-km-link transition-colors cursor-pointer"
-            >
-                <span>{title}</span>
-                <CaretDownIcon weight="bold" size={14} className={`transition-transform duration-200 ${isOpen ? 'rotate-180 text-km-link' : 'text-km-text-secondary'}`} />
-            </button>
-            <AnimatePresence>
-                {isOpen && (
-                    <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        className="overflow-hidden"
-                    >
-                        {children}
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <div className="h-4 w-1/2 animate-shimmer rounded bg-km-surface" />
+            <div className="flex gap-2">
+                <div className="h-6 w-20 animate-shimmer rounded-lg bg-km-surface" />
+                <div className="h-6 w-16 animate-shimmer rounded-lg bg-km-surface" />
+                <div className="h-6 w-24 animate-shimmer rounded-lg bg-km-surface" />
+            </div>
         </div>
     );
-};
+}
 
-// ─── Filter Panel Content ───
-const FilterPanelContent = ({
-    filters,
-    handleFilterChange,
-    setFilters,
-    activeFilterCount,
-    handlePageChange
-}: {
-    filters: FilterState;
-    handleFilterChange: (category: keyof FilterState, value: string, isCheckbox?: boolean) => void;
-    setFilters: React.Dispatch<React.SetStateAction<FilterState>>;
-    activeFilterCount: number;
-    handlePageChange: (page: number) => void;
-}) => (
-    <div className="space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-km-border">
-            <div className="flex items-center gap-2">
-                <SlidersHorizontalIcon weight="bold" className="w-4 h-4 text-km-link" />
-                <h2 className="text-xs font-bold text-km-text-primary">Refine Filters</h2>
-            </div>
-            {activeFilterCount > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#EBF3FE] text-km-link text-[11px] font-bold border border-[#BFDBFE] dark:bg-[#172A50] dark:border-blue-500/30">
-                    {activeFilterCount} Active
-                </span>
-            )}
-        </div>
-
-        <FilterAccordion title="Job Type" defaultOpen={true}>
-            <div className="space-y-1.5 pt-2">
-                {JOB_TYPES.map(type => {
-                    const isSelected = filters.jobType.includes(type);
-                    return (
-                        <label
-                            key={type}
-                            className={`flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer transition-all border text-xs ${
-                                isSelected
-                                    ? 'bg-[#EBF3FE] border-[#BFDBFE] text-km-link font-semibold dark:bg-[#172A50] dark:border-blue-500/30'
-                                    : 'border-transparent hover:bg-km-surface text-km-text-secondary'
-                            }`}
-                        >
-                            <span>{type}</span>
-                            <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={() => handleFilterChange('jobType', type)}
-                                className="w-4 h-4 rounded border-km-border text-km-link focus:ring-[#0B5ED7]"
-                            />
-                        </label>
-                    );
-                })}
-                <InstantMilegaPromo />
-            </div>
-        </FilterAccordion>
-
-        <FilterAccordion title="Monthly Salary" defaultOpen={true}>
-            <div className="space-y-1.5 pt-2">
-                {SALARY_RANGES.map(range => {
-                    const isSelected = filters.salaryRange === range.value;
-                    return (
-                        <label
-                            key={range.value}
-                            className={`flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer transition-all border text-xs ${
-                                isSelected
-                                    ? 'bg-[#EBF3FE] border-[#BFDBFE] text-km-link font-semibold dark:bg-[#172A50] dark:border-blue-500/30'
-                                    : 'border-transparent hover:bg-km-surface text-km-text-secondary'
-                            }`}
-                        >
-                            <span>{range.label}</span>
-                            <input
-                                type="radio"
-                                name="salaryRange"
-                                checked={isSelected}
-                                onChange={() => handleFilterChange('salaryRange', range.value, false)}
-                                className="w-4 h-4 border-km-border text-km-link focus:ring-[#0B5ED7]"
-                            />
-                        </label>
-                    );
-                })}
-            </div>
-        </FilterAccordion>
-
-        <FilterAccordion title="Experience Required" defaultOpen={false}>
-            <div className="space-y-1.5 pt-2">
-                {EXPERIENCE_LEVELS.map(exp => {
-                    const isSelected = filters.experience === exp.value;
-                    return (
-                        <label
-                            key={exp.value}
-                            className={`flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer transition-all border text-xs ${
-                                isSelected
-                                    ? 'bg-[#EBF3FE] border-[#BFDBFE] text-km-link font-semibold dark:bg-[#172A50] dark:border-blue-500/30'
-                                    : 'border-transparent hover:bg-km-surface text-km-text-secondary'
-                            }`}
-                        >
-                            <span>{exp.label}</span>
-                            <input
-                                type="radio"
-                                name="experience"
-                                checked={isSelected}
-                                onChange={() => handleFilterChange('experience', exp.value, false)}
-                                className="w-4 h-4 border-km-border text-km-link focus:ring-[#0B5ED7]"
-                            />
-                        </label>
-                    );
-                })}
-            </div>
-        </FilterAccordion>
-
-        <FilterAccordion title="Gender Preference" defaultOpen={false}>
-            <div className="space-y-1.5 pt-2">
-                {GENDER_OPTIONS.map(g => {
-                    const isSelected = filters.gender.includes(g);
-                    return (
-                        <label
-                            key={g}
-                            className={`flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer transition-all border text-xs ${
-                                isSelected
-                                    ? 'bg-[#EBF3FE] border-[#BFDBFE] text-km-link font-semibold dark:bg-[#172A50] dark:border-blue-500/30'
-                                    : 'border-transparent hover:bg-km-surface text-km-text-secondary'
-                            }`}
-                        >
-                            <span>{g}</span>
-                            <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={() => handleFilterChange('gender', g)}
-                                className="w-4 h-4 rounded border-km-border text-km-link focus:ring-[#0B5ED7]"
-                            />
-                        </label>
-                    );
-                })}
-            </div>
-        </FilterAccordion>
-
-        <FilterAccordion title="Qualification" defaultOpen={false}>
-            <div className="space-y-1.5 pt-2">
-                {QUALIFICATION_OPTIONS.map(q => {
-                    const isSelected = filters.qualification.includes(q);
-                    return (
-                        <label
-                            key={q}
-                            className={`flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer transition-all border text-xs ${
-                                isSelected
-                                    ? 'bg-[#EBF3FE] border-[#BFDBFE] text-km-link font-semibold dark:bg-[#172A50] dark:border-blue-500/30'
-                                    : 'border-transparent hover:bg-km-surface text-km-text-secondary'
-                            }`}
-                        >
-                            <span>{q}</span>
-                            <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={() => handleFilterChange('qualification', q)}
-                                className="w-4 h-4 rounded border-km-border text-km-link focus:ring-[#0B5ED7]"
-                            />
-                        </label>
-                    );
-                })}
-            </div>
-        </FilterAccordion>
-
-        {activeFilterCount > 0 && (
-            <button
-                type="button"
-                onClick={() => {
-                    setFilters({
-                        jobType: [],
-                        jobRole: [],
-                        salaryRange: 'all',
-                        experience: 'all',
-                        gender: [],
-                        qualification: []
-                    });
-                    handlePageChange(1);
-                }}
-                className="btn-outline text-xs px-4 py-2 cursor-pointer w-full mt-4 flex items-center justify-center gap-1.5"
-            >
-                <ArrowCounterClockwiseIcon weight="bold" size={13} />
-                <span>Reset All Filters</span>
-            </button>
-        )}
-    </div>
-);
-
-// ─── Main Jobs Page Content ───
-const JobsPageContent = () => {
-    const searchParams = useSearchParams();
+function JobsPageContent() {
+    const t = useTranslations('seekerJobs');
+    const { jobType, education, gender } = useJobText();
     const router = useRouter();
-    const { ensureCanApply, sheet: applyGateSheet } = useApplyGate();
+    const pathname = usePathname();
+    const params = useSearchParams();
+    const search = useMemo(() => readSearch(new URLSearchParams(params.toString())), [params]);
 
-    const [jobs, setJobs] = useState<Job[]>([]);
-    const [totalJobs, setTotalJobs] = useState(0);
+    const [data, setData] = useState<JobsPage | null>(null);
+    const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
-    const [user, setUser] = useState<any>(null);
-    const [applyingId, setApplyingId] = useState<string | null>(null);
-    const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-    const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(new Set());
-    const [bookmarkedJobIds, setBookmarkedJobIds] = useState<Set<string>>(new Set());
-    const [sortBy, setSortBy] = useState<'newest' | 'salary' | 'applicants'>('newest');
+    const [reload, setReload] = useState(0);
+    const { saved, applied, toggleSave } = useSeekerJobs();
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const [draft, setDraft] = useState<JobSearch>(search);
 
-    // Filter state
-    const [filters, setFilters] = useState<FilterState>({
-        jobType: [],
-        jobRole: [],
-        salaryRange: 'all',
-        experience: 'all',
-        gender: [],
-        qualification: []
-    });
+    const [q, setQ] = useState(search.q || '');
+    const [city, setCity] = useState(search.city || '');
+    useEffect(() => { setQ(search.q || ''); setCity(search.city || ''); }, [search.q, search.city]);
 
-    const searchTerm = searchParams.get('q') || '';
-    const cityFilter = searchParams.get('city') || 'All';
-    const currentPage = parseInt(searchParams.get('page') || '1');
+    const go = (next: JobSearch, scroll = true) => {
+        const qs = writeSearch(next);
+        router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    /** Any filter change starts again from page 1 */
+    const change = (patch: Partial<JobSearch>) => go({ ...search, ...patch, page: 1 }, false);
 
-    // Local inputs for top search bar
-    const [searchInput, setSearchInput] = useState(searchTerm);
-    const [cityInput, setCityInput] = useState(cityFilter === 'All' ? '' : cityFilter);
-
-    // Keep inputs synced if URL changes externally
+    const key = writeSearch(search);
     useEffect(() => {
-        setSearchInput(searchTerm);
-    }, [searchTerm]);
-
-    useEffect(() => {
-        setCityInput(cityFilter === 'All' ? '' : cityFilter);
-    }, [cityFilter]);
-
-    const fetchJobs = useCallback(async () => {
+        let alive = true;
         setLoading(true);
-        try {
-            const params: any = {
-                page: currentPage,
-                limit: JOBS_PER_PAGE,
-            };
+        seekerApi.jobs(search)
+            .then((res) => { if (alive) { setData({ jobs: res?.jobs || [], total: res?.total || 0 }); setFailed(false); } })
+            .catch(() => { if (alive) setFailed(true); })
+            .finally(() => { if (alive) setLoading(false); });
+        return () => { alive = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [key, reload]);
 
-            if (searchTerm) params.search = searchTerm;
-            if (cityFilter !== 'All') params.city_ids = cityFilter;
+    // Emptying a box (its X or deleting the text) drops that filter at once, without pressing Find
+    const changeQ = (v: string) => { setQ(v); if (!v.trim() && search.q) go({ ...search, q: undefined, page: 1 }, false); };
+    const changeCity = (v: string) => { setCity(v); if (!v.trim() && search.city) go({ ...search, city: undefined, page: 1 }, false); };
 
-            if (filters.jobType.length > 0) params.job_types = filters.jobType.join(',');
-            if (filters.salaryRange && filters.salaryRange !== 'all') params.salary_min = parseInt(filters.salaryRange);
-            if (filters.experience && filters.experience !== 'all') params.experience_max = parseInt(filters.experience);
-            if (filters.gender.length > 0) params.genders = filters.gender.join(',');
-            if (filters.qualification.length > 0) params.education = filters.qualification.join(',');
-
-            const res = (await api.get('/jobs', { params })) as unknown as JobsResponse;
-            let fetchedJobs = res.jobs || [];
-
-            // Client-side Sorting
-            if (sortBy === 'salary') {
-                fetchedJobs = [...fetchedJobs].sort((a, b) => b.salary_max - a.salary_max);
-            } else if (sortBy === 'applicants') {
-                fetchedJobs = [...fetchedJobs].sort((a, b) => (b.applicant_count || 0) - (a.applicant_count || 0));
-            }
-
-            setJobs(fetchedJobs);
-            setTotalJobs(res.total || 0);
-        } catch (error) {
-            console.error('Failed to fetch jobs', error);
-            notify.error('Failed to load jobs');
-        } finally {
-            setLoading(false);
-        }
-    }, [searchTerm, cityFilter, currentPage, filters, sortBy]);
-
-    useEffect(() => {
-        fetchJobs();
-    }, [fetchJobs]);
-
-    useEffect(() => {
-        const fetchUserAndApplications = async () => {
-            try {
-                const userData: any = await api.get('/user/profile').catch(() => null);
-                setUser(userData);
-
-                if (userData) {
-                    if (Array.isArray(userData.bookmarked_jobs)) {
-                        setBookmarkedJobIds(new Set(userData.bookmarked_jobs));
-                    }
-                    try {
-                        const myApps = (await api.get('/applications/my')) as any[];
-                        if (Array.isArray(myApps)) {
-                            const ids = new Set<string>(
-                                myApps.map((a: any) => a.job_id || a.job?.id).filter(Boolean)
-                            );
-                            setAppliedJobIds(ids);
-                        }
-                    } catch {
-                        // Ignore
-                    }
-                }
-            } catch {
-                // Ignore
-            }
-        };
-        fetchUserAndApplications();
-    }, []);
-
-    const handleToggleBookmark = async (jobId: string, e: React.MouseEvent) => {
-        e.stopPropagation();
-        e.preventDefault();
-        if (!user) {
-            notify.info('Please login to save jobs');
-            return;
-        }
-
-        const isBookmarked = bookmarkedJobIds.has(jobId);
-        setBookmarkedJobIds(prev => {
-            const next = new Set(prev);
-            if (isBookmarked) {
-                next.delete(jobId);
-            } else {
-                next.add(jobId);
-            }
-            return next;
-        });
-
-        try {
-            const res: any = await api.post(`/user/bookmark/${jobId}`).catch(() => api.post(`/user/bookmarks/${jobId}`));
-            if (res?.bookmarked_jobs && Array.isArray(res.bookmarked_jobs)) {
-                setBookmarkedJobIds(new Set(res.bookmarked_jobs));
-            }
-            notify.success(isBookmarked ? 'Job removed from saved items' : 'Job saved to your bookmarks');
-        } catch (error) {
-            setBookmarkedJobIds(prev => {
-                const next = new Set(prev);
-                if (isBookmarked) {
-                    next.add(jobId);
-                } else {
-                    next.delete(jobId);
-                }
-                return next;
-            });
-            notify.error('Failed to update saved job');
-        }
-    };
-
-    const handleApply = async (jobId: string) => {
-        if (!user) {
-            notify.info('Please login to apply');
-            return;
-        }
-
-        if (appliedJobIds.has(jobId)) {
-            notify.info('You have already applied for this job');
-            return;
-        }
-
-        // One account does everything (client Q5): recruiters and experts apply too; the
-        // backend only stops someone applying to their own job
-
-        setApplyingId(jobId);
-        try {
-            // Below the apply tier: ask for the missing details first (once), then apply
-            if (!(await ensureCanApply())) return;
-            await api.post('/applications', { job_id: jobId });
-            notify.success('Applied successfully');
-            setAppliedJobIds(prev => new Set(prev).add(jobId));
-        } catch (error: any) {
-            if (isProfileIncomplete(error)) {
-                notify.info(errorText(error));
-            } else if (error.response?.status === 409) {
-                setAppliedJobIds(prev => new Set(prev).add(jobId));
-                notify.info(errorText(error, 'You have already applied for this job'));
-            } else {
-                notify.error(error, 'Failed to apply');
-            }
-        } finally {
-            setApplyingId(null);
-        }
-    };
-
-    const handleFilterChange = (category: keyof FilterState, value: string, isCheckbox: boolean = true) => {
-        if (isCheckbox) {
-            setFilters(prev => {
-                const current = prev[category] as string[];
-                const next = current.includes(value) ? current.filter(v => v !== value) : [...current, value];
-                return { ...prev, [category]: next };
-            });
-        } else {
-            setFilters(prev => ({ ...prev, [category]: value }));
-        }
-    };
-
+    // A tag on a job card turns the same filter on or off
     const isTagActive = (tag: JobTag) => {
         switch (tag.kind) {
-            case 'jobType': return filters.jobType.includes(tag.value);
-            case 'qualification': return filters.qualification.includes(tag.value);
-            case 'experience': return filters.experience === tag.value;
-            case 'city': return cityFilter.toLowerCase() === tag.value.toLowerCase();
+            case 'type': return (search.types || []).includes(tag.value);
+            case 'exp': return search.exp === Number(tag.value);
+            case 'city': return (search.city || '').toLowerCase() === tag.value.toLowerCase();
+            case 'edu': return search.edu === tag.value;
         }
     };
+    const onTag = (tag: JobTag) => {
+        const on = isTagActive(tag);
+        if (tag.kind === 'type') {
+            const types = search.types || [];
+            go({ ...search, types: on ? types.filter((x) => x !== tag.value) : [...types, tag.value], page: 1 });
+        } else if (tag.kind === 'exp') go({ ...search, exp: on ? undefined : Number(tag.value), page: 1 });
+        else if (tag.kind === 'city') { setCity(on ? '' : tag.value); go({ ...search, city: on ? undefined : tag.value, page: 1 }); }
+        else go({ ...search, edu: on ? undefined : tag.value, page: 1 });
+    };
 
-    // A tag on a job card toggles the same filter as the panel, then shows page 1 from the top
-    const handleTag = (tag: JobTag) => {
-        const params = new URLSearchParams(searchParams.toString());
-        params.set('page', '1');
-        if (tag.kind === 'city') {
-            if (isTagActive(tag)) params.delete('city');
-            else params.set('city', tag.value);
-        } else if (tag.kind === 'experience') {
-            handleFilterChange('experience', isTagActive(tag) ? 'all' : tag.value, false);
-        } else {
-            handleFilterChange(tag.kind, tag.value);
+    // Most applicants sorts the page that is shown (the count is worked out per job)
+    const shown = useMemo(() => {
+        const list = data?.jobs || [];
+        return search.sort === 'applicants' ? [...list].sort((a, b) => (b.applicant_count || 0) - (a.applicant_count || 0)) : list;
+    }, [data, search.sort]);
+
+    const searchPopular = (p: keyof typeof POPULAR) => { setQ(POPULAR[p]); go({ ...search, q: POPULAR[p], page: 1 }); };
+
+    // Numbered pages: first, last, and the ones next to the current page
+    const pageButtons = (current: number, last: number) => {
+        const out: (number | 'gap')[] = [];
+        for (let n = 1; n <= last; n++) {
+            if (n === 1 || n === last || Math.abs(n - current) <= 1) out.push(n);
+            else if (out[out.length - 1] !== 'gap') out.push('gap');
         }
-        router.push(`/jobs?${params.toString()}`);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return out;
     };
 
-    const handlePageChange = (newPage: number) => {
-        const params = new URLSearchParams(searchParams.toString());
-        params.set('page', newPage.toString());
-        router.push(`/jobs?${params.toString()}`);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
-
-    const applySearch = (q: string, city: string) => {
-        const params = new URLSearchParams(searchParams.toString());
-        if (q.trim()) params.set('q', q.trim());
-        else params.delete('q');
-        if (city.trim()) params.set('city', city.trim());
-        else params.delete('city');
-        params.set('page', '1');
-        router.push(`/jobs?${params.toString()}`);
-    };
-
-    const handleSearchSubmit = (e: React.FormEvent) => {
+    const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        applySearch(searchInput, cityInput);
+        go({ ...search, q: q.trim() || undefined, city: city.trim() || undefined, page: 1 });
     };
 
-    // Emptying a box (X button or deleting the text) drops that filter at once, without pressing Find
-    const changeSearch = (value: string) => {
-        setSearchInput(value);
-        if (!value.trim() && searchTerm) applySearch('', cityInput);
-    };
-    const changeCity = (value: string) => {
-        setCityInput(value);
-        if (!value.trim() && cityFilter !== 'All') applySearch(searchInput, '');
-    };
+    const count = filterCount(search);
+    const total = data?.total || 0;
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const page = search.page || 1;
+    const anything = count > 0 || !!search.q || !!search.city;
 
-    const handleSuggestionClick = (term: string) => {
-        setSearchInput(term);
-        const params = new URLSearchParams(searchParams.toString());
-        params.set('q', term);
-        params.set('page', '1');
-        router.push(`/jobs?${params.toString()}`);
-    };
+    // Removable chips for what is on
+    const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+    const chips: { label: string; clear: Partial<JobSearch> }[] = [];
+    if (search.q) chips.push({ label: `"${search.q}"`, clear: { q: undefined } });
+    if (search.city) chips.push({ label: search.city, clear: { city: undefined } });
+    (search.types || []).forEach((jt) => chips.push({ label: jobType(jt), clear: { types: (search.types || []).filter((x) => x !== jt) } }));
+    if (search.salary) chips.push({ label: t('filters.salaryAtLeast', { amount: rupees(search.salary) }), clear: { salary: undefined } });
+    if (search.exp !== undefined) chips.push({ label: search.exp === 0 ? t('filters.fresher') : t('filters.years', { count: search.exp }), clear: { exp: undefined } });
+    if (search.posted) chips.push({ label: search.posted === 1 ? t('filters.last24h') : t('filters.lastDays', { count: search.posted }), clear: { posted: undefined } });
+    if (search.edu) chips.push({ label: education(search.edu), clear: { edu: undefined } });
+    if (search.gender) chips.push({ label: gender(search.gender), clear: { gender: undefined } });
 
-    const handleClearSearch = () => {
-        setSearchInput('');
-        setCityInput('');
-        const params = new URLSearchParams(searchParams.toString());
-        params.delete('q');
-        params.delete('city');
-        params.set('page', '1');
-        router.push(`/jobs?${params.toString()}`);
-    };
+    const clearAll = () => { setQ(''); setCity(''); go({ sort: search.sort }); };
 
-    const totalPages = Math.ceil(totalJobs / JOBS_PER_PAGE);
-    const activeFilterCount =
-        filters.jobType.length +
-        filters.jobRole.length +
-        (filters.salaryRange !== 'all' ? 1 : 0) +
-        (filters.experience !== 'all' ? 1 : 0) +
-        filters.gender.length +
-        filters.qualification.length;
+    const openSheet = () => { setDraft(search); setSheetOpen(true); };
+    useEffect(() => {
+        if (!sheetOpen) return;
+        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSheetOpen(false);
+        window.addEventListener('keydown', onKey);
+        document.body.style.overflow = 'hidden';
+        return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+    }, [sheetOpen]);
 
-    const hasActiveFiltersOrSearch = Boolean(
-        searchTerm || cityFilter !== 'All' || activeFilterCount > 0 || sortBy !== 'newest'
+    const savedLink = (
+        <Link href="/jobs/saved" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/30 px-4 text-sm font-semibold text-white hover:bg-white/10">
+            <BookmarkSimpleIcon weight="fill" size={16} className="text-[#FF6B00]" aria-hidden="true" />
+            {t('savedCount', { count: saved.size })}
+        </Link>
     );
 
     return (
-        <div className="bg-km-surface min-h-screen font-sans text-km-text-primary pb-20">
-
-            {/* Mobile Filter Drawer */}
-            <AnimatePresence>
-                {isMobileFilterOpen && (
-                    <>
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={() => setIsMobileFilterOpen(false)}
-                            className="fixed inset-0 bg-[#071A4D]/60 z-40 lg:hidden dark:bg-km-primary"
-                        />
-                        <motion.div
-                            initial={{ x: '-100%' }}
-                            animate={{ x: 0 }}
-                            exit={{ x: '-100%' }}
-                            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                            className="fixed inset-y-0 left-0 w-80 max-w-[90vw] bg-km-surface-card z-50 shadow-2xl flex flex-col lg:hidden border-r border-km-border"
-                        >
-                            <div className="flex items-center justify-between p-5 border-b border-km-border">
-                                <h2 className="text-base font-bold text-km-text-primary">Filters</h2>
-                                <button
-                                    type="button"
-                                    onClick={() => setIsMobileFilterOpen(false)}
-                                    className="p-1.5 hover:bg-km-surface rounded-xl text-km-text-secondary transition-colors"
-                                >
-                                    <XIcon weight="bold" size={18} />
-                                </button>
-                            </div>
-                            <div className="flex-1 overflow-y-auto p-5">
-                                <FilterPanelContent
-                                    filters={filters}
-                                    handleFilterChange={handleFilterChange}
-                                    setFilters={setFilters}
-                                    activeFilterCount={activeFilterCount}
-                                    handlePageChange={handlePageChange}
-                                />
-                            </div>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
-
-            {/* ─── Hero ─── */}
-            <PageHero
-                overlap
-                kicker={{ label: 'Verified Direct Employment', Icon: BriefcaseIcon, tone: 'jobs' }}
-                title={<>Find Verified Jobs & <HeroAccent>Hire Direct</HeroAccent></>}
-                description="Apply to verified employers and chat with HR directly. No brokers, no agencies."
-                highlights={[
-                    { Icon: ShieldCheckIcon, label: '100% Verified Employers' },
-                    { Icon: CheckCircleIcon, label: 'Zero Candidate Brokerage' },
-                    { Icon: ChatCircleIcon, label: '3 free chats with HR a day' },
-                ]}
-                art={{ src: '/jobs-page-hero-art.png', alt: 'KaamMilega Verified Jobs', wide: true }}
-            >
-                <div className="flex flex-wrap items-center gap-3">
-                    <Link
-                        href="/jobs/saved"
-                        className="inline-flex items-center gap-2 text-xs font-semibold px-4 py-2.5 rounded-xl border border-white/30 text-white hover:bg-white/10 hover:border-white transition-all shadow-xs dark:hover:border-km-surface-card"
-                    >
-                        <BookmarkSimpleIcon weight="fill" size={15} className="text-[#FF6B00]" />
-                        <span>Saved Jobs ({bookmarkedJobIds.size})</span>
-                    </Link>
-                    <Link
-                        href="/recruiter"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl border border-white/20 text-white/90 hover:bg-white/10 hover:text-white transition-all shadow-xs"
-                    >
-                        <span>Post a Job as Employer</span>
-                        <ArrowRightIcon weight="bold" size={13} />
+        <div className="min-h-screen bg-km-surface pb-24 font-sans text-km-text-primary">
+            {/* Phones: a short header so the search is on the first screen */}
+            <header className={`${HERO_SHELL} px-4 pb-14 pt-5 md:hidden`}>
+                <h1 className="text-2xl font-extrabold tracking-tight">{t('heroTitle')} <HeroAccent>{t('heroAccent')}</HeroAccent></h1>
+                <p className="mt-1 text-sm text-white/80">{t('heroShort')}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                    {savedLink}
+                    <Link href="/applications" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/20 px-4 text-sm font-semibold text-white/90 hover:bg-white/10">
+                        <CheckCircleIcon size={16} aria-hidden="true" />
+                        {t('myApplications')}
                     </Link>
                 </div>
-            </PageHero>
-
-            {/* ─── Integrated Top Search & Filter Bar (Overlapping Hero) ─── */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6 sm:-mt-8 lg:-mt-10 relative z-20">
-                <div className="bg-km-surface-card rounded-2xl shadow-sm border border-km-border p-4 sm:p-5">
-                    <form onSubmit={handleSearchSubmit} className="flex flex-col md:flex-row gap-3">
-                        {/* Search keyword input */}
-                        <div className="flex-1 flex items-center gap-2.5 bg-km-surface-card rounded-xl px-3.5 py-2.5 border border-km-border focus-within:border-[#0B5ED7] focus-within:ring-2 focus-within:ring-[#0B5ED7]/10 transition-all">
-                            <MagnifyingGlassIcon weight="bold" size={17} className="text-km-text-secondary shrink-0" />
-                            <input
-                                type="text"
-                                placeholder="Search by job title, trade, or company..."
-                                value={searchInput}
-                                onChange={(e) => changeSearch(e.target.value)}
-                                className="w-full bg-transparent text-sm text-km-text-primary placeholder:text-km-text-secondary/70 focus:outline-hidden font-medium"
-                            />
-                            {searchInput && (
-                                <button
-                                    type="button"
-                                    onClick={() => changeSearch('')}
-                                    aria-label="Clear search"
-                                    className="text-km-text-secondary hover:text-km-text-primary p-0.5 rounded-full"
-                                >
-                                    <XIcon weight="bold" size={14} />
-                                </button>
-                            )}
-                        </div>
-
-                        {/* City filter input */}
-                        <div className="w-full md:w-60 flex items-center gap-2.5 bg-km-surface-card rounded-xl px-3.5 py-2.5 border border-km-border focus-within:border-[#0B5ED7] focus-within:ring-2 focus-within:ring-[#0B5ED7]/10 transition-all">
-                            <MapPinIcon weight="bold" size={17} className="text-km-text-secondary shrink-0" />
-                            <input
-                                type="text"
-                                placeholder="City or location..."
-                                value={cityInput}
-                                onChange={(e) => changeCity(e.target.value)}
-                                className="w-full bg-transparent text-sm text-km-text-primary placeholder:text-km-text-secondary/70 focus:outline-hidden font-medium"
-                            />
-                            {cityInput && (
-                                <button
-                                    type="button"
-                                    onClick={() => changeCity('')}
-                                    aria-label="Clear city"
-                                    className="text-km-text-secondary hover:text-km-text-primary p-0.5 rounded-full"
-                                >
-                                    <XIcon weight="bold" size={14} />
-                                </button>
-                            )}
-                        </div>
-
-                        {/* Submit Search Button */}
-                        <button
-                            type="submit"
-                            className="btn-accent text-xs px-6 py-2.5 shadow-xs shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                            <MagnifyingGlassIcon weight="bold" size={14} />
-                            <span>Find Jobs</span>
-                        </button>
-                    </form>
-
-                    {/* Popular Keyword Suggestions */}
-                    <div className="flex flex-wrap items-center gap-2 pt-3 mt-3 border-t border-km-border">
-                        <span className="text-xs font-semibold text-km-text-secondary mr-1">Popular:</span>
-                        {POPULAR_SEARCH_SUGGESTIONS.map((term) => (
-                            <button
-                                key={term}
-                                type="button"
-                                onClick={() => handleSuggestionClick(term)}
-                                className="px-2.5 py-1 bg-km-surface hover:bg-[#EBF3FE] hover:text-km-link text-km-text-secondary rounded-lg text-xs font-medium transition-colors border border-km-border cursor-pointer dark:hover:bg-[#172A50]"
-                            >
-                                {term}
-                            </button>
-                        ))}
+            </header>
+            <div className="hidden md:block">
+                <PageHero
+                    overlap
+                    kicker={{ label: t('heroKicker'), Icon: BriefcaseIcon, tone: 'jobs' }}
+                    title={<>{t('heroTitle')} <HeroAccent>{t('heroAccent')}</HeroAccent></>}
+                    description={t('heroText')}
+                    highlights={[
+                        { Icon: ShieldCheckIcon, label: t('highlightChecked') },
+                        { Icon: CheckCircleIcon, label: t('highlightFree') },
+                        { Icon: ChatCircleIcon, label: t('highlightChat') },
+                    ]}
+                    art={{ src: '/jobs-page-hero-art.png', alt: '', wide: true }}
+                >
+                    <div className="flex flex-wrap items-center gap-3">
+                        {savedLink}
+                        <Link href="/recruiter" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/20 px-4 text-sm font-semibold text-white/90 hover:bg-white/10">
+                            {t('postJob')}
+                            <ArrowRightIcon weight="bold" size={14} aria-hidden="true" />
+                        </Link>
                     </div>
+                </PageHero>
+            </div>
+
+            {/* Search */}
+            <div className="relative z-20 mx-auto -mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">
+                <div className="rounded-2xl border border-km-border bg-km-surface-card p-3 shadow-sm sm:p-4">
+                <form onSubmit={submit} role="search" className="flex flex-col gap-2.5 md:flex-row">
+                    <label className="flex h-12 shrink-0 items-center gap-2.5 md:flex-1 rounded-xl border border-km-border px-3.5 focus-within:border-km-link focus-within:ring-2 focus-within:ring-km-link/10">
+                        <MagnifyingGlassIcon weight="bold" size={18} className="shrink-0 text-km-text-secondary" aria-hidden="true" />
+                        <span className="sr-only">{t('searchLabel')}</span>
+                        <input type="search" enterKeyHint="search" value={q} onChange={(e) => changeQ(e.target.value)} placeholder={t('searchPlaceholder')} className="min-w-0 flex-1 bg-transparent text-base text-km-heading placeholder:text-km-text-secondary/70 focus:outline-hidden" />
+                    </label>
+                    <label className="flex h-12 items-center gap-2.5 rounded-xl border border-km-border px-3.5 focus-within:border-km-link focus-within:ring-2 focus-within:ring-km-link/10 md:w-60">
+                        <MapPinIcon weight="bold" size={18} className="shrink-0 text-km-text-secondary" aria-hidden="true" />
+                        <span className="sr-only">{t('cityLabel')}</span>
+                        <input type="search" enterKeyHint="search" value={city} onChange={(e) => changeCity(e.target.value)} placeholder={t('cityPlaceholder')} className="min-w-0 flex-1 bg-transparent text-base text-km-heading placeholder:text-km-text-secondary/70 focus:outline-hidden" />
+                    </label>
+                    <button type="submit" className="btn-accent flex h-12 items-center justify-center gap-2 px-6 text-sm font-semibold">
+                        <MagnifyingGlassIcon weight="bold" size={16} aria-hidden="true" />
+                        {t('find')}
+                    </button>
+                </form>
+                {/* Popular searches */}
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-km-border pt-3">
+                    <span className="mr-1 text-xs font-semibold text-km-text-secondary">{t('popularShort')}</span>
+                    {(Object.keys(POPULAR) as (keyof typeof POPULAR)[]).map((p) => (
+                        <button key={p} type="button" onClick={() => searchPopular(p)} className="min-h-8 cursor-pointer rounded-lg border border-km-border bg-km-surface px-2.5 text-xs font-medium text-km-text-secondary transition-colors hover:bg-[#EBF3FE] hover:text-km-link dark:hover:bg-[#172A50]">
+                            {t(`popularTerm.${p}`)}
+                        </button>
+                    ))}
+                </div>
                 </div>
             </div>
 
-            {/* ─── Main Content Grid: Filter Sidebar + Job Listings ─── */}
-            <div className="max-w-7xl mx-auto pt-8 px-4 sm:px-6 lg:px-8">
-                <div className="flex gap-8 lg:gap-10 items-start">
-                    {/* Desktop Sidebar Filter */}
-                    <aside className="hidden lg:block w-72 shrink-0">
-                        <div className="bg-km-surface-card rounded-2xl p-5 shadow-xs border border-km-border sticky top-24">
-                            <FilterPanelContent
-                                filters={filters}
-                                handleFilterChange={handleFilterChange}
-                                setFilters={setFilters}
-                                activeFilterCount={activeFilterCount}
-                                handlePageChange={handlePageChange}
-                            />
+            <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+                <div className="flex items-start gap-8">
+                    {/* Desktop filters */}
+                    <aside className="sticky top-20 hidden max-h-[calc(100vh-6rem)] w-72 shrink-0 overflow-y-auto rounded-2xl border border-km-border bg-km-surface-card p-5 lg:block" aria-label={t('filters.title')}>
+                        <div className="mb-4 flex items-center justify-between">
+                            <h2 className="text-base font-bold text-km-heading">{t('filters.title')}</h2>
+                            {count > 0 && (
+                                <button type="button" onClick={() => change({ types: undefined, salary: undefined, exp: undefined, gender: undefined, edu: undefined, posted: undefined })} className="text-sm font-semibold text-km-link hover:underline">
+                                    {t('filters.clear')}
+                                </button>
+                            )}
                         </div>
+                        <JobFilters value={search} onChange={change} />
                     </aside>
 
-                    {/* Main Job Listing Area */}
-                    <div className="flex-1 min-w-0">
-                        {/* Status & Sorting Control Bar */}
-                        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-km-surface-card p-4 rounded-2xl border border-km-border shadow-xs">
-                            <div>
-                                <h2 className="text-sm sm:text-base font-bold text-km-text-primary flex items-center gap-2">
-                                    <span>Showing</span>
-                                    <span className="text-km-link font-bold">{loading ? '...' : totalJobs} Positions</span>
-                                </h2>
-                                {(searchTerm || cityFilter !== 'All') && (
-                                    <p className="text-xs text-km-text-secondary font-medium mt-0.5">
-                                        Filtered by {searchTerm && <span className="font-semibold text-km-text-primary">&ldquo;{searchTerm}&rdquo;</span>}
-                                        {searchTerm && cityFilter !== 'All' && ' in '}
-                                        {cityFilter !== 'All' && <span className="font-semibold text-km-text-primary">{cityFilter}</span>}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="flex items-center gap-2.5">
-                                {/* Sorting Control */}
-                                <div className="flex items-center gap-1.5 bg-km-surface border border-km-border rounded-xl px-3 py-1.5 text-xs font-semibold text-km-text-primary">
-                                    <ArrowsDownUpIcon weight="bold" size={13} className="text-km-link" />
-                                    <span className="text-km-text-secondary">Sort:</span>
-                                    <select
-                                        value={sortBy}
-                                        onChange={(e: any) => setSortBy(e.target.value)}
-                                        className="bg-transparent outline-hidden font-bold text-km-text-primary cursor-pointer"
-                                    >
-                                        <option value="newest">Newest First</option>
-                                        <option value="salary">Highest Salary</option>
-                                        <option value="applicants">Most applicants</option>
+                    <main className="min-w-0 flex-1">
+                        {/* Count, sort and the phone filter button */}
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                            <h2 className="text-base font-bold text-km-heading" aria-live="polite">
+                                {loading && !data ? t('searching') : t('found', { count: total })}
+                            </h2>
+                            <div className="flex items-center gap-2">
+                                <label className="flex h-10 items-center gap-1.5 rounded-xl border border-km-border bg-km-surface-card px-3 text-sm">
+                                    <span className="text-km-text-secondary">{t('sortLabel')}</span>
+                                    <select value={search.sort || 'newest'} onChange={(e) => change({ sort: e.target.value === 'salary' || e.target.value === 'applicants' ? e.target.value : undefined })} className="cursor-pointer bg-transparent font-semibold text-km-heading outline-hidden">
+                                        <option value="newest">{t('sortNewest')}</option>
+                                        <option value="salary">{t('sortSalary')}</option>
+                                        <option value="applicants">{t('sortApplicants')}</option>
                                     </select>
-                                </div>
-
-                                {/* Mobile Filter Button */}
-                                <button
-                                    type="button"
-                                    onClick={() => setIsMobileFilterOpen(true)}
-                                    className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 bg-[#EBF3FE] border border-[#BFDBFE] text-km-link rounded-xl text-xs font-semibold hover:bg-blue-100 transition-colors shrink-0 cursor-pointer dark:bg-[#172A50] dark:border-blue-500/30"
-                                >
-                                    <SlidersHorizontalIcon weight="bold" size={13} />
-                                    <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+                                </label>
+                                <button type="button" onClick={openSheet} className="flex h-10 items-center gap-1.5 rounded-xl border border-km-border bg-km-surface-card px-3 text-sm font-semibold text-km-heading lg:hidden">
+                                    <SlidersHorizontalIcon weight="bold" size={16} aria-hidden="true" />
+                                    {t('filters.title')}
+                                    {count > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-km-link px-1 text-xs text-white">{count}</span>}
                                 </button>
                             </div>
                         </div>
 
-                        {/* Job List Container */}
-                        <div className="space-y-3.5">
-                            {loading ? (
-                                <div className="space-y-3.5">
-                                    {[1, 2, 3].map(n => <JobCardSkeleton key={n} />)}
+                        {chips.length > 0 && (
+                            <div className="mb-3 flex flex-wrap items-center gap-2">
+                                {chips.map((c) => (
+                                    <button key={c.label} type="button" onClick={() => { if ('q' in c.clear) setQ(''); if ('city' in c.clear) setCity(''); change(c.clear); }} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-km-link/40 bg-[#EBF3FE] pl-3 pr-2 text-sm font-medium text-km-link dark:bg-[#172A50]" aria-label={t('removeFilter', { name: c.label })}>
+                                        <span className="max-w-[14rem] truncate">{c.label}</span>
+                                        <XIcon size={14} weight="bold" aria-hidden="true" />
+                                    </button>
+                                ))}
+                                <button type="button" onClick={clearAll} className="min-h-9 px-2 text-sm font-semibold text-km-text-secondary hover:text-km-heading">{t('clearAll')}</button>
+                            </div>
+                        )}
+
+                        <div className={`space-y-3 ${loading && data ? 'opacity-60' : ''}`} aria-busy={loading}>
+                            {loading && !data ? (
+                                [0, 1, 2].map((n) => <CardSkeleton key={n} />)
+                            ) : failed ? (
+                                <div role="alert" className="flex flex-col items-center rounded-2xl border border-km-border bg-km-surface-card px-6 py-12 text-center">
+                                    <WarningCircleIcon size={32} weight="duotone" className="mb-2 text-red-500" aria-hidden="true" />
+                                    <p className="font-semibold text-km-heading">{t('loadFailed')}</p>
+                                    <button type="button" onClick={() => setReload((n) => n + 1)} className="btn-outline mt-4 min-h-10 px-5 text-sm">{t('retry')}</button>
                                 </div>
-                            ) : jobs.length === 0 ? (
-                                <div className="text-center py-16 bg-km-surface-card rounded-2xl border border-km-border p-8 shadow-xs">
-                                    <MagnifyingGlassIcon size={36} weight="duotone" className="text-[#F59E0B] mx-auto mb-4" aria-hidden="true" />
-                                    <h3 className="text-lg font-bold text-km-text-primary mb-1.5">No Matching Jobs Found</h3>
-                                    <p className="text-km-text-secondary text-xs sm:text-sm max-w-md mx-auto font-normal leading-relaxed mb-6">
-                                        We could not find active job postings matching your current search parameters. Try adjusting keywords or resetting filters.
-                                    </p>
-
-                                    {hasActiveFiltersOrSearch && (
-                                        <button
-                                            type="button"
-                                            onClick={handleClearSearch}
-                                            className="btn-outline text-xs px-4 py-2 cursor-pointer inline-flex items-center gap-1.5 mb-6"
-                                        >
-                                            <ArrowCounterClockwiseIcon weight="bold" size={13} />
-                                            <span>Reset All Search & Filters</span>
-                                        </button>
-                                    )}
-
-                                    {/* Popular Suggestions */}
-                                    <div className="pt-5 border-t border-km-border max-w-md mx-auto">
-                                        <p className="text-xs font-semibold text-km-text-secondary mb-2.5">
-                                            Popular Roles to Explore:
-                                        </p>
-                                        <div className="flex flex-wrap justify-center gap-2">
-                                            {POPULAR_SEARCH_SUGGESTIONS.map((term) => (
-                                                <button
-                                                    key={term}
-                                                    type="button"
-                                                    onClick={() => handleSuggestionClick(term)}
-                                                    className="px-2.5 py-1 bg-km-surface hover:bg-[#EBF3FE] hover:text-km-link text-km-text-secondary rounded-lg text-xs font-medium transition-colors border border-km-border cursor-pointer dark:hover:bg-[#172A50]"
-                                                >
-                                                    {term}
-                                                </button>
-                                            ))}
-                                        </div>
+                            ) : !data?.jobs.length ? (
+                                <div className="rounded-2xl border border-km-border bg-km-surface-card px-6 py-12 text-center">
+                                    <MagnifyingGlassIcon size={32} weight="duotone" className="mx-auto mb-3 text-[#F59E0B]" aria-hidden="true" />
+                                    <h3 className="text-lg font-bold text-km-heading">{t('emptyTitle')}</h3>
+                                    <p className="mx-auto mt-1 max-w-md text-sm text-km-text-secondary">{anything ? t('emptyFiltered') : t('emptyText')}</p>
+                                    {anything && <button type="button" onClick={clearAll} className="btn-outline mt-5 min-h-10 px-5 text-sm">{t('clearAll')}</button>}
+                                    <p className="mt-6 text-sm font-semibold text-km-text-secondary">{t('popular')}</p>
+                                    <div className="mt-2 flex flex-wrap justify-center gap-2">
+                                        {(Object.keys(POPULAR) as (keyof typeof POPULAR)[]).map((p) => (
+                                            <button key={p} type="button" onClick={() => { setQ(POPULAR[p]); go({ q: POPULAR[p] }); }} className="min-h-9 rounded-full border border-km-border bg-km-surface px-3.5 text-sm text-km-text-secondary hover:border-km-link hover:text-km-link">
+                                                {t(`popularTerm.${p}`)}
+                                            </button>
+                                        ))}
                                     </div>
                                 </div>
                             ) : (
-                                <>
-                                    {jobs.map((job, i) => (
-                                        <React.Fragment key={job.id}>
-                                            <JobCard
-                                                job={job}
-                                                hasApplied={appliedJobIds.has(job.id)}
-                                                isBookmarked={bookmarkedJobIds.has(job.id)}
-                                                onToggleBookmark={(e) => handleToggleBookmark(job.id, e)}
-                                                onTag={handleTag}
-                                                isTagActive={isTagActive}
-                                                qualifications={QUALIFICATION_OPTIONS}
-                                            />
-                                            {/* One sponsored card per page of results, after the fourth job (or the last, on a short page) */}
-                                            {i === Math.min(JOBS_AD_AFTER, jobs.length) - 1 && <AdSlot placement="jobs_inline" />}
-                                        </React.Fragment>
-                                    ))}
-
-                                    {/* Pagination Controls */}
-                                    {totalPages > 1 && (
-                                        <div className="flex items-center justify-center gap-2 mt-10 py-4">
-                                            <button
-                                                type="button"
-                                                onClick={() => handlePageChange(currentPage - 1)}
-                                                disabled={currentPage === 1}
-                                                className="p-2.5 rounded-xl bg-km-surface-card border border-km-border hover:border-[#0B5ED7] text-km-text-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-xs cursor-pointer"
-                                            >
-                                                <CaretLeftIcon weight="bold" size={16} />
-                                            </button>
-
-                                            {[...Array(totalPages)].map((_, i) => {
-                                                const pageNum = i + 1;
-                                                if (
-                                                    pageNum === 1 ||
-                                                    pageNum === totalPages ||
-                                                    (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
-                                                ) {
-                                                    return (
-                                                        <button
-                                                            key={pageNum}
-                                                            type="button"
-                                                            onClick={() => handlePageChange(pageNum)}
-                                                            className={`w-9 h-9 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                                                                currentPage === pageNum
-                                                                    ? 'bg-[#071A4D] text-white shadow-xs dark:bg-km-primary'
-                                                                    : 'bg-km-surface-card text-km-text-secondary border border-km-border hover:border-[#0B5ED7] shadow-xs'
-                                                            }`}
-                                                        >
-                                                            {pageNum}
-                                                        </button>
-                                                    );
-                                                } else if (pageNum === currentPage - 2 || pageNum === currentPage + 2) {
-                                                    return <span key={pageNum} className="text-km-text-secondary font-bold px-1">...</span>;
-                                                }
-                                                return null;
-                                            })}
-
-                                            <button
-                                                type="button"
-                                                onClick={() => handlePageChange(currentPage + 1)}
-                                                disabled={currentPage === totalPages}
-                                                className="p-2.5 rounded-xl bg-km-surface-card border border-km-border hover:border-[#0B5ED7] text-km-text-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-xs cursor-pointer"
-                                            >
-                                                <CaretRightIcon weight="bold" size={16} />
-                                            </button>
-                                        </div>
-                                    )}
-                                </>
+                                shown.map((job, i) => (
+                                    <React.Fragment key={job.id}>
+                                        <JobCard job={job} applied={applied.get(job.id)} saved={saved.has(job.id)} onToggleSave={() => toggleSave(job.id)} onTag={onTag} isTagActive={isTagActive} />
+                                        {i === Math.min(AD_AFTER, shown.length) - 1 && <AdSlot placement="jobs_inline" />}
+                                    </React.Fragment>
+                                ))
                             )}
+                        </div>
+
+                        {data && pages > 1 && (
+                            <nav aria-label={t('pages')} className="mt-8 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+                                <button type="button" aria-label={t('prev')} disabled={page <= 1 || loading} onClick={() => go({ ...search, page: page - 1 })} className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-km-border bg-km-surface-card text-km-text-secondary hover:border-km-link disabled:cursor-not-allowed disabled:opacity-30">
+                                    <CaretLeftIcon size={16} weight="bold" aria-hidden="true" />
+                                </button>
+                                {pageButtons(page, pages).map((n, i) => n === 'gap' ? (
+                                    <span key={`gap-${i}`} className="px-1 font-bold text-km-text-secondary" aria-hidden="true">…</span>
+                                ) : (
+                                    <button
+                                        key={n}
+                                        type="button"
+                                        onClick={() => go({ ...search, page: n })}
+                                        aria-current={n === page ? 'page' : undefined}
+                                        className={`h-10 min-w-10 cursor-pointer rounded-xl px-2 text-sm font-bold ${n === page ? 'bg-[#071A4D] text-white dark:bg-km-primary' : 'border border-km-border bg-km-surface-card text-km-text-secondary hover:border-km-link'}`}
+                                    >
+                                        {n}
+                                    </button>
+                                ))}
+                                <button type="button" aria-label={t('next')} disabled={page >= pages || loading} onClick={() => go({ ...search, page: page + 1 })} className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-km-border bg-km-surface-card text-km-text-secondary hover:border-km-link disabled:cursor-not-allowed disabled:opacity-30">
+                                    <CaretRightIcon size={16} weight="bold" aria-hidden="true" />
+                                </button>
+                            </nav>
+                        )}
+                    </main>
+                </div>
+            </div>
+
+            {/* Phone filter sheet: choices apply when "Show jobs" is pressed */}
+            {sheetOpen && (
+                <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t('filters.title')}>
+                    <button type="button" aria-label={t('close')} className="absolute inset-0 bg-black/40" onClick={() => setSheetOpen(false)} />
+                    <div className="absolute inset-x-0 bottom-0 flex max-h-[88vh] flex-col rounded-t-3xl bg-km-surface-card">
+                        <div className="flex items-center justify-between border-b border-km-border px-4 py-3">
+                            <h2 className="text-base font-bold text-km-heading">{t('filters.title')}</h2>
+                            <button type="button" onClick={() => setSheetOpen(false)} aria-label={t('close')} className="flex h-10 w-10 items-center justify-center rounded-xl text-km-text-secondary hover:bg-km-surface">
+                                <XIcon size={20} aria-hidden="true" />
+                            </button>
+                        </div>
+                        <div className="flex-1 overflow-y-auto px-4 py-4">
+                            <JobFilters value={draft} onChange={(p) => setDraft((d) => ({ ...d, ...p }))} />
+                        </div>
+                        <div className="flex gap-2 border-t border-km-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+                            <button type="button" onClick={() => setDraft((d) => ({ q: d.q, city: d.city, sort: d.sort }))} className="btn-outline h-12 flex-1 text-sm">{t('filters.clear')}</button>
+                            <button type="button" onClick={() => { setSheetOpen(false); go({ ...draft, page: 1 }); }} className="btn-primary h-12 flex-[2] text-sm font-semibold">{t('filters.show')}</button>
                         </div>
                     </div>
                 </div>
-            </div>
-            {applyGateSheet}
+            )}
         </div>
     );
-};
+}
 
-const JobsPage = () => {
+export default function JobsPage() {
     return (
-        <Suspense fallback={<div className="min-h-screen flex items-center justify-center font-bold text-km-text-secondary">Loading Jobs...</div>}>
+        <Suspense fallback={<div className="min-h-screen bg-km-surface" />}>
             <JobsPageContent />
         </Suspense>
     );
-};
-
-export default JobsPage;
+}

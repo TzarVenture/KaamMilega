@@ -50,6 +50,8 @@ type Job struct {
 	// Filled from the recruiter's account when jobs are read, never stored on the job
 	EmployerVerified bool   `bson:"-" json:"employer_verified"`
 	CompanyLogo      string `bson:"-" json:"company_logo,omitempty"`
+	// Open is true while the job takes applications (filled on public reads)
+	Open bool `bson:"-" json:"open"`
 }
 
 type CreateJobRequest struct {
@@ -99,6 +101,14 @@ type JobFilter struct {
 	SalaryMax     *int
 	ExperienceMin *int
 	ExperienceMax *int
+	// Experience is the job seeker's own years: jobs whose range takes them in (no upper limit when max is 0)
+	Experience *int
+	// PostedWithinDays keeps jobs posted in the last N days
+	PostedWithinDays int
+	// IDs lists exactly these jobs (saved jobs), any status except removed and hidden
+	IDs []string
+	// Sort is "newest" (default) or "salary" (highest pay first)
+	Sort string
 
 	// RecruiterID lists one company's jobs (a company is its recruiter's account)
 	RecruiterID string

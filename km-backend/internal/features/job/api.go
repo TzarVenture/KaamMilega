@@ -23,6 +23,8 @@ func (api *JobApi) Setup(app *fiber.App) {
 	app.Get("/api/jobs", api.controller.GetJobs)
 	// Open-job counts for the home page cards; registered before /api/jobs/:id so "counts" is not read as an ID
 	app.Get("/api/jobs/counts", api.controller.GetJobCounts)
+	// Saved jobs by ID (any status), also before /api/jobs/:id
+	app.Get("/api/jobs/saved", api.controller.GetJobsByIDs)
 
 	// Protected recruiter routes (/api/jobs/my must be defined before /api/jobs/:id)
 	// Login is checked per route, not on the group: Fiber runs group middleware for every

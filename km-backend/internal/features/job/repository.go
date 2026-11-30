@@ -124,15 +124,18 @@ func listFilter(filter JobFilter) bson.M {
 		}
 	}
 
-	// Genders
+	// Genders: a gender keeps jobs for that gender and jobs open to anyone ("Male" must not match "Female")
 	if len(filter.Genders) > 0 {
-		gendersOr := []bson.M{}
+		gendersOr := []bson.M{
+			{"gender": bson.M{"$exists": false}},
+			{"gender": primitive.Regex{Pattern: `^\s*(any|all|both)?\s*$`, Options: "i"}},
+		}
 		for _, g := range filter.Genders {
-			gendersOr = append(gendersOr, bson.M{"gender": bson.M{"$regex": regexp.QuoteMeta(g), "$options": "i"}})
+			if g = strings.TrimSpace(g); g != "" {
+				gendersOr = append(gendersOr, bson.M{"gender": primitive.Regex{Pattern: "^\\s*" + regexp.QuoteMeta(g) + "\\s*$", Options: "i"}})
+			}
 		}
-		if len(gendersOr) > 0 {
-			andConditions = append(andConditions, bson.M{"$or": gendersOr})
-		}
+		andConditions = append(andConditions, bson.M{"$or": gendersOr})
 	}
 
 	// Education
@@ -150,6 +153,8 @@ func listFilter(filter JobFilter) bson.M {
 			eduOr = append(eduOr, bson.M{"education": bson.M{"$regex": pattern, "$options": "i"}})
 		}
 		if len(eduOr) > 0 {
+			// Jobs that ask for no particular qualification are open to everyone
+			eduOr = append(eduOr, bson.M{"education": bson.M{"$in": []interface{}{"", nil}}})
 			andConditions = append(andConditions, bson.M{"$or": eduOr})
 		}
 	}
@@ -177,6 +182,33 @@ func listFilter(filter JobFilter) bson.M {
 		andConditions = append(andConditions, bson.M{"status": bson.M{"$not": notOpenStatus}})
 	}
 
+	// The job seeker's own experience: the job's minimum is met and its maximum (if any) not passed
+	if filter.Experience != nil {
+		x := *filter.Experience
+		andConditions = append(andConditions, bson.M{"experience_min": bson.M{"$lte": x}})
+		andConditions = append(andConditions, bson.M{"$or": []bson.M{
+			{"experience_max": bson.M{"$gte": x}},
+			{"experience_max": bson.M{"$lte": 0}},
+			{"experience_max": bson.M{"$exists": false}},
+		}})
+	}
+
+	// Posted in the last N days
+	if filter.PostedWithinDays > 0 {
+		andConditions = append(andConditions, bson.M{"created_at": bson.M{"$gte": time.Now().AddDate(0, 0, -filter.PostedWithinDays)}})
+	}
+
+	// Exactly these jobs (saved jobs)
+	if len(filter.IDs) > 0 {
+		oids := make([]primitive.ObjectID, 0, len(filter.IDs))
+		for _, id := range filter.IDs {
+			if oid, err := primitive.ObjectIDFromHex(strings.TrimSpace(id)); err == nil {
+				oids = append(oids, oid)
+			}
+		}
+		andConditions = append(andConditions, bson.M{"_id": bson.M{"$in": oids}})
+	}
+
 	// Experience
 	if filter.ExperienceMin != nil {
 		andConditions = append(andConditions, bson.M{"experience_max": bson.M{"$gte": *filter.ExperienceMin}})
@@ -196,8 +228,12 @@ func (r *JobRepositoryImpl) Count(ctx context.Context, filter JobFilter) (int64,
 func (r *JobRepositoryImpl) FindAll(ctx context.Context, filter JobFilter) ([]Job, int64, error) {
 	bsonFilter := listFilter(filter)
 
-	// Always sort by created_at desc
-	opts := options.Find().SetSort(bson.M{"created_at": -1})
+	// Newest first, or highest pay first
+	sort := bson.D{{Key: "created_at", Value: -1}}
+	if filter.Sort == "salary" {
+		sort = bson.D{{Key: "salary_max", Value: -1}, {Key: "salary_min", Value: -1}, {Key: "created_at", Value: -1}}
+	}
+	opts := options.Find().SetSort(sort)
 
 	total, err := r.jobColl.CountDocuments(ctx, bsonFilter)
 	if err != nil {

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 10 360 260" fill="none">
+  <!-- calendar board -->
+  <rect x="20" y="92" width="320" height="200" rx="18" fill="#0E2A6B" stroke="#2B4C9B" stroke-width="2"/>
+  <circle cx="40" cy="110" r="4" fill="#FF6B00"/>
+  <circle cx="54" cy="110" r="4" fill="#FDBA74"/>
+  <circle cx="68" cy="110" r="4" fill="#5EEAD4"/>
+  <rect x="90" y="104" width="150" height="12" rx="6" fill="#14357F"/>
+  <rect x="98" y="108" width="48" height="4" rx="2" fill="#93C5FD"/>
+
+  <!-- month grid -->
+  <g>
+    <rect x="36" y="132" width="18" height="5" rx="2.5" fill="#475569"/>
+    <rect x="62" y="132" width="18" height="5" rx="2.5" fill="#475569"/>
+    <rect x="88" y="132" width="18" height="5" rx="2.5" fill="#475569"/>
+    <rect x="114" y="132" width="18" height="5" rx="2.5" fill="#475569"/>
+    <rect x="140" y="132" width="18" height="5" rx="2.5" fill="#475569"/>
+
+    <rect x="34" y="146" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="60" y="146" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="86" y="146" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="112" y="146" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="138" y="146" width="22" height="22" rx="6" fill="#14357F"/>
+
+    <rect x="34" y="174" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="60" y="174" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="86" y="174" width="22" height="22" rx="6" fill="#FF6B00"/>
+    <rect x="92" y="183" width="10" height="4" rx="2" fill="#FFFFFF"/>
+    <rect x="112" y="174" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="138" y="174" width="22" height="22" rx="6" fill="#14357F"/>
+
+    <rect x="34" y="202" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="60" y="202" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="86" y="202" width="22" height="22" rx="6" fill="#14357F"/>
+    <rect x="112" y="202" width="22" height="22" rx="6" fill="#2B4C9B"/>
+    <circle cx="123" cy="219" r="2" fill="#86EFAC"/>
+    <rect x="138" y="202" width="22" height="22" rx="6" fill="#14357F"/>
+
+    <rect x="34" y="230" width="22" height="22" rx="6" fill="#14357F" opacity=".6"/>
+    <rect x="60" y="230" width="22" height="22" rx="6" fill="#14357F" opacity=".6"/>
+    <rect x="86" y="230" width="22" height="22" rx="6" fill="#14357F" opacity=".6"/>
+    <rect x="112" y="230" width="22" height="22" rx="6" fill="#14357F" opacity=".6"/>
+    <rect x="138" y="230" width="22" height="22" rx="6" fill="#14357F" opacity=".6"/>
+  </g>
+
+  <!-- interview card: video call -->
+  <g transform="rotate(-3 254 196)">
+    <rect x="176" y="128" width="154" height="132" rx="14" fill="#FFFFFF"/>
+    <rect x="176" y="128" width="6" height="132" rx="3" fill="#FF6B00"/>
+    <rect x="192" y="142" width="124" height="66" rx="10" fill="#DBEAFE"/>
+    <circle cx="254" cy="166" r="12" fill="#071A4D"/>
+    <circle cx="254" cy="162" r="5" fill="#FDBA74"/>
+    <path d="M245 176 a9 7 0 0 1 18 0" fill="#FDBA74"/>
+    <path d="M232 208 a22 16 0 0 1 44 0" fill="#071A4D"/>
+    <rect x="292" y="148" width="18" height="22" rx="5" fill="#FFFFFF"/>
+    <circle cx="301" cy="156" r="4" fill="#93C5FD"/>
+    <!-- time row -->
+    <rect x="192" y="220" width="16" height="16" rx="5" fill="#FFEDD5"/>
+    <circle cx="200" cy="228" r="4.5" stroke="#FF6B00" stroke-width="1.8"/>
+    <path d="M200 225.5 V228 H202" stroke="#FF6B00" stroke-width="1.6" stroke-linecap="round"/>
+    <rect x="214" y="222" width="54" height="6" rx="3" fill="#071A4D"/>
+    <rect x="214" y="232" width="36" height="5" rx="2.5" fill="#CBD5E1"/>
+    <rect x="276" y="220" width="40" height="18" rx="9" fill="#16A34A"/>
+    <path d="M285 229 L289 233 L296 225" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="300" y="227" width="10" height="4" rx="2" fill="#FFFFFF"/>
+  </g>
+
+  <!-- clock badge -->
+  <g>
+    <circle cx="292" cy="74" r="34" fill="#071A4D" stroke="#FFFFFF" stroke-width="8"/>
+    <circle cx="292" cy="74" r="20" fill="#14357F" stroke="#93C5FD" stroke-width="3"/>
+    <path d="M292 62 V74 L301 80" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="292" cy="74" r="3" fill="#FF6B00"/>
+  </g>
+</svg>
