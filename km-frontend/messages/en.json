@@ -2062,7 +2062,8 @@
       "plan": "Hiring plan",
       "wallet": "Billing & wallet",
       "settings": "Settings",
-      "posts": "Posts"
+      "posts": "Posts",
+      "templates": "Message templates"
     },
     "short": {
       "dashboard": "Home",
@@ -2821,5 +2822,52 @@
     "saveFailed": "Could not save the feedback",
     "cancelled": "Cancelled",
     "afterInterview": "You can give feedback after the interview."
+  },
+  "recruiterTemplates": {
+    "title": "Message templates",
+    "description": "Saved messages you send to applicants in one tap. {name} and {job} are filled in for each person.",
+    "new": "New template",
+    "newTitle": "New template",
+    "editTitle": "Edit template",
+    "name": "Template name",
+    "namePlaceholder": "For example: Shortlisted",
+    "message": "Message",
+    "messagePlaceholder": "Hi {name}, thanks for applying for {job}…",
+    "hint": "{name} and {job} are filled in for each person when you send.",
+    "save": "Save template",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "saved": "Template saved",
+    "saveFailed": "Could not save the template",
+    "edit": "Edit {title}",
+    "delete": "Delete {title}",
+    "deleteTitle": "Delete this template?",
+    "deleteText": "\"{title}\" will be removed. Messages you already sent stay as they are.",
+    "confirmDelete": "Delete",
+    "deleted": "Template deleted",
+    "deleteFailed": "Could not delete the template",
+    "loadFailed": "Could not load your templates",
+    "retry": "Try again",
+    "full": "You have {max} templates, the most you can keep. Delete one to add another.",
+    "emptyTitle": "No templates yet",
+    "emptyText": "Start with three ready-made messages, or write your own.",
+    "addStarters": "Add ready-made templates",
+    "adding": "Adding…",
+    "writeOwn": "Write my own",
+    "whereUsed": "Use them from Quick reply on an applicant, or tick several applicants and choose Send message.",
+    "starter": {
+      "shortlisted": {
+        "title": "Shortlisted",
+        "body": "Hi {name}, good news: you have been shortlisted for {job}. We will contact you soon about the next step."
+      },
+      "interview": {
+        "title": "Interview invite",
+        "body": "Hi {name}, we would like to meet you for {job}. Please reply with a time that suits you this week."
+      },
+      "notSelected": {
+        "title": "Not selected",
+        "body": "Hi {name}, thank you for applying for {job}. We have chosen other candidates this time. We wish you the best in your job search."
+      }
+    }
   }
 }
