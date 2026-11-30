@@ -20,6 +20,7 @@ type ApplicationService struct {
 	userRepo     user.UserRepository
 	mailer       notification.Mailer
 	notifService notification.NotificationService
+	employers    job.EmployerLookup
 }
 
 // NewApplicationService constructs the service with a Mailer and NotificationService injected by the DI container.
@@ -29,6 +30,7 @@ func NewApplicationService(
 	userRepo user.UserRepository,
 	mailer notification.Mailer,
 	notifService notification.NotificationService,
+	employers job.EmployerLookup,
 ) *ApplicationService {
 	return &ApplicationService{
 		repo:         repo,
@@ -36,6 +38,7 @@ func NewApplicationService(
 		userRepo:     userRepo,
 		mailer:       mailer,
 		notifService: notifService,
+		employers:    employers,
 	}
 }
 
@@ -63,8 +66,8 @@ func (s *ApplicationService) CreateApplication(ctx context.Context, req *CreateA
 		return nil, ErrJobNotFound
 	}
 
-	// Check if job is closed, deleted, or on hold
-	if strings.EqualFold(jobInfo.Status, "closed") || strings.EqualFold(jobInfo.Status, "deleted") || strings.EqualFold(jobInfo.Status, "on hold") || strings.EqualFold(jobInfo.Status, "onhold") || strings.EqualFold(jobInfo.Status, "paused") || jobInfo.HiddenByAccount {
+	// Only open jobs take applications (paused, closed, expired, filled, removed and hidden ones don't)
+	if !jobIsOpen(jobInfo) {
 		return nil, ErrJobClosed
 	}
 
@@ -195,54 +198,6 @@ func (s *ApplicationService) GetApplicationsForJob(ctx context.Context, jobID st
 
 func (s *ApplicationService) GetApplicationsByRecruiter(ctx context.Context, recruiterID string) ([]Application, error) {
 	return s.repo.FindAll(ctx, ApplicationFilter{RecruiterID: recruiterID})
-}
-
-func (s *ApplicationService) GetApplicationsByCandidateDetailed(ctx context.Context, candidateID string) ([]ApplicationDetail, error) {
-	apps, err := s.repo.FindAll(ctx, ApplicationFilter{CandidateID: candidateID})
-	if err != nil {
-		return nil, err
-	}
-
-	details := make([]ApplicationDetail, 0, len(apps))
-	for _, app := range apps {
-		jobInfo, _ := s.jobRepo.FindByID(ctx, app.JobID.Hex())
-
-		detail := ApplicationDetail{
-			ID:          app.ID.Hex(),
-			JobID:       app.JobID.Hex(),
-			RecruiterID: app.RecruiterID.Hex(),
-			CandidateID: app.CandidateID.Hex(),
-			Status:      app.Status,
-			CoverLetter: app.CoverLetter,
-			ResumeURL:   app.ResumeURL,
-			CreatedAt:   app.CreatedAt,
-			UpdatedAt:   app.UpdatedAt,
-		}
-
-		if jobInfo != nil {
-			detail.Job = &JobInfo{
-				ID:            jobInfo.ID.Hex(),
-				Title:         jobInfo.Title,
-				Company:       jobInfo.Company,
-				Location:      jobInfo.Location,
-				CityName:      jobInfo.CityName,
-				SalaryMin:     jobInfo.SalaryMin,
-				SalaryMax:     jobInfo.SalaryMax,
-				JobType:       jobInfo.JobType,
-				Status:        jobInfo.Status,
-				ExperienceMin: jobInfo.ExperienceMin,
-				ExperienceMax: jobInfo.ExperienceMax,
-				Rating:        4.2,             // Mocked
-				Reviews:       "4.4K+ Reviews", // Mocked
-				StatusText:    "Resume viewed 7 week ago",
-				LastActive:    "Recruiter last active 5w ago",
-			}
-		}
-
-		details = append(details, detail)
-	}
-
-	return details, nil
 }
 
 func (s *ApplicationService) GetRecruiterApplicationsDetailed(ctx context.Context, filter ApplicationFilter) ([]ApplicationDetail, error) {
@@ -425,13 +380,13 @@ func (s *ApplicationService) UpdateApplicationStatus(ctx context.Context, id, st
 			statusLabel := notification.CandidateStatusLabel(status)
 
 			_, _ = s.notifService.CreateNotification(context.Background(), notification.CreateNotificationRequest{
-				UserID:      updated.CandidateID,
-				ActorName:   companyName,
-				Type:        notification.TypeApplicationStatus,
-				Category:    notification.CategoryJobs,
-				Title:       "Application Status Updated",
-				Message:     fmt.Sprintf("Your application for %s: %s", jobTitle, statusLabel),
-				Link:        "/applications",
+				UserID:    updated.CandidateID,
+				ActorName: companyName,
+				Type:      notification.TypeApplicationStatus,
+				Category:  notification.CategoryJobs,
+				Title:     "Application Status Updated",
+				Message:   fmt.Sprintf("Your application for %s: %s", jobTitle, statusLabel),
+				Link:      "/applications",
 				Metadata: map[string]interface{}{
 					"application_id": updated.ID.Hex(),
 					"job_id":         updated.JobID.Hex(),
@@ -443,8 +398,6 @@ func (s *ApplicationService) UpdateApplicationStatus(ctx context.Context, id, st
 
 	return updated, nil
 }
-
-
 
 // siteURL is the website origin for links in emails (FRONTEND_URL, kaammilega.com by default)
 func (s *ApplicationService) siteURL() string {

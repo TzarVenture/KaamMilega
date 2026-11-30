@@ -45,6 +45,16 @@ func (c *InterviewController) GetMyInterviews(ctx *fiber.Ctx) error {
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
 	}
+	// ?as=candidate: only the interviews this member is invited to (not ones they scheduled as an employer)
+	if ctx.Query("as") == "candidate" {
+		mine := interviews[:0]
+		for _, in := range interviews {
+			if in.CandidateID == userID {
+				mine = append(mine, in)
+			}
+		}
+		interviews = mine
+	}
 	return ctx.JSON(interviews)
 }
 

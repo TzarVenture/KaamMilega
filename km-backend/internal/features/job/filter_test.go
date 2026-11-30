@@ -18,7 +18,9 @@ func educationPatterns(t *testing.T, f bson.M) []string {
 		}
 		for _, o := range ors {
 			if e, ok := o["education"].(bson.M); ok {
-				out = append(out, e["$regex"].(string))
+				if re, ok := e["$regex"].(string); ok {
+					out = append(out, re)
+				}
 			}
 		}
 	}

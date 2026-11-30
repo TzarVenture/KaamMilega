@@ -110,20 +110,23 @@ func (c *JobController) GetJobs(ctx *fiber.Ctx) error {
 	}
 
 	filter := JobFilter{
-		Search:        ctx.Query("search"),
-		CityIDs:       cityIDs,
-		JobTypes:      jobTypes,
-		Genders:       genders,
-		Education:     education,
-		SalaryMin:     getIntPtr("salary_min"),
-		SalaryMax:     getIntPtr("salary_max"),
-		ExperienceMin: getIntPtr("experience_min"),
-		ExperienceMax: getIntPtr("experience_max"),
-		RecruiterID:   recruiterID,
+		Search:           ctx.Query("search"),
+		CityIDs:          cityIDs,
+		JobTypes:         jobTypes,
+		Genders:          genders,
+		Education:        education,
+		SalaryMin:        getIntPtr("salary_min"),
+		SalaryMax:        getIntPtr("salary_max"),
+		ExperienceMin:    getIntPtr("experience_min"),
+		ExperienceMax:    getIntPtr("experience_max"),
+		Experience:       getIntPtr("experience"),
+		PostedWithinDays: ctx.QueryInt("posted_within", 0),
+		Sort:             ctx.Query("sort"),
+		RecruiterID:      recruiterID,
 		// Job seekers only see jobs taking applications; the admin list shows every job
 		PublicOnly: !strings.HasPrefix(ctx.Path(), "/api/admin"),
-		Page:          page,
-		Limit:         limit,
+		Page:       page,
+		Limit:      limit,
 	}
 
 	jobs, total, err := c.service.GetAllJobs(ctx.Context(), filter)
@@ -161,11 +164,37 @@ func (c *JobController) GetJob(ctx *fiber.Ctx) error {
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
 	}
-	if job == nil || job.Status == "Deleted" {
+	// Removed jobs and jobs of a deactivated account are gone for job seekers
+	if job == nil || job.Status == "Deleted" || job.HiddenByAccount {
 		return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Job not found"})
 	}
 	return ctx.JSON(job)
 }
+
+// GetJobsByIDs is GET /api/jobs/saved?ids=a,b,c: the job seeker's saved jobs, closed ones included
+// so they can see a job stopped hiring (removed and hidden jobs are left out)
+func (c *JobController) GetJobsByIDs(ctx *fiber.Ctx) error {
+	ids := []string{}
+	for _, id := range strings.Split(ctx.Query("ids"), ",") {
+		if _, err := primitive.ObjectIDFromHex(strings.TrimSpace(id)); err == nil {
+			ids = append(ids, strings.TrimSpace(id))
+		}
+	}
+	if len(ids) == 0 {
+		return ctx.JSON(fiber.Map{"jobs": []Job{}, "total": 0})
+	}
+	if len(ids) > maxSavedLookup {
+		ids = ids[:maxSavedLookup]
+	}
+	jobs, total, err := c.service.GetAllJobs(ctx.Context(), JobFilter{IDs: ids})
+	if err != nil {
+		return apperr.Respond(ctx, err)
+	}
+	return ctx.JSON(fiber.Map{"jobs": jobs, "total": total})
+}
+
+// maxSavedLookup caps one saved-jobs request
+const maxSavedLookup = 200
 
 func (c *JobController) UpdateJob(ctx *fiber.Ctx) error {
 	id := ctx.Params("id")

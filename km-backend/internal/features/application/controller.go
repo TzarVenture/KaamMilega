@@ -64,7 +64,7 @@ func (c *ApplicationController) CheckApplicationStatus(ctx *fiber.Ctx) error {
 		return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
 
-	applied, err := c.service.HasCandidateApplied(ctx.Context(), userID, jobID)
+	state, err := c.service.ApplyStateFor(ctx.Context(), userID, jobID)
 	if err != nil {
 		if errors.Is(err, ErrInvalidCandidate) || errors.Is(err, ErrInvalidJobID) {
 			return ctx.Status(fiber.StatusBadRequest).JSON(apperr.Body(err))
@@ -72,7 +72,7 @@ func (c *ApplicationController) CheckApplicationStatus(ctx *fiber.Ctx) error {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
 	}
 
-	return ctx.JSON(fiber.Map{"applied": applied})
+	return ctx.JSON(state)
 }
 
 func (c *ApplicationController) GetMyApplications(ctx *fiber.Ctx) error {
@@ -86,7 +86,7 @@ func (c *ApplicationController) GetMyApplications(ctx *fiber.Ctx) error {
 	// For now assuming this endpoint returns applications where user is CANDIDATE.
 	// Recruiter endpoint will be separate or query param based.
 
-	apps, err := c.service.GetApplicationsByCandidateDetailed(ctx.Context(), userID)
+	apps, err := c.service.MyApplications(ctx.Context(), userID)
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
 	}
@@ -138,4 +138,3 @@ func (c *ApplicationController) GetRecruiterApplications(ctx *fiber.Ctx) error {
 	}
 	return ctx.JSON(apps)
 }
-

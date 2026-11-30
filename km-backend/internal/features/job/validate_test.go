@@ -31,7 +31,12 @@ func TestValidateCreate(t *testing.T) {
 		"JOB_TYPE_INVALID":        func(r *CreateJobRequest) { r.JobType = "Gig" },
 		"JOB_SALARY_INVALID":      func(r *CreateJobRequest) { r.SalaryMin, r.SalaryMax = 30000, 20000 },
 		"JOB_EXPERIENCE_INVALID":  func(r *CreateJobRequest) { r.ExperienceMin = -1 },
-		"JOB_LIST_INVALID":        func(r *CreateJobRequest) { r.WeOffer = make([]string, 21); for i := range r.WeOffer { r.WeOffer[i] = "x" } },
+		"JOB_LIST_INVALID": func(r *CreateJobRequest) {
+			r.WeOffer = make([]string, 21)
+			for i := range r.WeOffer {
+				r.WeOffer[i] = "x"
+			}
+		},
 	}
 	for code, spoil := range cases {
 		r := goodJob()
@@ -44,7 +49,7 @@ func TestValidateCreate(t *testing.T) {
 
 func TestOneSidedRangesAllowed(t *testing.T) {
 	r := goodJob()
-	r.SalaryMin, r.SalaryMax = 0, 18000 // "up to ₹18,000"
+	r.SalaryMin, r.SalaryMax = 0, 18000     // "up to ₹18,000"
 	r.ExperienceMin, r.ExperienceMax = 2, 0 // "2+ years"
 	if err := validateCreate(&r); err != nil {
 		t.Fatalf("one-sided range refused: %v", err)

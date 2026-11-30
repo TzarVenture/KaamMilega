@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { BriefcaseIcon, CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon, PlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { recruiterApi, type MyJob, type MyJobsPage } from "@/lib/api/recruiter";
+import { jobStatus, recruiterApi, type MyJob, type MyJobsPage } from "@/lib/api/recruiter";
 import { EmptyState, FilterTabs, SearchInput, SkeletonRows, btn, cx } from "@/components/admin/ui";
 import JobStatusChip from "@/components/recruiter/JobStatusChip";
 import StageBar from "@/components/recruiter/StageBar";
@@ -172,6 +172,11 @@ function JobsList() {
                                     </div>
                                     <div className="col-span-2 md:col-span-1 md:col-start-2 md:row-start-1 flex items-center gap-3 md:block">
                                         <JobStatusChip status={job.status} />
+                                        {jobStatus(job.status) === "Open" && job.stale_reminded_at && (
+                                            <Link href={`/recruiter/jobs/${job.id}`} className="md:mt-1 md:block text-xs font-semibold text-km-link hover:underline whitespace-nowrap">
+                                                {t("stillHiring")}
+                                            </Link>
+                                        )}
                                     </div>
                                     <div className="col-span-2 md:col-span-1 md:col-start-3 md:row-start-1 flex items-center">
                                         <StageBar counts={job.stage_counts} className="w-full" />
