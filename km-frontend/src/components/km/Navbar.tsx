@@ -1,7 +1,7 @@
 "use client";
 import { useState, useRef, useEffect, useMemo } from "react";
 
-import { SquaresFourIcon, TagIcon, UsersThreeIcon, ArrowUpRightIcon, BookOpenIcon, BriefcaseIcon, BuildingsIcon, CalendarCheckIcon, CalendarPlusIcon, CaretDownIcon, CaretRightIcon, ChalkboardTeacherIcon, CheckCircleIcon, CheckIcon, FileTextIcon, GearSixIcon, LifebuoyIcon, ListIcon, MagnifyingGlassIcon, MapPinIcon, NewspaperIcon, SealCheckIcon, SignOutIcon, WalletIcon, XIcon } from '@phosphor-icons/react';
+import { SquaresFourIcon, TagIcon, UsersThreeIcon, ArrowUpRightIcon, BookOpenIcon, BriefcaseIcon, BuildingsIcon, CalendarCheckIcon, CalendarPlusIcon, CaretDownIcon, CaretRightIcon, ChalkboardTeacherIcon, CheckCircleIcon, CheckIcon, ChatTextIcon, FileTextIcon, GearSixIcon, LifebuoyIcon, ListIcon, MagnifyingGlassIcon, MapPinIcon, NewspaperIcon, SealCheckIcon, SignOutIcon, WalletIcon, XIcon } from '@phosphor-icons/react';
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import {
   ChatNavIcon,
@@ -608,6 +608,7 @@ const Navbar = ({ showCitySelector = true, user }: NavbarProps) => {
                       <MenuItem label="Applicants" href="/recruiter/applications" />
                       <MenuItem label="Interviews" href="/recruiter/interviews" />
                       <MenuItem label="Find candidates" href="/recruiter/people" />
+                      <MenuItem label="Message templates" href="/recruiter/templates" />
                       <MenuItem label="Posts & activity" href="/recruiter/posts" />
                       <MenuItem label="Create event" href="/user/events/create" />
                     </>
@@ -845,6 +846,7 @@ const Navbar = ({ showCitySelector = true, user }: NavbarProps) => {
                 <MobileRow href="/recruiter/applications" Icon={UsersThreeIcon} label="Applicants" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileRow href="/recruiter/interviews" Icon={CalendarCheckIcon} label="Interviews" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileRow href="/recruiter/people" Icon={MagnifyingGlassIcon} label="Find candidates" onNavigate={() => setMobileNavOpen(false)} />
+                <MobileRow href="/recruiter/templates" Icon={ChatTextIcon} label="Message templates" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileRow href="/recruiter/company" Icon={BuildingsIcon} label="Company page" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileRow href="/recruiter/plan" Icon={TagIcon} label="Hiring plan" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileRow href="/recruiter/posts" Icon={NewspaperIcon} label="Posts & activity" onNavigate={() => setMobileNavOpen(false)} />

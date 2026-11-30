@@ -9,6 +9,7 @@ import {
     BriefcaseIcon,
     BuildingsIcon,
     CalendarBlankIcon,
+    ChatTextIcon,
     DotsThreeOutlineIcon,
     GearSixIcon,
     MagnifyingGlassIcon,
@@ -39,6 +40,7 @@ const GROUPS: { key: string; items: NavItem[] }[] = [
             { key: "pipeline", href: "/recruiter/applications", Icon: UsersThreeIcon },
             { key: "interviews", href: "/recruiter/interviews", Icon: CalendarBlankIcon },
             { key: "talent", href: "/recruiter/people", Icon: MagnifyingGlassIcon },
+            { key: "templates", href: "/recruiter/templates", Icon: ChatTextIcon },
         ],
     },
     {
