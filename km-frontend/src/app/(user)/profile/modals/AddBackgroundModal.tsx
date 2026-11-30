@@ -4,6 +4,7 @@ import { ImageIcon } from '@phosphor-icons/react';
 import api from '@/lib/axios';
 import { notify } from "@/lib/notify";
 import { uploadFile, UPLOAD_LIMITS } from '@/lib/upload';
+import { useTranslations } from 'next-intl';
 
 interface AddBackgroundModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ interface AddBackgroundModalProps {
 }
 
 const AddBackgroundModal = ({ isOpen, onClose, onSuccess }: AddBackgroundModalProps) => {
+  const t = useTranslations('profileForms');
   const [loading, setLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -20,7 +22,7 @@ const AddBackgroundModal = ({ isOpen, onClose, onSuccess }: AddBackgroundModalPr
     if (!file) return;
 
     if (file.size > UPLOAD_LIMITS.cover) {
-      notify.error("This photo is over 5 MB. Please choose a smaller one.");
+      notify.error(t('background.tooLarge'));
       e.target.value = '';
       return;
     }
@@ -32,17 +34,17 @@ const AddBackgroundModal = ({ isOpen, onClose, onSuccess }: AddBackgroundModalPr
       const userResponse = await api.patch('/user/profile', { cover_image: newImageUrl });
       onSuccess(userResponse);
       onClose();
-      notify.success("Cover photo updated");
+      notify.success(t('background.updated'));
     } catch (error) {
       console.error("Failed to upload/update cover photo:", error);
-      notify.error(error, "Could not update your cover photo. Please try again.");
+      notify.error(error, t('background.updateFailed'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <ModalWrapper isOpen={isOpen} onClose={onClose} title="Add Background Photo">
+    <ModalWrapper isOpen={isOpen} onClose={onClose} title={t('background.title')}>
       <div className="flex flex-col items-center justify-center py-8 text-center relative">
         {loading && (
           <div className="absolute inset-0 bg-km-surface-card/50 z-10 flex items-center justify-center">
@@ -73,12 +75,12 @@ const AddBackgroundModal = ({ isOpen, onClose, onSuccess }: AddBackgroundModalPr
         {/* Text Content */}
         <div className="max-w-md space-y-4">
           <h3 className="text-2xl font-bold text-gray-900 leading-tight">
-            Showcase Your Personality, Interests, Team Moments Or Notable Milestones
+            {t('background.heading')}
           </h3>
           <p className="text-sm text-gray-500">
-            A Good Background Photo Will Help You Stand Out.{' '}
+            {t('background.help')}{' '}
             <span className="text-km-heading font-medium cursor-pointer hover:underline">
-              Learn More
+              {t('background.learnMore')}
             </span>
           </p>
         </div>
@@ -90,7 +92,7 @@ const AddBackgroundModal = ({ isOpen, onClose, onSuccess }: AddBackgroundModalPr
             disabled={loading}
             className="bg-km-primary hover:bg-km-primary-dark text-white font-semibold py-2.5 px-8 rounded-xl transition-all duration-200 shadow-sm disabled:opacity-50"
           >
-            {loading ? 'Uploading...' : 'Edit Profile Background'}
+            {loading ? t('background.uploading') : t('background.button')}
           </button>
         </div>
       </div>

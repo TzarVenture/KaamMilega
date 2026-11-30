@@ -1,6 +1,7 @@
 'use client'
 import React, { ReactNode } from 'react';
 import { XIcon } from '@phosphor-icons/react';
+import { useTranslations } from 'next-intl';
 
 interface ModalWrapperProps {
   isOpen: boolean;
@@ -11,6 +12,7 @@ interface ModalWrapperProps {
 }
 
 const ModalWrapper = ({ isOpen, onClose, title, children, size = 'md' }: ModalWrapperProps) => {
+  const t = useTranslations('common');
   if (!isOpen) return null;
 
   const sizeClasses = {
@@ -28,10 +30,12 @@ const ModalWrapper = ({ isOpen, onClose, title, children, size = 'md' }: ModalWr
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 dark:border-slate-800">
           <h2 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white truncate pr-2">{title}</h2>
           <button
+            type="button"
             onClick={onClose}
+            aria-label={t('close')}
             className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer shrink-0"
           >
-            <XIcon size={20} className="text-gray-500 dark:text-slate-400" />
+            <XIcon size={20} className="text-gray-500 dark:text-slate-400" aria-hidden="true" />
           </button>
         </div>
 

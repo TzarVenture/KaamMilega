@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { BriefcaseIcon, CheckIcon, CircleNotchIcon, MapPinIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
 import api from '@/lib/axios';
 import { notify } from "@/lib/notify";
+import { useTranslations } from 'next-intl';
 
 interface Props {
     isOpen: boolean;
@@ -23,7 +24,27 @@ const COMMON_TITLES = [
     'Driver', 'Delivery Executive', 'Sales Associate', 'AC Mechanic'
 ];
 
+// Stored values stay in English; each maps to a translation key for its label.
+const TITLE_SLUGS: Record<string, string> = {
+    'Electrician': 'electrician',
+    'Technician': 'technician',
+    'Full Stack Developer': 'fullStackDeveloper',
+    'Plumber': 'plumber',
+    'Driver': 'driver',
+    'Delivery Executive': 'deliveryExecutive',
+    'Sales Associate': 'salesAssociate',
+    'AC Mechanic': 'acMechanic',
+};
+
 const JOB_TYPES = ['Full-time', 'Part-time', 'Contract', 'Freelance', 'Hourly'];
+
+const JOB_TYPE_SLUGS: Record<string, string> = {
+    'Full-time': 'fullTime',
+    'Part-time': 'partTime',
+    'Contract': 'contract',
+    'Freelance': 'freelance',
+    'Hourly': 'hourly',
+};
 
 export const OpenToWorkModal: React.FC<Props> = ({
     isOpen,
@@ -31,6 +52,11 @@ export const OpenToWorkModal: React.FC<Props> = ({
     currentPrefs,
     onSuccess,
 }) => {
+    const t = useTranslations('profileForms');
+    const titleLabel = (value: string) =>
+        TITLE_SLUGS[value] ? t(`openToWork.titleOption.${TITLE_SLUGS[value]}`) : value;
+    const jobTypeLabel = (value: string) =>
+        JOB_TYPE_SLUGS[value] ? t(`openToWork.jobType.${JOB_TYPE_SLUGS[value]}`) : value;
     const [titles, setTitles] = useState<string[]>([]);
     const [titleInput, setTitleInput] = useState('');
     const [jobTypes, setJobTypes] = useState<string[]>([]);
@@ -61,8 +87,8 @@ export const OpenToWorkModal: React.FC<Props> = ({
         }
     };
 
-    const handleRemoveTitle = (t: string) => {
-        setTitles(titles.filter((item) => item !== t));
+    const handleRemoveTitle = (title: string) => {
+        setTitles(titles.filter((item) => item !== title));
     };
 
     const handleToggleJobType = (jt: string) => {
@@ -88,7 +114,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
         if (titles.length === 0) {
-            notify.error('Please add at least one target job title');
+            notify.error(t('openToWork.titleRequired'));
             return;
         }
 
@@ -101,13 +127,13 @@ export const OpenToWorkModal: React.FC<Props> = ({
                 locations: locations,
                 visibility: visibility,
             })) as { user?: Record<string, unknown> };
-            notify.success('Open to work preferences saved');
+            notify.success(t('openToWork.saved'));
             if (res?.user) {
                 onSuccess(res.user);
             }
             onClose();
         } catch (err: unknown) {
-            const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : 'Failed to save preferences';
+            const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : t('openToWork.saveFailed');
             notify.error(msg);
         } finally {
             setSaving(false);
@@ -124,13 +150,13 @@ export const OpenToWorkModal: React.FC<Props> = ({
                 locations: locations,
                 visibility: visibility,
             })) as { user?: Record<string, unknown> };
-            notify.success('Removed Open to Work status from profile');
+            notify.success(t('openToWork.removed'));
             if (res?.user) {
                 onSuccess(res.user);
             }
             onClose();
         } catch (err: unknown) {
-            const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : 'Failed to update preferences';
+            const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : t('openToWork.updateFailed');
             notify.error(msg);
         } finally {
             setRemoving(false);
@@ -148,14 +174,14 @@ export const OpenToWorkModal: React.FC<Props> = ({
                     <div className="flex items-center gap-2.5">
                         <BriefcaseIcon size={22} className="text-km-heading" aria-hidden="true" />
                         <div>
-                            <h3 className="text-base font-bold text-slate-900">Open To Work</h3>
-                            <p className="text-xs text-slate-500 font-medium">Show recruiters the opportunities you are seeking</p>
+                            <h3 className="text-base font-bold text-slate-900">{t('openToWork.title')}</h3>
+                            <p className="text-xs text-slate-500 font-medium">{t('openToWork.subtitle')}</p>
                         </div>
                     </div>
                     <button 
                         onClick={onClose}
                         className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                        aria-label="Close modal"
+                        aria-label={t('common.close')}
                     >
                         <XIcon weight="bold" size={18} />
                     </button>
@@ -166,7 +192,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                     {/* Job Titles */}
                     <div>
                         <label className="block text-xs font-bold text-slate-700 mb-2">
-                            Job Titles
+                            {t('openToWork.jobTitles')}
                         </label>
                         <div className="flex gap-2 mb-2.5">
                             <input
@@ -179,7 +205,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                         handleAddTitle(titleInput);
                                     }
                                 }}
-                                placeholder="Add role (e.g. Electrician, Web Developer)"
+                                placeholder={t('openToWork.titlePlaceholder')}
                                 className="flex-1 px-4 py-2 text-xs font-semibold text-slate-900 border border-slate-200 rounded-xl outline-hidden focus:border-km-primary focus:ring-2 focus:ring-blue-100 transition-all placeholder:text-slate-400"
                             />
                             <button
@@ -187,21 +213,21 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                 onClick={() => handleAddTitle(titleInput)}
                                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
                             >
-                                Add
+                                {t('common.add')}
                             </button>
                         </div>
 
                         {/* Selected Title Badges */}
                         <div className="flex flex-wrap gap-1.5 mb-2">
-                            {titles.map((t) => (
+                            {titles.map((title) => (
                                 <span
-                                    key={t}
+                                    key={title}
                                     className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-km-heading border border-blue-200 rounded-xl text-xs font-bold"
                                 >
-                                    <span>{t}</span>
+                                    <span>{titleLabel(title)}</span>
                                     <button
                                         type="button"
-                                        onClick={() => handleRemoveTitle(t)}
+                                        onClick={() => handleRemoveTitle(title)}
                                         className="hover:text-rose-500 cursor-pointer"
                                     >
                                         <XIcon weight="bold" size={12} />
@@ -212,15 +238,15 @@ export const OpenToWorkModal: React.FC<Props> = ({
 
                         {/* Suggested Titles */}
                         <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                            <span className="text-xs text-slate-400 font-bold mr-1">Suggestions:</span>
-                            {COMMON_TITLES.filter((t) => !titles.includes(t)).slice(0, 4).map((t) => (
+                            <span className="text-xs text-slate-400 font-bold mr-1">{t('openToWork.suggestions')}</span>
+                            {COMMON_TITLES.filter((title) => !titles.includes(title)).slice(0, 4).map((title) => (
                                 <button
-                                    key={t}
+                                    key={title}
                                     type="button"
-                                    onClick={() => handleAddTitle(t)}
+                                    onClick={() => handleAddTitle(title)}
                                     className="text-[11px] px-2.5 py-0.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-km-heading font-semibold transition-colors cursor-pointer"
                                 >
-                                    + {t}
+                                    + {titleLabel(title)}
                                 </button>
                             ))}
                         </div>
@@ -229,7 +255,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                     {/* Job Types */}
                     <div>
                         <label className="block text-xs font-bold text-slate-700 mb-2">
-                            Job Types
+                            {t('openToWork.jobTypes')}
                         </label>
                         <div className="flex flex-wrap gap-2">
                             {JOB_TYPES.map((jt) => {
@@ -246,7 +272,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                         }`}
                                     >
                                         {selected && <CheckIcon weight="bold" size={12} />}
-                                        <span>{jt}</span>
+                                        <span>{jobTypeLabel(jt)}</span>
                                     </button>
                                 );
                             })}
@@ -256,7 +282,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                     {/* Target Locations */}
                     <div>
                         <label className="block text-xs font-bold text-slate-700 mb-2">
-                            Preferred Locations
+                            {t('openToWork.locations')}
                         </label>
                         <div className="flex gap-2 mb-2">
                             <input
@@ -269,7 +295,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                         handleAddLocation(locationInput);
                                     }
                                 }}
-                                placeholder="Add city or 'Remote' (e.g. Mumbai, Delhi, Remote)"
+                                placeholder={t('openToWork.locationPlaceholder')}
                                 className="flex-1 px-4 py-2 text-xs font-semibold text-slate-900 border border-slate-200 rounded-xl outline-hidden focus:border-km-primary focus:ring-2 focus:ring-blue-100 transition-all placeholder:text-slate-400"
                             />
                             <button
@@ -277,7 +303,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                 onClick={() => handleAddLocation(locationInput)}
                                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
                             >
-                                Add
+                                {t('common.add')}
                             </button>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -303,7 +329,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                     {/* Visibility Preference */}
                     <div>
                         <label className="block text-xs font-bold text-slate-700 mb-2">
-                            Visibility Scope
+                            {t('openToWork.visibility')}
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <label
@@ -314,7 +340,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                 }`}
                             >
                                 <div className="flex items-center justify-between mb-1.5">
-                                    <span className="text-xs font-bold text-slate-900">All Members</span>
+                                    <span className="text-xs font-bold text-slate-900">{t('openToWork.visibilityAll')}</span>
                                     <input
                                         type="radio"
                                         name="visibility"
@@ -325,7 +351,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                     />
                                 </div>
                                 <p className="text-[11px] text-slate-500 font-medium">
-                                    Adds the Open to Work badge to your profile so anyone can find you.
+                                    {t('openToWork.visibilityAllText')}
                                 </p>
                             </label>
 
@@ -337,7 +363,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                 }`}
                             >
                                 <div className="flex items-center justify-between mb-1.5">
-                                    <span className="text-xs font-bold text-slate-900">Recruiters Only</span>
+                                    <span className="text-xs font-bold text-slate-900">{t('openToWork.visibilityRecruiters')}</span>
                                     <input
                                         type="radio"
                                         name="visibility"
@@ -348,7 +374,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                     />
                                 </div>
                                 <p className="text-[11px] text-slate-500 font-medium">
-                                    Only verified recruiters and employers will see your job-seeking status.
+                                    {t('openToWork.visibilityRecruitersText')}
                                 </p>
                             </label>
                         </div>
@@ -364,7 +390,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                 className="px-4 py-2.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer flex items-center gap-1.5 dark:text-rose-400"
                             >
                                 {removing ? <CircleNotchIcon weight="bold" size={14} className="animate-spin" /> : <TrashIcon weight="bold" size={14} />}
-                                <span>Remove Status</span>
+                                <span>{t('openToWork.removeStatus')}</span>
                             </button>
                         ) : <div />}
 
@@ -374,7 +400,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                 onClick={onClose}
                                 className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                             >
-                                Cancel
+                                {t('common.cancel')}
                             </button>
                             <button
                                 type="submit"
@@ -382,7 +408,7 @@ export const OpenToWorkModal: React.FC<Props> = ({
                                 className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-km-primary hover:bg-km-primary-dark transition-all shadow-xs disabled:opacity-50 cursor-pointer flex items-center gap-2"
                             >
                                 {saving && <CircleNotchIcon weight="bold" size={14} className="animate-spin" />}
-                                <span>Save Preferences</span>
+                                <span>{t('openToWork.savePreferences')}</span>
                             </button>
                         </div>
                     </div>

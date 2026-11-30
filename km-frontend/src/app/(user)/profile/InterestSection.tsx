@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { CaretRightIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import api from '@/lib/axios';
 import ProfileConnectionCard, { ProfileCardUser } from '@/components/network/ProfileConnectionCard';
 import CompanyCard from '@/components/company/CompanyCard';
@@ -15,6 +16,7 @@ interface InterestsSectionProps {
 }
 
 const InterestsSection = ({ initialExperts }: InterestsSectionProps) => {
+    const t = useTranslations('profileForms');
     const router = useRouter();
     const [activeTab, setActiveTab] = useState<'Top Experts' | 'Companies'>('Top Experts');
     const [experts, setExperts] = useState<ProfileCardUser[]>(initialExperts || []);
@@ -23,6 +25,7 @@ const InterestsSection = ({ initialExperts }: InterestsSectionProps) => {
     const follows = useCompanyFollows();
     const [loading, setLoading] = useState(false);
     const tabs: Array<'Top Experts' | 'Companies'> = ['Top Experts', 'Companies'];
+    const tabLabel = (tab: 'Top Experts' | 'Companies') => (tab === 'Top Experts' ? t('interests.topExperts') : t('interests.companies'));
 
     const handleChat = (id: string) => {
         if (id) {
@@ -68,7 +71,7 @@ const InterestsSection = ({ initialExperts }: InterestsSectionProps) => {
 
     return (
         <section className="bg-km-surface-card rounded-2xl p-5 sm:p-6 border border-km-border font-sans">
-            <h2 className="text-lg font-semibold mb-4 text-km-heading">Interests</h2>
+            <h2 className="text-lg font-semibold mb-4 text-km-heading">{t('interests.title')}</h2>
 
             {/* Tab Navigation */}
             <div className="overflow-x-auto -mx-1 mb-6">
@@ -83,7 +86,7 @@ const InterestsSection = ({ initialExperts }: InterestsSectionProps) => {
                                     : 'text-gray-500 hover:text-gray-700'
                             }`}
                         >
-                            {tab}
+                            {tabLabel(tab)}
                         </button>
                     ))}
                 </div>
@@ -114,7 +117,7 @@ const InterestsSection = ({ initialExperts }: InterestsSectionProps) => {
                             })}
                         </div>
                     ) : (
-                        <p className="text-sm text-gray-500 italic py-4">No top experts available right now.</p>
+                        <p className="text-sm text-gray-500 italic py-4">{t('interests.noExperts')}</p>
                     )}
 
                     <div className="mt-6 pt-4 border-t border-gray-100 text-center">
@@ -122,7 +125,7 @@ const InterestsSection = ({ initialExperts }: InterestsSectionProps) => {
                             href="/network"
                             className="inline-flex items-center gap-1 text-km-heading font-bold text-sm hover:underline"
                         >
-                            <span>Explore All Experts & Mentors</span>
+                            <span>{t('interests.exploreExperts')}</span>
                             <CaretRightIcon weight="bold" size={16} />
                         </Link>
                     </div>
@@ -145,7 +148,7 @@ const InterestsSection = ({ initialExperts }: InterestsSectionProps) => {
                             ))}
                         </div>
                     ) : (
-                        <p className="text-sm text-gray-500 italic py-4">No companies listed right now.</p>
+                        <p className="text-sm text-gray-500 italic py-4">{t('interests.noCompanies')}</p>
                     )}
 
                     <div className="mt-6 pt-4 border-t border-gray-100 text-center">
@@ -153,7 +156,7 @@ const InterestsSection = ({ initialExperts }: InterestsSectionProps) => {
                             href="/jobs"
                             className="inline-flex items-center gap-1 text-km-heading font-bold text-sm hover:underline"
                         >
-                            <span>Browse All Hiring Companies</span>
+                            <span>{t('interests.browseCompanies')}</span>
                             <CaretRightIcon weight="bold" size={16} />
                         </Link>
                     </div>

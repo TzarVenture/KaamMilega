@@ -5,6 +5,7 @@ import ModalWrapper from "@/components/ui/ModalWrapper";
 import OtpInput from "@/components/ui/OtpInput";
 import api from "@/lib/axios";
 import { CheckCircleIcon, EnvelopeSimpleIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { useTranslations } from "next-intl";
 
 interface Props {
     isOpen: boolean;
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export default function EmailVerificationModal({ isOpen, onClose, currentEmail = "", onSuccess }: Props) {
+    const t = useTranslations("profileForms");
     const [email, setEmail] = useState(currentEmail);
     const [otp, setOtp] = useState(["", "", "", ""]);
     const [step, setStep] = useState<"email" | "otp">("email");
@@ -47,7 +49,7 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
 
     const handleSendOtp = async () => {
         if (!email.trim() || !validateEmail(email)) {
-            setError("Please enter a valid email address.");
+            setError(t("emailVerify.invalidEmail"));
             return;
         }
         setError(null);
@@ -58,7 +60,7 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
             setStep("otp");
             setResendTimer(30);
         } catch (err: any) {
-            setError(err.message || "Failed to send verification code.");
+            setError(err.message || t("emailVerify.sendFailed"));
         } finally {
             setSending(false);
         }
@@ -72,9 +74,9 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
             await api.post("/auth/otp/email/send", { email: email.trim() });
             setResendTimer(30);
             setOtp(["", "", "", ""]);
-            setInfoMsg("Verification code resent to your email.");
+            setInfoMsg(t("emailVerify.resent"));
         } catch (err: any) {
-            setError(err.message || "Failed to resend verification code.");
+            setError(err.message || t("emailVerify.resendFailed"));
         } finally {
             setSending(false);
         }
@@ -83,7 +85,7 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
     const handleVerifyOtp = async () => {
         const code = otp.join("");
         if (code.length < 4) {
-            setError("Please enter the complete 4-digit code.");
+            setError(t("emailVerify.incompleteCode"));
             return;
         }
         setError(null);
@@ -101,14 +103,14 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
             }
             onClose();
         } catch (err: any) {
-            setError(err.message || "Invalid or expired code.");
+            setError(err.message || t("emailVerify.invalidCode"));
         } finally {
             setVerifying(false);
         }
     };
 
     return (
-        <ModalWrapper isOpen={isOpen} onClose={onClose} title="Verify Email Address">
+        <ModalWrapper isOpen={isOpen} onClose={onClose} title={t("emailVerify.title")}>
             <div className="space-y-5 py-2">
                 {error && (
                     <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl flex items-center gap-2 text-xs font-bold">
@@ -127,17 +129,17 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
                 {step === "email" ? (
                     <div className="space-y-4">
                         <p className="text-xs font-semibold text-slate-500">
-                            Verify your email address to receive live job alerts and recruiter messages directly to your inbox.
+                            {t("emailVerify.intro")}
                         </p>
                         <div>
                             <label className="block text-xs font-bold text-slate-700 mb-2">
-                                Email Address *
+                                {t("emailVerify.emailLabel")} *
                             </label>
                             <div className="relative">
                                 <EnvelopeSimpleIcon className="w-5 h-5 text-slate-400 absolute left-3.5 top-3.5" />
                                 <input
                                      type="email"
-                                     placeholder="yourname@gmail.com"
+                                     placeholder={t("emailVerify.emailPlaceholder")}
                                      value={email}
                                      onChange={(e) => { setError(null); setEmail(e.target.value); }}
                                      className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary"
@@ -151,7 +153,7 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
                                 onClick={onClose}
                                 className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-600 text-xs font-bold hover:bg-slate-50"
                             >
-                                Cancel
+                                {t("common.cancel")}
                             </button>
                             <button
                                 type="button"
@@ -159,7 +161,7 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
                                 onClick={handleSendOtp}
                                 className="px-6 py-2.5 rounded-xl bg-km-primary hover:bg-km-primary-dark disabled:bg-slate-300 text-white text-xs font-bold transition-all shadow-md shadow-blue-900/10 cursor-pointer"
                             >
-                                {sending ? "Sending Code..." : "Send Verification Code →"}
+                                {sending ? t("emailVerify.sending") : `${t("emailVerify.sendCode")} →`}
                             </button>
                         </div>
                     </div>
@@ -167,20 +169,23 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
                     <div className="space-y-4 text-center">
                         <CheckCircleIcon size={24} weight="duotone" className="text-km-heading mx-auto" aria-hidden="true" />
                         <p className="text-xs font-bold text-slate-600">
-                            Enter the 4-digit code sent to <span className="text-km-heading font-bold">{email}</span>
+                            {t.rich("emailVerify.codeSent", {
+                                email,
+                                strong: (chunks) => <span className="text-km-heading font-bold">{chunks}</span>,
+                            })}
                         </p>
 
                         <OtpInput value={otp} onChange={(val) => { setError(null); setOtp(val); }} />
 
                         <p className="text-xs font-semibold text-slate-500 pt-2">
-                            Didn't receive email? Check spam or{" "}
+                            {t("emailVerify.noEmail")}{" "}
                             <button
                                 type="button"
                                 disabled={resendTimer > 0 || sending}
                                 onClick={handleResendOtp}
                                 className="text-km-heading font-bold disabled:text-slate-400 hover:underline cursor-pointer"
                             >
-                                {resendTimer > 0 ? `Resend Code in 00:${resendTimer.toString().padStart(2, '0')}` : "Resend Code"}
+                                {resendTimer > 0 ? t("emailVerify.resendIn", { seconds: resendTimer.toString().padStart(2, '0') }) : t("emailVerify.resend")}
                             </button>
                         </p>
 
@@ -190,7 +195,7 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
                                 onClick={() => setStep("email")}
                                 className="text-xs font-bold text-slate-500 hover:text-slate-800"
                             >
-                                ← Change Email
+                                ← {t("emailVerify.changeEmail")}
                             </button>
                             <button
                                 type="button"
@@ -198,7 +203,7 @@ export default function EmailVerificationModal({ isOpen, onClose, currentEmail =
                                 onClick={handleVerifyOtp}
                                 className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold text-xs rounded-xl transition-all shadow-md shadow-emerald-900/10 cursor-pointer"
                             >
-                                {verifying ? "Verifying..." : "Verify & Save"}
+                                {verifying ? t("emailVerify.verifying") : t("emailVerify.verify")}
                             </button>
                         </div>
                     </div>

@@ -19,7 +19,8 @@ import UserAvatar from '@/components/ui/UserAvatar';
 import FileLink from '@/components/ui/FileLink';
 import FeedDialog, { ConfirmDialog } from '@/components/feed/FeedDialog';
 import CertificationModal from '@/components/profile/CertificationModal';
-import { credentialsApi, monthLabel, type Byline, type Certification, type ProfileCredentials as Data, type SkillView } from '@/lib/api/credentials';
+import { useFormatter, useTranslations } from 'next-intl';
+import { credentialsApi, type Byline, type Certification, type ProfileCredentials as Data, type SkillView } from '@/lib/api/credentials';
 import { notify } from '@/lib/notify';
 import { useFeedUser } from '@/components/feed/feedUtils';
 import UserBadges from '@/components/ui/UserBadges';
@@ -85,9 +86,18 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
   data: Data | null;
   setData: React.Dispatch<React.SetStateAction<Data | null>>;
 }) {
+  const t = useTranslations('profileForms');
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [listFor, setListFor] = useState<string | null>(null);
+
+  const endorsedBy = (s: SkillView): string => {
+    const first = s.endorsers[0]?.name;
+    if (!first) return t('credentials.endorsementCount', { count: s.endorsements });
+    const others = s.endorsements - 1;
+    if (others === 0) return t('credentials.endorsedByOne', { name: first });
+    return t('credentials.endorsedByMany', { name: first, count: others });
+  };
 
   // Proof from the server where it has loaded, otherwise just the names
   const views: SkillView[] = skills.map(
@@ -116,7 +126,7 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
       setData(await credentialsApi.profile(userId));
     } catch (err) {
       patch(was, was ? 1 : -1);
-      notify.error(err, was ? "Couldn't remove your endorsement" : "Couldn't endorse this skill");
+      notify.error(err, was ? t('credentials.unendorseFailed') : t('credentials.endorseFailed'));
     } finally {
       setBusy(null);
     }
@@ -128,18 +138,18 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
     <section id="skills" className="bg-km-surface-card rounded-2xl p-5 sm:p-6 border border-km-border scroll-mt-24">
       <div className="flex justify-between items-start gap-3 mb-5">
         <div>
-          <h2 className="text-xl font-bold text-km-heading">Skills</h2>
-          {isOwner && <p className="text-[13px] text-km-text-secondary mt-0.5">Your connections can endorse these. A verified certificate adds a Certified badge.</p>}
+          <h2 className="text-xl font-bold text-km-heading">{t('credentials.skillsTitle')}</h2>
+          {isOwner && <p className="text-[13px] text-km-text-secondary mt-0.5">{t('credentials.skillsHint')}</p>}
         </div>
         {isOwner && onAddSkill && (
           <button type="button" onClick={onAddSkill} className="btn-outline h-9 px-3 text-sm shrink-0">
-            <PlusIcon weight="bold" size={15} aria-hidden="true" /> Add skill
+            <PlusIcon weight="bold" size={15} aria-hidden="true" /> {t('credentials.addSkill')}
           </button>
         )}
       </div>
 
       {skills.length === 0 ? (
-        <p className="text-sm text-km-text-secondary">No skills added yet.</p>
+        <p className="text-sm text-km-text-secondary">{t('credentials.noSkills')}</p>
       ) : (
         <ul className="divide-y divide-km-border">
           {shown.map((s) => (
@@ -149,7 +159,7 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
                   {s.name}
                   {s.certified && (
                     <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-km-link">
-                      <SealCheckIcon size={15} weight="fill" aria-hidden="true" /> Certified
+                      <SealCheckIcon size={15} weight="fill" aria-hidden="true" /> {t('credentials.certified')}
                     </span>
                   )}
                 </p>
@@ -169,7 +179,7 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
                     {endorsedBy(s)}
                   </button>
                 ) : (
-                  isOwner && <p className="mt-1 text-[13px] text-km-text-muted">No endorsements yet</p>
+                  isOwner && <p className="mt-1 text-[13px] text-km-text-muted">{t('credentials.noEndorsements')}</p>
                 )}
               </div>
 
@@ -186,7 +196,7 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
                   }`}
                 >
                   {s.endorsed_by_me ? <CheckIcon size={14} weight="bold" aria-hidden="true" /> : <PlusIcon size={14} weight="bold" aria-hidden="true" />}
-                  {s.endorsed_by_me ? 'Endorsed' : 'Endorse'}
+                  {s.endorsed_by_me ? t('credentials.endorsed') : t('credentials.endorse')}
                 </button>
               )}
               {isOwner && onRemoveSkill && (
@@ -194,7 +204,7 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
                   type="button"
                   onClick={() => onRemoveSkill(s.name)}
                   disabled={removingSkill === s.name}
-                  aria-label={`Remove ${s.name}`}
+                  aria-label={t('credentials.removeItem', { name: s.name })}
                   className="shrink-0 p-1.5 rounded-lg text-km-text-secondary hover:text-red-600 hover:bg-km-surface cursor-pointer disabled:opacity-50 dark:hover:text-red-400"
                 >
                   <XIcon size={16} weight="bold" />
@@ -207,7 +217,7 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
 
       {views.length > SKILLS_SHOWN && (
         <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-4 text-sm font-semibold text-km-link hover:underline cursor-pointer">
-          {showAll ? 'Show fewer skills' : `Show all ${views.length} skills`}
+          {showAll ? t('credentials.showFewer') : t('credentials.showAll', { count: views.length })}
         </button>
       )}
 
@@ -219,25 +229,19 @@ function SkillsSection({ userId, skills, data, setData, isOwner, firstName, onAd
   );
 }
 
-function endorsedBy(s: SkillView): string {
-  const first = s.endorsers[0]?.name;
-  if (!first) return `${s.endorsements} endorsement${s.endorsements === 1 ? '' : 's'}`;
-  const others = s.endorsements - 1;
-  if (others === 0) return `Endorsed by ${first}`;
-  return `Endorsed by ${first} and ${others} other${others === 1 ? '' : 's'}`;
-}
-
 function EndorseHint({ firstName }: { firstName?: string }) {
+  const t = useTranslations('profileForms');
   const { user } = useFeedUser();
   if (!user) return null;
   return (
     <p className="mt-4 text-[13px] text-km-text-secondary">
-      Connect with {firstName || 'them'} to endorse their skills.
+      {firstName ? t('credentials.connectToEndorse', { name: firstName }) : t('credentials.connectToEndorseThem')}
     </p>
   );
 }
 
 function EndorsersDialog({ userId, skill, onClose }: { userId: string; skill: string | null; onClose: () => void }) {
+  const t = useTranslations('profileForms');
   const [list, setList] = useState<Byline[] | null>(null);
 
   useEffect(() => {
@@ -247,19 +251,19 @@ function EndorsersDialog({ userId, skill, onClose }: { userId: string; skill: st
       .endorsers(userId, skill)
       .then((r) => live && setList(r.endorsers))
       .catch((err) => {
-        notify.error(err, "Couldn't load endorsements");
+        notify.error(err, t('credentials.endorsersLoadFailed'));
         onClose();
       });
     return () => {
       live = false;
       setList(null);
     };
-  }, [userId, skill, onClose]);
+  }, [userId, skill, onClose, t]);
 
   return (
-    <FeedDialog open={skill !== null} onClose={onClose} title={skill ? `Endorsed for ${skill}` : ''}>
+    <FeedDialog open={skill !== null} onClose={onClose} title={skill ? t('credentials.endorsersTitle', { skill }) : ''}>
       {list === null ? (
-        <p className="py-6 text-center text-sm text-km-text-secondary">Loading…</p>
+        <p className="py-6 text-center text-sm text-km-text-secondary">{t('credentials.loading')}</p>
       ) : (
         <ul className="max-h-[60vh] overflow-y-auto -mx-1 px-1 space-y-1">
           {list.map((b) => (
@@ -287,6 +291,15 @@ function EndorsersDialog({ userId, skill, onClose }: { userId: string; skill: st
 // ─── Certificates ───────────────────────────────────────────────────────────────
 
 function CertificationsSection({ skills, data, isOwner, reload }: { skills: string[]; data: Data | null; isOwner: boolean; reload: () => Promise<void> }) {
+  const t = useTranslations('profileForms');
+  const format = useFormatter();
+  // "2024-03" as a short month and year in the viewer's language
+  const monthLabel = (month?: string): string => {
+    if (!month) return '';
+    const [y, m] = month.split('-').map(Number);
+    if (!y || !m) return month;
+    return format.dateTime(new Date(y, m - 1, 1), { month: 'short', year: 'numeric' });
+  };
   const [editing, setEditing] = useState<Certification | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Certification | null>(null);
   const [busy, setBusy] = useState(false);
@@ -297,11 +310,11 @@ function CertificationsSection({ skills, data, isOwner, reload }: { skills: stri
     setBusy(true);
     try {
       await credentialsApi.deleteCertification(deleting.id);
-      notify.success('Certificate removed');
+      notify.success(t('credentials.certRemoved'));
       setDeleting(null);
       await reload();
     } catch (err) {
-      notify.error(err, "Couldn't remove the certificate");
+      notify.error(err, t('credentials.certRemoveFailed'));
     } finally {
       setBusy(false);
     }
@@ -313,18 +326,18 @@ function CertificationsSection({ skills, data, isOwner, reload }: { skills: stri
     <section id="certifications" className="bg-km-surface-card rounded-2xl p-5 sm:p-6 border border-km-border scroll-mt-24">
       <div className="flex justify-between items-start gap-3 mb-5">
         <div>
-          <h2 className="text-xl font-bold text-km-heading">Licences and certificates</h2>
-          {isOwner && <p className="text-[13px] text-km-text-secondary mt-0.5">Add a file, link or ID and our team checks it. Verified ones get a badge.</p>}
+          <h2 className="text-xl font-bold text-km-heading">{t('credentials.certsTitle')}</h2>
+          {isOwner && <p className="text-[13px] text-km-text-secondary mt-0.5">{t('credentials.certsHint')}</p>}
         </div>
         {isOwner && (
           <button type="button" onClick={() => setEditing('new')} className="btn-outline h-9 px-3 text-sm shrink-0">
-            <PlusIcon weight="bold" size={15} aria-hidden="true" /> Add certificate
+            <PlusIcon weight="bold" size={15} aria-hidden="true" /> {t('credentials.addCert')}
           </button>
         )}
       </div>
 
       {certs.length === 0 ? (
-        <p className="text-sm text-km-text-secondary">Add licences and certificates to show what you&apos;ve been trained in.</p>
+        <p className="text-sm text-km-text-secondary">{t('credentials.certsEmpty')}</p>
       ) : (
         <ul className="divide-y divide-km-border">
           {certs.map((c) => (
@@ -340,38 +353,38 @@ function CertificationsSection({ skills, data, isOwner, reload }: { skills: stri
                   </div>
                   {isOwner && (
                     <div className="flex items-center gap-1 shrink-0">
-                      <button type="button" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`} className="p-1.5 rounded-lg text-km-text-secondary hover:text-km-heading hover:bg-km-surface cursor-pointer">
+                      <button type="button" onClick={() => setEditing(c)} aria-label={t('credentials.editItem', { name: c.name })} className="p-1.5 rounded-lg text-km-text-secondary hover:text-km-heading hover:bg-km-surface cursor-pointer">
                         <PencilSimpleIcon size={17} />
                       </button>
-                      <button type="button" onClick={() => setDeleting(c)} aria-label={`Remove ${c.name}`} className="p-1.5 rounded-lg text-km-text-secondary hover:text-red-600 hover:bg-km-surface cursor-pointer dark:hover:text-red-400">
+                      <button type="button" onClick={() => setDeleting(c)} aria-label={t('credentials.removeItem', { name: c.name })} className="p-1.5 rounded-lg text-km-text-secondary hover:text-red-600 hover:bg-km-surface cursor-pointer dark:hover:text-red-400">
                         <TrashIcon size={17} />
                       </button>
                     </div>
                   )}
                 </div>
                 <p className="mt-0.5 text-[13px] text-km-text-secondary">
-                  Issued {monthLabel(c.issued_on)}
-                  {c.expires_on && (c.expired ? ` · Expired ${monthLabel(c.expires_on)}` : ` · Expires ${monthLabel(c.expires_on)}`)}
+                  {t('credentials.issued', { date: monthLabel(c.issued_on) })}
+                  {c.expires_on && ` · ${c.expired ? t('credentials.expired', { date: monthLabel(c.expires_on) }) : t('credentials.expires', { date: monthLabel(c.expires_on) })}`}
                 </p>
-                {c.credential_id && <p className="text-[13px] text-km-text-secondary">Credential ID {c.credential_id}</p>}
+                {c.credential_id && <p className="text-[13px] text-km-text-secondary">{t('credentials.credentialId', { id: c.credential_id })}</p>}
 
                 <StatusLine cert={c} isOwner={isOwner} />
 
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                   {c.credential_url && (
                     <a href={c.credential_url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[13px] font-semibold text-km-link hover:underline">
-                      Show credential <ArrowSquareOutIcon size={13} aria-hidden="true" />
+                      {t('credentials.showCredential')} <ArrowSquareOutIcon size={13} aria-hidden="true" />
                     </a>
                   )}
                   {c.file_url && (
                     <FileLink href={c.file_url} className="inline-flex items-center gap-1 text-[13px] font-semibold text-km-link hover:underline">
-                      <FileTextIcon size={14} aria-hidden="true" /> View file
+                      <FileTextIcon size={14} aria-hidden="true" /> {t('credentials.viewFile')}
                     </FileLink>
                   )}
                 </div>
                 {c.skills.length > 0 && (
                   <p className="mt-2 text-[13px] text-km-text-secondary">
-                    <span className="font-medium text-km-text-primary">Skills:</span> {c.skills.join(', ')}
+                    <span className="font-medium text-km-text-primary">{t('credentials.skillsLabel')}</span> {c.skills.join(', ')}
                   </p>
                 )}
               </div>
@@ -394,9 +407,9 @@ function CertificationsSection({ skills, data, isOwner, reload }: { skills: stri
       )}
       <ConfirmDialog
         open={deleting !== null}
-        title="Remove this certificate?"
-        description={deleting?.status === 'verified' ? 'Its Verified badge goes with it. Adding it again means another review.' : undefined}
-        confirmLabel="Remove"
+        title={t('credentials.removeCertTitle')}
+        description={deleting?.status === 'verified' ? t('credentials.removeCertVerifiedNote') : undefined}
+        confirmLabel={t('common.remove')}
         busy={busy}
         onConfirm={remove}
         onClose={() => setDeleting(null)}
@@ -406,11 +419,12 @@ function CertificationsSection({ skills, data, isOwner, reload }: { skills: stri
 }
 
 function StatusLine({ cert, isOwner }: { cert: Certification; isOwner: boolean }) {
+  const t = useTranslations('profileForms');
   if (cert.status === 'verified') {
     return (
       <p className={`mt-1.5 inline-flex items-center gap-1 text-[13px] font-semibold ${cert.expired ? 'text-km-text-secondary' : 'text-km-link'}`}>
         <SealCheckIcon size={15} weight="fill" aria-hidden="true" />
-        {cert.expired ? 'Verified, now expired' : 'Verified by KaamMilega'}
+        {cert.expired ? t('credentials.verifiedExpired') : t('credentials.verifiedBy')}
       </p>
     );
   }
@@ -418,7 +432,7 @@ function StatusLine({ cert, isOwner }: { cert: Certification; isOwner: boolean }
   if (cert.status === 'pending') {
     return (
       <p className="mt-1.5 inline-flex items-center gap-1 text-[13px] font-medium text-amber-700 dark:text-amber-400">
-        <ClockIcon size={15} aria-hidden="true" /> Waiting for review
+        <ClockIcon size={15} aria-hidden="true" /> {t('credentials.waitingReview')}
       </p>
     );
   }
@@ -427,10 +441,10 @@ function StatusLine({ cert, isOwner }: { cert: Certification; isOwner: boolean }
       <p className="mt-1.5 flex items-start gap-1 text-[13px] text-red-700 dark:text-red-400">
         <WarningCircleIcon size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
         <span>
-          <span className="font-semibold">Not verified.</span> {cert.review_note}{cert.review_note && !/[.!?]$/.test(cert.review_note.trim()) ? '.' : ''} Edit it to send it again.
+          <span className="font-semibold">{t('credentials.notVerified')}</span> {cert.review_note}{cert.review_note && !/[.!?]$/.test(cert.review_note.trim()) ? '.' : ''} {t('credentials.editToResend')}
         </span>
       </p>
     );
   }
-  return <p className="mt-1.5 text-[13px] text-km-text-muted">Not verified. Add a file, link or ID to get it checked.</p>;
+  return <p className="mt-1.5 text-[13px] text-km-text-muted">{t('credentials.notVerifiedHint')}</p>;
 }

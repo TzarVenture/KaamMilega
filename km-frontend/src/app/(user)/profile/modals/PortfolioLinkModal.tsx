@@ -5,6 +5,7 @@ import api from '@/lib/axios';
 import ModalWrapper from '@/components/ui/ModalWrapper';
 import { LinkIcon } from '@phosphor-icons/react';
 import { errorText } from "@/lib/notify";
+import { useTranslations } from 'next-intl';
 
 interface PortfolioLinkModalProps {
     isOpen: boolean;
@@ -14,6 +15,7 @@ interface PortfolioLinkModalProps {
 }
 
 const PortfolioLinkModal = ({ isOpen, user, onClose, onSuccess }: PortfolioLinkModalProps) => {
+    const t = useTranslations('profileForms');
     const [url, setUrl] = useState('');
     const [label, setLabel] = useState('');
     const [loading, setLoading] = useState(false);
@@ -43,14 +45,14 @@ const PortfolioLinkModal = ({ isOpen, user, onClose, onSuccess }: PortfolioLinkM
             onClose();
         } catch (err: any) {
             console.error('Failed to update portfolio link:', err);
-            setError(errorText(err, 'Failed to update link. Please check the URL.'));
+            setError(errorText(err, t('portfolio.saveFailed')));
         } finally {
             setLoading(false);
         }
     };
 
     const handleRemove = async () => {
-        if (!confirm('Are you sure you want to remove your portfolio link?')) return;
+        if (!confirm(t('portfolio.confirmRemove'))) return;
         setError(null);
         setLoading(true);
         try {
@@ -62,14 +64,14 @@ const PortfolioLinkModal = ({ isOpen, user, onClose, onSuccess }: PortfolioLinkM
             onClose();
         } catch (err: any) {
             console.error('Failed to remove portfolio link:', err);
-            setError(errorText(err, 'Failed to remove link.'));
+            setError(errorText(err, t('portfolio.removeFailed')));
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <ModalWrapper isOpen={isOpen} onClose={onClose} title="Custom Portfolio Link">
+        <ModalWrapper isOpen={isOpen} onClose={onClose} title={t('portfolio.title')}>
             <form onSubmit={handleSubmit} className="space-y-4">
                 {error && (
                     <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-xs font-semibold dark:text-red-400">
@@ -78,19 +80,19 @@ const PortfolioLinkModal = ({ isOpen, user, onClose, onSuccess }: PortfolioLinkM
                 )}
 
                 <p className="text-xs text-gray-500">
-                    Add a link to your personal website, portfolio, GitHub, Behance, or work samples to showcase directly on your profile header.
+                    {t('portfolio.intro')}
                 </p>
 
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Website / Portfolio URL <span className="text-red-500 dark:text-red-400">*</span>
+                        {t('portfolio.urlLabel')} <span className="text-red-500 dark:text-red-400">*</span>
                     </label>
                     <div className="relative">
                         <LinkIcon weight="bold" size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                         <input
                             type="url"
                             required
-                            placeholder="https://mywork.in or https://github.com/username"
+                            placeholder={t('portfolio.urlPlaceholder')}
                             className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-sm text-gray-800"
                             value={url}
                             onChange={(e) => setUrl(e.target.value)}
@@ -100,17 +102,17 @@ const PortfolioLinkModal = ({ isOpen, user, onClose, onSuccess }: PortfolioLinkM
 
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Link Text (Optional)
+                        {t('portfolio.labelLabel')} ({t('common.optional')})
                     </label>
                     <input
                         type="text"
-                        placeholder="Ex: View Portfolio ↗, Personal Website, My Work"
+                        placeholder={t('portfolio.labelPlaceholder')}
                         className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none text-sm text-gray-800"
                         value={label}
                         onChange={(e) => setLabel(e.target.value)}
                     />
                     <p className="text-[11px] text-gray-400 mt-1">
-                        This text will be shown on your profile header instead of the full URL.
+                        {t('portfolio.labelHelp')}
                     </p>
                 </div>
 
@@ -122,7 +124,7 @@ const PortfolioLinkModal = ({ isOpen, user, onClose, onSuccess }: PortfolioLinkM
                             disabled={loading}
                             className="px-4 py-2 text-red-600 hover:text-red-700 hover:bg-red-50 text-xs font-bold rounded-full transition-colors dark:text-red-400"
                         >
-                            Remove Link
+                            {t('portfolio.remove')}
                         </button>
                     ) : <div />}
                     <div className="flex gap-2">
@@ -131,14 +133,14 @@ const PortfolioLinkModal = ({ isOpen, user, onClose, onSuccess }: PortfolioLinkM
                             onClick={onClose}
                             className="px-4 py-2 border border-gray-300 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-50 transition-colors"
                         >
-                            Cancel
+                            {t('common.cancel')}
                         </button>
                         <button
                             type="submit"
                             disabled={loading}
                             className="px-5 py-2 bg-km-primary hover:bg-km-primary-dark disabled:bg-gray-300 text-white rounded-full text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
                         >
-                            {loading ? 'Saving...' : 'Save Link'}
+                            {loading ? t('common.saving') : t('portfolio.save')}
                         </button>
                     </div>
                 </div>

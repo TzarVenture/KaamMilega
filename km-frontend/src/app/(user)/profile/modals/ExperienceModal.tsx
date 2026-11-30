@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/axios';
 import ModalWrapper from '@/components/ui/ModalWrapper';
 import { notify } from "@/lib/notify";
+import { useTranslations } from 'next-intl';
 
 interface ExperienceModalProps {
     isOpen: boolean;
@@ -12,6 +13,7 @@ interface ExperienceModalProps {
 }
 
 const ExperienceModal = ({ isOpen, onClose, onSuccess, experienceToEdit }: ExperienceModalProps) => {
+    const t = useTranslations('profileForms');
     const [formData, setFormData] = useState({
         title: '',
         employment_type: 'Full-time',
@@ -62,26 +64,34 @@ const ExperienceModal = ({ isOpen, onClose, onSuccess, experienceToEdit }: Exper
             }
             onSuccess(response);
             onClose();
-            notify.success("Experience saved");
+            notify.success(t('experience.saved'));
         } catch (error) {
             console.error("Failed to save experience:", error);
-            notify.error(error, "Could not save this experience. Please try again.");
+            notify.error(error, t('experience.saveFailed'));
         } finally {
             setLoading(false);
         }
     };
 
-    const empTypes = ['Full-time', 'Part-time', 'Self-employed', 'Freelance', 'Internship', 'Contract'];
+    // value is sent to the server as is; only the label is translated
+    const empTypes = [
+        { value: 'Full-time', key: 'fullTime' },
+        { value: 'Part-time', key: 'partTime' },
+        { value: 'Self-employed', key: 'selfEmployed' },
+        { value: 'Freelance', key: 'freelance' },
+        { value: 'Internship', key: 'internship' },
+        { value: 'Contract', key: 'contract' },
+    ] as const;
 
     return (
-        <ModalWrapper isOpen={isOpen} onClose={onClose} title={experienceToEdit ? "Edit Experience" : "Add Experience"}>
+        <ModalWrapper isOpen={isOpen} onClose={onClose} title={experienceToEdit ? t('experience.editTitle') : t('experience.addTitle')}>
             <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Title</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{t('experience.jobTitle')}</label>
                     <input
                         type="text"
                         required
-                        placeholder="Ex: Retail Sales Manager"
+                        placeholder={t('experience.titlePlaceholder')}
                         className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none"
                         value={formData.title}
                         onChange={(e) => setFormData({ ...formData, title: e.target.value })}
@@ -89,22 +99,22 @@ const ExperienceModal = ({ isOpen, onClose, onSuccess, experienceToEdit }: Exper
                 </div>
 
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Employment Type</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{t('experience.employmentType')}</label>
                     <select
                         className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none bg-km-surface-card font-medium"
                         value={formData.employment_type}
                         onChange={(e) => setFormData({ ...formData, employment_type: e.target.value })}
                     >
-                        {empTypes.map(type => <option key={type} value={type}>{type}</option>)}
+                        {empTypes.map(type => <option key={type.value} value={type.value}>{t(`experience.types.${type.key}`)}</option>)}
                     </select>
                 </div>
 
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Company Name</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{t('experience.companyName')}</label>
                     <input
                         type="text"
                         required
-                        placeholder="Ex: Microsoft"
+                        placeholder={t('experience.companyPlaceholder')}
                         className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none"
                         value={formData.company_name}
                         onChange={(e) => setFormData({ ...formData, company_name: e.target.value })}
@@ -112,10 +122,10 @@ const ExperienceModal = ({ isOpen, onClose, onSuccess, experienceToEdit }: Exper
                 </div>
 
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{t('experience.location')}</label>
                     <input
                         type="text"
-                        placeholder="Ex: Bangalore, India"
+                        placeholder={t('experience.locationPlaceholder')}
                         className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none"
                         value={formData.location}
                         onChange={(e) => setFormData({ ...formData, location: e.target.value })}
@@ -124,7 +134,7 @@ const ExperienceModal = ({ isOpen, onClose, onSuccess, experienceToEdit }: Exper
 
                 <div className="grid grid-cols-2 gap-4">
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">{t('common.startDate')}</label>
                         <input
                             type="month"
                             required
@@ -134,7 +144,7 @@ const ExperienceModal = ({ isOpen, onClose, onSuccess, experienceToEdit }: Exper
                         />
                     </div>
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">End Date (or Present)</label>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">{t('experience.endDatePresent')}</label>
                         <input
                             type="month"
                             className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none"
@@ -145,10 +155,10 @@ const ExperienceModal = ({ isOpen, onClose, onSuccess, experienceToEdit }: Exper
                 </div>
 
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{t('experience.description')}</label>
                     <textarea
                         rows={3}
-                        placeholder="Describe your responsibilities and achievements."
+                        placeholder={t('experience.descriptionPlaceholder')}
                         className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-km-primary/20 focus:border-km-primary outline-none resize-none"
                         value={formData.description}
                         onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -161,14 +171,14 @@ const ExperienceModal = ({ isOpen, onClose, onSuccess, experienceToEdit }: Exper
                         onClick={onClose}
                         className="px-6 py-2 border border-gray-300 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-colors"
                     >
-                        Cancel
+                        {t('common.cancel')}
                     </button>
                     <button
                         type="submit"
                         disabled={loading}
                         className="px-6 py-2 bg-km-primary text-white rounded-xl font-medium hover:bg-km-primary-dark disabled:opacity-50 transition-colors shadow-sm"
                     >
-                        {loading ? 'Saving...' : 'Save'}
+                        {loading ? t('common.saving') : t('common.save')}
                     </button>
                 </div>
             </form>
