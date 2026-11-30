@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { ArrowRightIcon, BookOpenIcon, CalendarBlankIcon, CaretRightIcon, ChatIcon, CheckCircleIcon, ClockIcon, GraduationCapIcon, MagnifyingGlassIcon, MedalIcon, StarIcon, UsersIcon, VideoCameraIcon, XIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
 import api from '@/lib/axios';
+import { useExpertStatus } from '@/lib/useExpertStatus';
 import { isAuthenticated } from '@/lib/auth';
 import PageHero, { HeroAccent } from '@/components/km/PageHero';
 import AdSlot from '@/components/ads/AdSlot';
@@ -17,6 +18,9 @@ const GRID_AD_AFTER = 6;
 const categories = ["All", ...SESSION_CATEGORIES];
 
 export default function MentorshipPage() {
+    // Approved experts get their own action instead of the invite to apply
+    const expertStatus = useExpertStatus();
+    const isExpert = expertStatus === 'approved';
   const [mentorships, setMentorships] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -129,10 +133,10 @@ export default function MentorshipPage() {
             )}
           </div>
           <Link
-            href="/expert/apply"
+            href={isExpert ? '/expert/mentorship' : '/expert/apply'}
             className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl border border-white/30 text-white hover:bg-white/10 hover:border-white transition-all whitespace-nowrap shadow-xs dark:hover:border-km-surface-card"
           >
-            <span>Become an Expert & Host</span>
+            <span>{isExpert ? 'Manage your mentorships' : expertStatus === 'pending' ? 'Expert application under review' : 'Become an Expert & Host'}</span>
             <ArrowRightIcon weight="bold" size={13} />
           </Link>
         </div>
@@ -267,15 +271,15 @@ export default function MentorshipPage() {
             <div className="md:w-1/2 flex justify-center">
                 <div className="bg-km-surface-card rounded-2xl p-8 border border-km-border shadow-sm max-w-sm w-full space-y-4 text-center">
                     <UsersIcon size={36} weight="duotone" className="text-km-heading mx-auto" aria-hidden="true" />
-                    <h3 className="text-lg font-bold text-km-text-primary">Are You an Industry Expert?</h3>
+                    <h3 className="text-lg font-bold text-km-text-primary">{isExpert ? 'Your mentorships' : 'Are You an Industry Expert?'}</h3>
                     <p className="text-xs text-km-text-secondary leading-relaxed">
-                      Share your knowledge, mentor aspiring candidates, and earn by hosting 1-on-1 sessions.
+                      {isExpert ? 'See your sessions and bookings, and add new ones.' : 'Share your knowledge, mentor aspiring candidates, and earn by hosting 1-on-1 sessions.'}
                     </p>
                     <Link
-                      href="/expert/apply"
+                      href={isExpert ? '/expert/mentorship' : '/expert/apply'}
                       className="inline-block w-full py-3 bg-km-primary hover:bg-km-primary-dark text-white text-xs font-bold rounded-xl transition shadow-xs"
                     >
-                      Apply to Become a Mentor
+                      {isExpert ? 'Manage mentorships' : expertStatus === 'pending' ? 'View your application' : 'Apply to Become a Mentor'}
                     </Link>
                 </div>
             </div>

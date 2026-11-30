@@ -37,13 +37,11 @@ export const TopEmployersWidget: React.FC<TopEmployersWidgetProps> = ({
     if (list.length === 0) return null;
 
     return (
-        <div className={`bg-km-surface-card rounded-2xl p-5 sm:p-6 border border-gray-200 shadow-sm font-sans ${className}`}>
+        <div className={`bg-km-surface-card rounded-2xl p-5 border border-km-border font-sans ${className}`}>
             <div className="flex justify-between items-center mb-4">
                 <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-blue-50 text-km-heading flex items-center justify-center">
-                        <BuildingOfficeIcon weight="bold" size={16} />
-                    </div>
-                    <h3 className="font-bold text-gray-900 text-base">Top Employers</h3>
+                    <BuildingOfficeIcon size={20} className="text-km-text-secondary" aria-hidden="true" />
+                    <h3 className="font-semibold text-km-heading text-base">Top Employers</h3>
                 </div>
                 <Link
                     href="/jobs"
@@ -63,7 +61,7 @@ export const TopEmployersWidget: React.FC<TopEmployersWidgetProps> = ({
                     return (
                         <div
                             key={comp.name}
-                            className="p-3 rounded-xl border border-gray-100 bg-gray-50/50 hover:bg-blue-50/30 hover:border-blue-200 transition-all flex flex-col gap-2.5 group"
+                            className="p-3 rounded-xl border border-km-border bg-km-surface flex flex-col gap-2.5"
                         >
                             <div className="flex items-start gap-3">
                                 <CompanyLogo src={comp.logo} name={comp.name} className="w-11 h-11" />
@@ -72,7 +70,7 @@ export const TopEmployersWidget: React.FC<TopEmployersWidgetProps> = ({
                                     <div className="flex items-center gap-1.5">
                                         <Link
                                             href={pageHref}
-                                            className="font-bold text-sm text-gray-900 hover:text-km-heading transition-colors truncate"
+                                            className="font-semibold text-sm text-km-heading hover:underline truncate"
                                         >
                                             {comp.name}
                                         </Link>
@@ -83,19 +81,17 @@ export const TopEmployersWidget: React.FC<TopEmployersWidgetProps> = ({
                                         )}
                                     </div>
                                     {comp.category && (
-                                        <p className="text-[11px] text-gray-500 truncate mt-0.5">{comp.category}</p>
+                                        <p className="text-xs text-km-text-secondary truncate mt-0.5">{comp.category}</p>
                                     )}
                                     {comp.location && (
-                                        <p className="text-[11px] font-semibold text-gray-400 mt-0.5">{comp.location}</p>
+                                        <p className="text-xs text-km-text-secondary mt-0.5">{comp.location}</p>
                                     )}
                                 </div>
                             </div>
 
-                            <Link href={searchHref} className="w-full">
-                                <button className="w-full py-1.5 px-3 bg-km-surface-card hover:bg-km-primary text-gray-700 hover:text-white border border-gray-200 hover:border-km-primary rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1 cursor-pointer group-hover:bg-km-primary group-hover:text-white group-hover:border-km-primary">
-                                    <span>View Jobs</span>
-                                    <ArrowSquareOutIcon weight="bold" size={11} />
-                                </button>
+                            <Link href={searchHref} className="w-full h-9 px-3 bg-km-surface-card hover:bg-km-primary text-km-heading hover:text-white border border-km-border hover:border-km-primary rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1">
+                                <span>View jobs</span>
+                                <ArrowSquareOutIcon size={12} aria-hidden="true" />
                             </Link>
                         </div>
                     );

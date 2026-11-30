@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRightIcon, MedalIcon } from '@phosphor-icons/react';
 import { useLocale, useTranslations } from 'next-intl';
+import ExpertPromo from '@/components/expert/ExpertPromo';
 import AdSlot, { type AdPlacement } from '@/components/ads/AdSlot';
 import { feedApi } from '@/lib/api/feed';
 import type { TrendingTag } from './feedTypes';
@@ -17,7 +18,7 @@ export default function FeedRightSidebar({ placement = 'feed_sidebar' }: { place
   return (
     <div className="flex h-full flex-col gap-4">
       <TrendingTopics />
-      <ExpertCard />
+      <ExpertPromo />
       <div className="sticky top-20">
         <AdSlot placement={placement} />
       </div>
@@ -61,24 +62,6 @@ function TrendingTopics() {
           </li>
         ))}
       </ol>
-    </section>
-  );
-}
-
-function ExpertCard() {
-  const t = useTranslations('feed');
-  return (
-    <section className="rounded-2xl bg-[#071A4D] p-5 text-white dark:bg-km-primary">
-      <p className="flex items-center gap-2 text-[13px] font-semibold text-[#C4B5FD]">
-        <MedalIcon size={16} aria-hidden="true" />
-        {t('expertEyebrow')}
-      </p>
-      <h2 className="mt-2 text-base font-semibold leading-snug">{t('expertTitle')}</h2>
-      <p className="mt-1.5 text-[13px] leading-relaxed text-slate-300">{t('expertBody')}</p>
-      <Link href="/expert/apply" className="btn-accent mt-4 inline-flex h-10 items-center gap-1.5 px-4 text-sm">
-        {t('expertCta')}
-        <ArrowRightIcon size={14} weight="bold" aria-hidden="true" />
-      </Link>
     </section>
   );
 }

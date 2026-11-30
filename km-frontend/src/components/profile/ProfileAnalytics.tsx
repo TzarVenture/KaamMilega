@@ -60,7 +60,7 @@ export default function ProfileAnalytics({ userId }: { userId: string }) {
   };
 
   return (
-    <section ref={section} id="analytics" aria-labelledby="analytics-title" className="scroll-mt-24 rounded-xl border border-km-border bg-km-surface-card p-5 shadow-sm sm:p-6">
+    <section ref={section} id="analytics" aria-labelledby="analytics-title" className="scroll-mt-24 rounded-2xl border border-km-border bg-km-surface-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="analytics-title" className="text-xl font-semibold text-km-heading">{t('title')}</h2>

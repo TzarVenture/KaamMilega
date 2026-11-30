@@ -80,7 +80,7 @@ export default function ProfileResume() {
     const resume = status?.resume;
 
     return (
-        <section className="bg-km-surface-card rounded-xl p-6 border border-gray-200 shadow-sm">
+        <section className="bg-km-surface-card rounded-2xl p-5 sm:p-6 border border-km-border">
             <h2 className="text-xl font-bold text-km-heading">{t('title')}</h2>
             <p className="text-xs text-km-text-secondary mt-0.5">{t('hint')}</p>
 
