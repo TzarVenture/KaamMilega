@@ -11,6 +11,7 @@ import { MAX_VIDEO_SECONDS, readVideo, uploadFile, uploadLargeFile, UPLOAD_LIMIT
 import FeedDialog, { ConfirmDialog } from './FeedDialog';
 import { MAX_POST_IMAGES, MAX_POST_LENGTH, POST_CATEGORIES, type FeedPost, type PostCategory } from './feedTypes';
 import { displayName, imageSize, useFeedUser } from './feedUtils';
+import { FEATURES } from '@/config/features';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
 const VIDEO_ACCEPT = 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm';
@@ -309,7 +310,7 @@ export default function FeedComposer({ editing, initialCategory = 'general', pic
                 <ImageIcon size={22} />
               </button>
             )}
-            {!editing && (
+            {!editing && FEATURES.VIDEO_POSTS && (
               <button
                 type="button"
                 onClick={() => videoInputRef.current?.click()}

@@ -26,6 +26,10 @@ func NewApi(service Service, cfg *config.Config) api.Route {
 }
 
 func (a *Api) Setup(app *fiber.App) {
+	// Stories stay hidden until ENABLE_STORIES=true (the sweeper still clears any that exist)
+	if !a.config.StoriesEnabled {
+		return
+	}
 	auth := middleware.AuthMiddleware(a.config.JWTSecret)
 	g := app.Group("/api/stories", auth)
 	g.Get("/", a.Bar)

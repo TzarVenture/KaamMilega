@@ -180,11 +180,19 @@ func newJobPlanQuota(plans recruiterplan.Service) job.PlanQuota   { return plans
 func newChatPlanQuota(plans recruiterplan.Service) chat.PlanQuota { return plans }
 
 // A chat message can reply to a story the sender can see
-type storyQuoter struct{ stories story.Service }
+type storyQuoter struct {
+	stories story.Service
+	on      bool
+}
 
-func newStoryQuoter(stories story.Service) chat.StoryQuoter { return storyQuoter{stories} }
+func newStoryQuoter(stories story.Service, cfg *config.Config) chat.StoryQuoter {
+	return storyQuoter{stories, cfg.StoriesEnabled}
+}
 
 func (q storyQuoter) QuoteStory(ctx context.Context, viewer, id primitive.ObjectID) (*chat.StoryQuote, error) {
+	if !q.on {
+		return nil, story.ErrNotFound
+	}
 	s, err := q.stories.Quote(ctx, viewer, id)
 	if err != nil {
 		return nil, err

@@ -27,6 +27,11 @@ type Config struct {
 	// JobStaleEnabled turns on asking employers about jobs open 30+ days and pausing them a
 	// week later if they don't answer (JOB_STALE_ENABLED=true). Off by default for the same reason.
 	JobStaleEnabled bool
+	// Launch switches, off unless "true" (like NEXT_PUBLIC_ENABLE_INSTANT_MILEGA on the website):
+	// ENABLE_VIDEO_POSTS lets members put a video on a post, ENABLE_STORIES turns on stories.
+	// Both are read at start-up, so a change needs a backend restart.
+	VideoPostsEnabled bool
+	StoriesEnabled    bool
 	FSURL            string // URL path prefix for file access
 	// Media storage: STORAGE_DRIVER=r2 keeps uploads on Cloudflare R2, anything else on local disk
 	StorageDriver     string
@@ -81,6 +86,8 @@ func LoadConfig() (*Config, error) {
 		JobAlertsEnabled:        getEnv("JOB_ALERTS_ENABLED", "false") == "true",
 		RecruiterDigestEnabled:  getEnv("RECRUITER_DIGEST_ENABLED", "false") == "true",
 		JobStaleEnabled:         getEnv("JOB_STALE_ENABLED", "false") == "true",
+		VideoPostsEnabled:       getEnv("ENABLE_VIDEO_POSTS", "false") == "true",
+		StoriesEnabled:          getEnv("ENABLE_STORIES", "false") == "true",
 		FSPath:                  getEnv("FS_PATH", "./static/uploads"),
 		FSURL:                   getEnv("FS_URL", "/api/files/uploads"),
 		Host:                    getEnv("HOST", ""),

@@ -89,6 +89,9 @@ func (ctrl *FileController) UploadFile(c *fiber.Ctx) error {
 	if kind.AdminOnly && !hasRole(c, "admin") {
 		return c.Status(fiber.StatusForbidden).JSON(apperr.Body(errKindAdminOnly))
 	}
+	if !kindLaunched(ctrl.Config, kind.Name) {
+		return c.Status(fiber.StatusForbidden).JSON(apperr.Body(errKindNotLaunched))
+	}
 	// Videos go up in parts (/api/files/multipart), which checks them more closely
 	if kind.Chunked {
 		return c.Status(fiber.StatusBadRequest).JSON(apperr.Body(errChunkedOnly))

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"km-backend/internal/common/apperr"
+	"km-backend/internal/config"
 	"km-backend/internal/database"
 	"km-backend/internal/storage"
 
@@ -103,16 +104,17 @@ type ChunkedUploads struct {
 	// fileRecs is the files collection, to count a member's videos and clear unposted ones
 	fileRecs *mongo.Collection
 	videos   *VideoProcessor
+	cfg      *config.Config
 	now      func() time.Time
 }
 
-func NewChunkedUploads(db *database.MongodbDB, store storage.Storage, files FileService, videos *VideoProcessor) *ChunkedUploads {
+func NewChunkedUploads(db *database.MongodbDB, store storage.Storage, files FileService, videos *VideoProcessor, cfg *config.Config) *ChunkedUploads {
 	coll := db.DB.Collection(uploadsCollection)
 	database.SyncIndexesInBackground(coll, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "user_id", Value: 1}, {Key: "expires_at", Value: 1}}},
 		{Keys: bson.D{{Key: "expires_at", Value: 1}}},
 	})
-	return &ChunkedUploads{coll: coll, store: store, files: files, fileRecs: db.DB.Collection("files"), videos: videos, now: time.Now}
+	return &ChunkedUploads{coll: coll, store: store, files: files, fileRecs: db.DB.Collection("files"), videos: videos, cfg: cfg, now: time.Now}
 }
 
 // videoExts are the video files taken in parts. A .mov from an iPhone is the same ISO media
@@ -154,6 +156,9 @@ func (u *ChunkedUploads) Start(ctx context.Context, userID primitive.ObjectID, i
 	}
 	if kind.AdminOnly && !isAdmin {
 		return nil, errKindAdminOnly
+	}
+	if !kindLaunched(u.cfg, kind.Name) {
+		return nil, errKindNotLaunched
 	}
 	ext := strings.ToLower(filepath.Ext(req.Filename))
 	contentType, ok := videoTypes[ext]

@@ -6,6 +6,7 @@ import { ArrowClockwiseIcon, BookmarkSimpleIcon, ChatsCircleIcon, NotePencilIcon
 import { useTranslations } from 'next-intl';
 import AdSlot from '@/components/ads/AdSlot';
 import StoryBar from '@/components/stories/StoryBar';
+import { FEATURES } from '@/config/features';
 import { feedApi } from '@/lib/api/feed';
 import { loginPathFor } from '@/lib/authPaths';
 import { notify } from '@/lib/notify';
@@ -171,7 +172,7 @@ export default function FeedView() {
 
         <main className="min-w-0 space-y-4">
           <h1 className="sr-only">{t('title')}</h1>
-          {view === 'all' && user && <StoryBar />}
+          {FEATURES.STORIES && view === 'all' && user && <StoryBar />}
           {view === 'all' && <CreatePostCard onCompose={(o) => setComposer(o)} onSignIn={signIn} />}
 
           <FeedHeaderFilters

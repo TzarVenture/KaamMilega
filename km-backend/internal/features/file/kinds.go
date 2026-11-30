@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"km-backend/internal/common/apperr"
+	"km-backend/internal/config"
 	"km-backend/internal/storage"
 )
 
@@ -21,6 +22,18 @@ type Kind struct {
 	// ClearUnused: uploads of this kind still on nothing after a day are deleted (chunked kinds
 	// always are)
 	ClearUnused bool
+}
+
+// kindLaunched is false for uploads that belong to a feature not switched on yet
+// (ENABLE_VIDEO_POSTS, ENABLE_STORIES), so the API can't be used before the screens are live
+func kindLaunched(cfg *config.Config, name string) bool {
+	switch name {
+	case "feed_video":
+		return cfg.VideoPostsEnabled
+	case "story_image", "story_video":
+		return cfg.StoriesEnabled
+	}
+	return true
 }
 
 var (
@@ -65,6 +78,7 @@ var (
 	errKindFileType  = apperr.New("FILE_TYPE_NOT_ALLOWED_HERE", "This file type isn't allowed here.")
 	errKindTooLarge  = apperr.New("FILE_TOO_LARGE_HERE", "This file is over the size limit for this upload.")
 	errKindAdminOnly = apperr.New("FILE_KIND_ADMIN_ONLY", "Only admins can upload this.")
+	errKindNotLaunched = apperr.New("FILE_KIND_NOT_AVAILABLE", "This upload isn't available yet.")
 )
 
 func init() {

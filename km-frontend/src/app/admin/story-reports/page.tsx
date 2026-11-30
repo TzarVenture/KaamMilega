@@ -2,7 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowsClockwiseIcon, EyeIcon, FlagIcon } from '@phosphor-icons/react';
+import { notFound } from 'next/navigation';
 import { notify } from '@/lib/notify';
+import { FEATURES } from '@/config/features';
 import Pagination from '@/components/ui/Pagination';
 import { storiesApi, type StoryModerationItem } from '@/lib/api/stories';
 import { REPORT_REASONS, type FeedAuthor, type ReportReason } from '@/components/feed/feedTypes';
@@ -80,7 +82,13 @@ function Thumb({ item }: { item: StoryModerationItem }) {
     );
 }
 
-export default function AdminStoryReportsPage() {
+/** Hidden until stories are switched on (NEXT_PUBLIC_ENABLE_STORIES) */
+export default function StoryReportsGate() {
+  if (!FEATURES.STORIES) notFound();
+  return <AdminStoryReportsPage />;
+}
+
+function AdminStoryReportsPage() {
     const [page, setPage] = useState(1);
     const [items, setItems] = useState<StoryModerationItem[]>([]);
     const [total, setTotal] = useState(0);
