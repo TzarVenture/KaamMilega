@@ -3,6 +3,7 @@ package config
 import (
 	"log"
 	"os"
+	"strconv"
 
 	"github.com/joho/godotenv"
 )
@@ -26,15 +27,28 @@ type Config struct {
 	// JobStaleEnabled turns on asking employers about jobs open 30+ days and pausing them a
 	// week later if they don't answer (JOB_STALE_ENABLED=true). Off by default for the same reason.
 	JobStaleEnabled bool
+	// Launch switches, off unless "true" (like NEXT_PUBLIC_ENABLE_INSTANT_MILEGA on the website):
+	// ENABLE_VIDEO_POSTS lets members put a video on a post, ENABLE_STORIES turns on stories.
+	// Both are read at start-up, so a change needs a backend restart.
+	VideoPostsEnabled bool
+	StoriesEnabled    bool
 	FSURL            string // URL path prefix for file access
 	// Media storage: STORAGE_DRIVER=r2 keeps uploads on Cloudflare R2, anything else on local disk
-	StorageDriver         string
-	R2AccountID           string
-	R2AccessKeyID         string
-	R2SecretAccessKey     string
-	R2PublicBucket        string
-	R2PrivateBucket       string
-	R2PublicBaseURL       string
+	StorageDriver     string
+	R2AccountID       string
+	R2AccessKeyID     string
+	R2SecretAccessKey string
+	R2PublicBucket    string
+	R2PrivateBucket   string
+	R2PublicBaseURL   string
+	// Clears a deleted public file from Cloudflare's cache (storage/purge.go)
+	CloudflareZoneID     string
+	CloudflarePurgeToken string
+	// Video checking and converting: where ffmpeg and ffprobe are (default: found on PATH), and
+	// how many videos are worked on at once
+	FFmpegPath            string
+	FFprobePath           string
+	VideoWorkers          int
 	SMTPHost              string
 	SMTPPort              string
 	SMTPUsername          string
@@ -72,6 +86,8 @@ func LoadConfig() (*Config, error) {
 		JobAlertsEnabled:        getEnv("JOB_ALERTS_ENABLED", "false") == "true",
 		RecruiterDigestEnabled:  getEnv("RECRUITER_DIGEST_ENABLED", "false") == "true",
 		JobStaleEnabled:         getEnv("JOB_STALE_ENABLED", "false") == "true",
+		VideoPostsEnabled:       getEnv("ENABLE_VIDEO_POSTS", "false") == "true",
+		StoriesEnabled:          getEnv("ENABLE_STORIES", "false") == "true",
 		FSPath:                  getEnv("FS_PATH", "./static/uploads"),
 		FSURL:                   getEnv("FS_URL", "/api/files/uploads"),
 		Host:                    getEnv("HOST", ""),
@@ -82,6 +98,11 @@ func LoadConfig() (*Config, error) {
 		R2PublicBucket:          getEnv("R2_PUBLIC_BUCKET", ""),
 		R2PrivateBucket:         getEnv("R2_PRIVATE_BUCKET", ""),
 		R2PublicBaseURL:         getEnv("R2_PUBLIC_BASE_URL", ""),
+		CloudflareZoneID:        getEnv("CLOUDFLARE_ZONE_ID", ""),
+		CloudflarePurgeToken:    getEnv("CLOUDFLARE_CACHE_PURGE_TOKEN", ""),
+		FFmpegPath:              getEnv("FFMPEG_PATH", ""),
+		FFprobePath:             getEnv("FFPROBE_PATH", ""),
+		VideoWorkers:            videoWorkers(),
 		SMTPHost:                getEnv("SMTP_HOST", "smtp-relay.brevo.com"),
 		SMTPPort:                getEnv("SMTP_PORT", "587"),
 		SMTPUsername:            getEnv("SMTP_USERNAME", getEnv("SMTP_USER", "")),
@@ -96,6 +117,15 @@ func LoadConfig() (*Config, error) {
 		FirebaseCredentialsJSON: getEnv("FIREBASE_CREDENTIALS_JSON", ""),
 		FrontendURL:             getEnv("FRONTEND_URL", "https://kaammilega.com"),
 	}, nil
+}
+
+// videoWorkers is VIDEO_WORKERS: videos converted at once (default 1; each uses about 2 CPU cores)
+func videoWorkers() int {
+	n, err := strconv.Atoi(getEnv("VIDEO_WORKERS", "1"))
+	if err != nil || n < 1 {
+		return 1
+	}
+	return min(n, 4)
 }
 
 func getEnv(key, fallback string) string {

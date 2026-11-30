@@ -44,6 +44,7 @@ import (
 	"km-backend/internal/features/setting"
 	"km-backend/internal/features/skill"
 	"km-backend/internal/features/sms"
+	"km-backend/internal/features/story"
 	"km-backend/internal/features/system"
 	"km-backend/internal/features/testimonial"
 	"km-backend/internal/features/user"
@@ -178,6 +179,27 @@ func newEmployerLookup(users user.UserRepository) job.EmployerLookup {
 func newJobPlanQuota(plans recruiterplan.Service) job.PlanQuota   { return plans }
 func newChatPlanQuota(plans recruiterplan.Service) chat.PlanQuota { return plans }
 
+// A chat message can reply to a story the sender can see
+type storyQuoter struct {
+	stories story.Service
+	on      bool
+}
+
+func newStoryQuoter(stories story.Service, cfg *config.Config) chat.StoryQuoter {
+	return storyQuoter{stories, cfg.StoriesEnabled}
+}
+
+func (q storyQuoter) QuoteStory(ctx context.Context, viewer, id primitive.ObjectID) (*chat.StoryQuote, error) {
+	if !q.on {
+		return nil, story.ErrNotFound
+	}
+	s, err := q.stories.Quote(ctx, viewer, id)
+	if err != nil {
+		return nil, err
+	}
+	return &chat.StoryQuote{ID: s.ID, OwnerID: s.OwnerID, MediaType: s.MediaType, ThumbURL: s.ThumbURL, Caption: s.Caption, ExpiresAt: s.ExpiresAt}, nil
+}
+
 func main() {
 	fx.New(appOptions()).Run()
 }
@@ -281,6 +303,9 @@ func appOptions() fx.Option {
 			promo.NewService,
 			newJobPlanQuota,
 			newChatPlanQuota,
+			newStoryQuoter,
+			story.NewRepository,
+			story.NewService,
 			jobalert.NewService,
 			recruiterdigest.NewService,
 			jobstale.NewService,
@@ -293,6 +318,8 @@ func appOptions() fx.Option {
 
 			// controllers
 			file.NewFileController,
+			file.NewChunkedUploads,
+			file.NewVideoProcessor,
 			sms.NewSMSController,
 			setting.NewSettingController,
 			user.NewUserController,
@@ -341,6 +368,7 @@ func appOptions() fx.Option {
 			AsRoute(company.NewCompanyApi),
 			AsRoute(question.NewQuestionApi),
 			AsRoute(chat.NewChatApi),
+			AsRoute(story.NewApi),
 			AsRoute(network.NewNetworkApi),
 			AsRoute(event.NewEventApi),
 			AsRoute(mentorship.NewMentorshipApi),
@@ -383,6 +411,11 @@ func appOptions() fx.Option {
 			jobstale.RegisterWorker,
 			// Session, event and pass reminders
 			reminder.RegisterWorker,
+			// Clears video uploads that were started but never finished
+			file.RegisterUploadSweeper,
+			file.RegisterVideoProcessor,
+			// Deletes stories 24 hours after they were shared, files and all
+			story.RegisterSweeper,
 			// Register Routes & Start
 			RegisterAllRoutesWithAnnotation,
 			StartServer,
