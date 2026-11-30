@@ -18,6 +18,7 @@ import (
 	"km-backend/internal/features/promo"
 	"km-backend/internal/features/user"
 	"km-backend/internal/features/wallet"
+	"km-backend/internal/maps"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -84,6 +85,8 @@ type InstantWorkServiceImpl struct {
 	payments      payment.Service
 	tx            database.Transactor
 	promo         promo.Service
+	maps          maps.Service
+	etas          jobEtas
 }
 
 func NewInstantWorkService(
@@ -95,6 +98,7 @@ func NewInstantWorkService(
 	payments payment.Service,
 	tx database.Transactor,
 	promoService promo.Service,
+	mapsService maps.Service,
 ) InstantWorkService {
 	s := &InstantWorkServiceImpl{
 		repo:          repo,
@@ -105,6 +109,7 @@ func NewInstantWorkService(
 		payments:      payments,
 		tx:            tx,
 		promo:         promoService,
+		maps:          mapsService,
 	}
 	promoService.RegisterPricer(payment.PurposeInstantPass, func(context.Context, string, string) (int64, error) {
 		return PassPricePaise, nil
@@ -277,6 +282,8 @@ func (s *InstantWorkServiceImpl) GetNearbyCandidatesForRecruiter(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
+	// Drive times use the true locations, so they come before the locations are moved
+	s.addRadarEtas(ctx, maps.LatLng{Lat: lat, Lng: lng}, candidates)
 	for i := range candidates {
 		candidates[i].Name = shortName(candidates[i].Name)
 		if len(candidates[i].Location.Coordinates) == 2 {
@@ -349,11 +356,16 @@ func normaliseJob(req CreateInstantJobRequest) (CreateInstantJobRequest, error) 
 
 // CreateSpotJob posts a job and opens the 3-minute window for nearby workers to accept it
 func (s *InstantWorkServiceImpl) CreateSpotJob(ctx context.Context, recruiterID primitive.ObjectID, req CreateInstantJobRequest) (*InstantJob, error) {
-	req, err := normaliseJob(req)
+	req.PlaceID = strings.TrimSpace(req.PlaceID)
+	req, err := s.placeForJob(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	open, err := s.GetActiveJobForRecruiter(ctx, recruiterID)
+	req, err = normaliseJob(req)
+	if err != nil {
+		return nil, err
+	}
+	open, err := s.openJobForRecruiter(ctx, recruiterID)
 	if err != nil {
 		return nil, err
 	}
@@ -466,11 +478,26 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 }
 
 func (s *InstantWorkServiceImpl) GetActiveJobForCandidate(ctx context.Context, candidateID primitive.ObjectID) (*InstantJob, error) {
-	return s.repo.GetActiveJobForCandidate(ctx, candidateID)
+	job, err := s.repo.GetActiveJobForCandidate(ctx, candidateID)
+	if err != nil {
+		return nil, err
+	}
+	s.addWorkerEta(ctx, job)
+	return job, nil
 }
 
-// GetActiveJobForRecruiter returns the hirer's open job, after expiring any nobody accepted
+// GetActiveJobForRecruiter returns the hirer's open job, with the worker's ETA once accepted
 func (s *InstantWorkServiceImpl) GetActiveJobForRecruiter(ctx context.Context, recruiterID primitive.ObjectID) (*InstantJob, error) {
+	job, err := s.openJobForRecruiter(ctx, recruiterID)
+	if err != nil {
+		return nil, err
+	}
+	s.addWorkerEta(ctx, job)
+	return job, nil
+}
+
+// openJobForRecruiter is the hirer's open job, after expiring any nobody accepted
+func (s *InstantWorkServiceImpl) openJobForRecruiter(ctx context.Context, recruiterID primitive.ObjectID) (*InstantJob, error) {
 	if err := s.repo.ExpireStaleJobs(ctx, recruiterID); err != nil {
 		return nil, err
 	}

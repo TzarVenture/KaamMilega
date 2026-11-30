@@ -164,6 +164,23 @@ func TestRateLimitsRules(t *testing.T) {
 		t.Fatal("reports pattern is not anchored")
 	}
 
+	// Rows for billed Google calls match the real routes
+	for name, path := range map[string]string{
+		"maps-search": "/api/maps/autocomplete",
+		"maps-lookup": "/api/maps/place/ChIJD3Zj-9PJ5zsRPXoYeDzhiNw",
+		"maps-route":  "/api/maps/route",
+		"maps-day":    "/api/maps/place/ChIJD3Zj-9PJ5zsRPXoYeDzhiNw",
+		"radar":       "/api/instant-work/recruiter/radar",
+		"radar-day":   "/api/instant-work/recruiter/radar",
+	} {
+		if !anyRule(name).path.MatchString(path) {
+			t.Fatalf("%s doesn't match %s", name, path)
+		}
+	}
+	if anyRule("maps-day").path.MatchString("/api/maps/config") {
+		t.Fatal("maps/config should not count against the maps day limit")
+	}
+
 	// OPTIONS preflights are never limited
 	for i := 0; i < 20; i++ {
 		if got := send("OPTIONS", "/api/auth/otp/send", "", "10.1.1.1", "").Code; got == 429 {

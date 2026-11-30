@@ -32,6 +32,11 @@ type Config struct {
 	// Both are read at start-up, so a change needs a backend restart.
 	VideoPostsEnabled bool
 	StoriesEnabled    bool
+	// Google Maps (address search, routes and arrival times) through GOOGLE_MAPS_SERVER_KEY.
+	// MAPS_ENABLED=true turns it on; MAPS_DAILY_LIMIT caps Google calls a day (a bill guard).
+	MapsEnabled         bool
+	GoogleMapsServerKey string
+	MapsDailyLimit      int
 	FSURL            string // URL path prefix for file access
 	// Media storage: STORAGE_DRIVER=r2 keeps uploads on Cloudflare R2, anything else on local disk
 	StorageDriver     string
@@ -88,6 +93,9 @@ func LoadConfig() (*Config, error) {
 		JobStaleEnabled:         getEnv("JOB_STALE_ENABLED", "false") == "true",
 		VideoPostsEnabled:       getEnv("ENABLE_VIDEO_POSTS", "false") == "true",
 		StoriesEnabled:          getEnv("ENABLE_STORIES", "false") == "true",
+		MapsEnabled:             getEnv("MAPS_ENABLED", "false") == "true",
+		GoogleMapsServerKey:     getEnv("GOOGLE_MAPS_SERVER_KEY", ""),
+		MapsDailyLimit:          positiveInt("MAPS_DAILY_LIMIT", 20000),
 		FSPath:                  getEnv("FS_PATH", "./static/uploads"),
 		FSURL:                   getEnv("FS_URL", "/api/files/uploads"),
 		Host:                    getEnv("HOST", ""),
@@ -126,6 +134,15 @@ func videoWorkers() int {
 		return 1
 	}
 	return min(n, 4)
+}
+
+// positiveInt reads a whole number above 0, or the fallback
+func positiveInt(key string, fallback int) int {
+	n, err := strconv.Atoi(getEnv(key, ""))
+	if err != nil || n < 1 {
+		return fallback
+	}
+	return n
 }
 
 func getEnv(key, fallback string) string {

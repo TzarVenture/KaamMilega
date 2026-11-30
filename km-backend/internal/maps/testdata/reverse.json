@@ -1,0 +1,176 @@
+{
+  "results": [
+    {
+      "placeId": "ChIJMQB_kG3J5zsR8PS8LDdCxDc",
+      "location": {
+        "latitude": 19.076,
+        "longitude": 72.87769999999999
+      },
+      "formattedAddress": "1777, near DCB Bank, Lower Parel, Kismat Nagar, Kurla West, Kurla, Mumbai, Maharashtra 400070, India",
+      "postalAddress": {
+        "postalCode": "400070",
+        "locality": "Mumbai"
+      }
+    },
+    {
+      "placeId": "ChIJAQBABI3I5zsRkKgtyMK21vc",
+      "location": {
+        "latitude": 19.076007999999998,
+        "longitude": 72.8776707
+      },
+      "formattedAddress": "1777, near DCB Bank - Kurla, Lower Parel, Kismat Nagar, Kurla West, Kurla, Mumbai, Maharashtra 400070, India",
+      "postalAddress": {
+        "postalCode": "400070",
+        "locality": "Mumbai"
+      }
+    },
+    {
+      "placeId": "ChIJucwR4ozI5zsRfJPc5uE3sxg",
+      "location": {
+        "latitude": 19.075651399999998,
+        "longitude": 72.8774674
+      },
+      "formattedAddress": "1, Shanti Nagar, Kismat Nagar, Kurla West, Kurla, Mumbai, Maharashtra 400070, India",
+      "postalAddress": {
+        "postalCode": "400070",
+        "locality": "Mumbai"
+      }
+    },
+    {
+      "placeId": "ChIJr_DZAI3I5zsRPJFFcg8m2UA",
+      "location": {
+        "latitude": 19.0761488,
+        "longitude": 72.877970699999992
+      },
+      "formattedAddress": "Mumbai 12, Hallow Pul, Kismat Nagar, Kurla West, Kurla, Mumbai, Maharashtra 400070, India",
+      "postalAddress": {
+        "postalCode": "400070",
+        "locality": "Mumbai"
+      }
+    },
+    {
+      "placeId": "ChIJswoTH43I5zsRioMBh0LaxU4",
+      "location": {
+        "latitude": 19.07609,
+        "longitude": 72.87671
+      },
+      "formattedAddress": "Kurla Depot, Kapadia Nagar, Kurla West, Kurla, Mumbai, Maharashtra 400070, India"
+    },
+    {
+      "placeId": "Em0xOTIsIFRhbWFzaSBCYW5kYXQgUmQsIEZyaWVuZHMgQ29sb255LCBLaXNtYXQgTmFnYXIsIEp1aHUgVGFyYSwgS3VybGEgV2VzdCwgTXVtYmFpLCBNYWhhcmFzaHRyYSA0MDAwNzAsIEluZGlhIhsSGQoUChIJo4MUBo3I5zsRhS2NULXKobwQwAE",
+      "location": {
+        "latitude": 19.076091299999998,
+        "longitude": 72.8776195
+      },
+      "formattedAddress": "192, Tamasi Bandat Rd, Friends Colony, Kismat Nagar, Juhu Tara, Kurla West, Mumbai, Maharashtra 400070, India",
+      "postalAddress": {
+        "postalCode": "400070",
+        "locality": "Mumbai"
+      }
+    },
+    {
+      "placeId": "ChIJo4MUBo3I5zsRhS2NULXKobw",
+      "location": {
+        "latitude": 19.075872734576468,
+        "longitude": 72.877881953179212
+      },
+      "formattedAddress": "192, Tamasi Bandat Rd, Friends Colony, Kismat Nagar, Juhu Tara, Kurla West, Mumbai, Maharashtra 400070, India"
+    },
+    {
+      "placeId": "Egs3SkZKM1ZHSCs5MyImOiQKCg1AxF4LFShBcCsQChoUChIJwe1EZjDG5zsRaYxkjY_tpF0",
+      "location": {
+        "latitude": 19.076,
+        "longitude": 72.87769999999999
+      },
+      "formattedAddress": "3VGH+93 मुंबई, महाराष्ट्र, भारत"
+    },
+    {
+      "placeId": "ChIJE81GBI3I5zsRgS_WkDU9oyo",
+      "location": {
+        "latitude": 19.076007999999998,
+        "longitude": 72.8776707
+      },
+      "formattedAddress": "Lower Parel, Kurla West, Kurla, Mumbai, Maharashtra 400070, India"
+    },
+    {
+      "placeId": "ChIJZ3Jp0ozI5zsRubNIVLS1C3c",
+      "location": {
+        "latitude": 19.076629999999998,
+        "longitude": 72.8766736
+      },
+      "formattedAddress": "Kismat Nagar, Kurla West, Mumbai, Maharashtra, India"
+    },
+    {
+      "placeId": "ChIJlT0pw43I5zsR7ZuEiPpsOuI",
+      "location": {
+        "latitude": 19.0747379,
+        "longitude": 72.879380799999993
+      },
+      "formattedAddress": "Kurla West, Mumbai, Maharashtra, India"
+    },
+    {
+      "placeId": "ChIJXco3z5PI5zsRPhI_C2VpW2E",
+      "location": {
+        "latitude": 19.0741059,
+        "longitude": 72.8804183
+      },
+      "formattedAddress": "Mumbai, Maharashtra 400070, India"
+    },
+    {
+      "placeId": "ChIJ1RH6XprI5zsR-XiacqeOcpA",
+      "location": {
+        "latitude": 19.072629499999998,
+        "longitude": 72.8844721
+      },
+      "formattedAddress": "Kurla, Mumbai, Maharashtra, India"
+    },
+    {
+      "placeId": "ChIJ6yidgsrH5zsRVVMH7Hzmi2A",
+      "location": {
+        "latitude": 19.066338899999998,
+        "longitude": 72.92243289999999
+      },
+      "formattedAddress": "Kurla, Mumbai, Maharashtra, India"
+    },
+    {
+      "placeId": "ChIJH2Gxth_I5zsR86Dfa9s-C3w",
+      "location": {
+        "latitude": 19.0759559,
+        "longitude": 72.8776378
+      },
+      "formattedAddress": "Mumbai Suburban, Mumbai, Maharashtra, India"
+    },
+    {
+      "placeId": "ChIJwe1EZjDG5zsRaYxkjY_tpF0",
+      "location": {
+        "latitude": 18.9582347,
+        "longitude": 72.8319514
+      },
+      "formattedAddress": "Mumbai, Maharashtra, India"
+    },
+    {
+      "placeId": "ChIJU_QmRF_O5zsR3n2NAvZZEZY",
+      "location": {
+        "latitude": 19.3529794,
+        "longitude": 73.2765361
+      },
+      "formattedAddress": "Konkan Division, Maharashtra, India"
+    },
+    {
+      "placeId": "ChIJ-dacnB7EzzsRtk_gS5IiLxs",
+      "location": {
+        "latitude": 19.7514798,
+        "longitude": 75.7138884
+      },
+      "formattedAddress": "Maharashtra, India"
+    },
+    {
+      "placeId": "ChIJkbeSa_BfYzARphNChaFPjNc",
+      "location": {
+        "latitude": 20.593684,
+        "longitude": 78.96288
+      },
+      "formattedAddress": "India"
+    }
+  ]
+}

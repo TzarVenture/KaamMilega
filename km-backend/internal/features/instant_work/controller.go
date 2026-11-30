@@ -11,6 +11,7 @@ import (
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/features/analytics"
+	"km-backend/internal/maps"
 
 	"github.com/gofiber/fiber/v2"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -62,6 +63,8 @@ func fail(c *fiber.Ctx, err error) error {
 		errors.Is(err, ErrJobWrongState), errors.Is(err, ErrJobNotCompleted), errors.Is(err, ErrPassAlreadyActive),
 		errors.Is(err, ErrSelfClaim):
 		status = fiber.StatusConflict
+	case errors.Is(err, maps.ErrUnavailable), errors.Is(err, maps.ErrDailyLimit), errors.Is(err, maps.ErrDisabled):
+		status = fiber.StatusServiceUnavailable
 	case apperr.CodeOf(err) != "":
 		status = fiber.StatusBadRequest
 	}
@@ -279,6 +282,7 @@ func (ctrl *InstantWorkController) CreateSpotJob(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid spot job payload"})
 	}
+	req.Language = maps.Language(c.Query("lang"), c.Get(fiber.HeaderAcceptLanguage))
 
 	job, err := ctrl.service.CreateSpotJob(c.Context(), recruiterID, req)
 	if err != nil {

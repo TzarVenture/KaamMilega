@@ -53,6 +53,7 @@ import (
 	"km-backend/internal/storage"
 
 	"km-backend/internal/logger"
+	"km-backend/internal/maps"
 	"km-backend/internal/middleware"
 	"log"
 
@@ -296,6 +297,7 @@ func appOptions() fx.Option {
 			question.NewQuestionService,
 			mentorship.NewMentorshipService,
 			course.NewCourseService,
+			maps.NewService,
 			instant_work.NewInstantWorkService,
 			testimonial.NewTestimonialService,
 			account.NewService,
@@ -377,6 +379,7 @@ func appOptions() fx.Option {
 			AsRoute(mentorship.NewMentorshipApi),
 			AsRoute(course.NewCourseApi),
 			AsRoute(instant_work.NewInstantWorkApi),
+			AsRoute(maps.NewApi),
 			AsRoute(notification.NewNotificationApi),
 			AsRoute(testimonial.NewTestimonialApi),
 			AsRoute(app_waitlist.NewApi),

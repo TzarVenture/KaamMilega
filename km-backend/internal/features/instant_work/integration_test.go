@@ -64,7 +64,7 @@ func setup(t *testing.T) *env {
 	walletRepo := wallet.NewWalletRepository(pg, tx, mdb)
 	walletSvc := wallet.NewWalletService(walletRepo, &config.Config{}, nil, nil, fake, tx)
 	coupons := promo.NewService(promo.NewRepository(pg), tx, walletSvc, stubUsers{})
-	svc := NewInstantWorkService(repo, stubUsers{}, walletSvc, &config.Config{}, nil, fake, tx, coupons).(*InstantWorkServiceImpl)
+	svc := NewInstantWorkService(repo, stubUsers{}, walletSvc, &config.Config{}, nil, fake, tx, coupons, nil).(*InstantWorkServiceImpl)
 	return &env{ctx: ctx, pg: pg, repo: repo, svc: svc, wallet: walletSvc, walletDB: walletRepo, coupons: coupons, fake: fake}
 }
 

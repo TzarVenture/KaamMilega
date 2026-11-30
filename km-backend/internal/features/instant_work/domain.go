@@ -99,6 +99,7 @@ type InstantJob struct {
 	ExpiresAt       time.Time           `bson:"expires_at" json:"expires_at"` // 3-minute broadcast window
 	DistanceMeters  float64             `bson:"distance_meters,omitempty" json:"distance_meters,omitempty"`
 	DistanceKm      float64             `bson:"-" json:"distance_km,omitempty"`
+	WorkerEta       *TravelInfo         `bson:"-" json:"worker_eta,omitempty"` // accepted job: the worker's drive time (maps on)
 	CreatedAt       time.Time           `bson:"created_at" json:"created_at"`
 	UpdatedAt       time.Time           `bson:"updated_at" json:"updated_at"`
 }
@@ -117,6 +118,8 @@ type NearbyCandidateResult struct {
 	DistanceMeters float64            `bson:"distance_meters" json:"distance_meters"`
 	DistanceKm     float64            `json:"distance_km"`
 	IsMasked       bool               `json:"is_masked"` // If true, coordinates were jittered for privacy
+	EtaMinutes     *int               `json:"eta_minutes,omitempty"`      // drive time by two-wheeler, closest workers only (maps on)
+	RoadDistanceKm *float64           `json:"road_distance_km,omitempty"` // road distance, same workers
 }
 
 // --- DTO Request & Response Structures ---
@@ -145,6 +148,11 @@ type CreateInstantJobRequest struct {
 	DurationHours   int     `json:"duration_hours"`
 	RequiredWorkers int     `json:"required_workers"` // only 1 is supported for now
 	Notes           string  `json:"notes"`
+	// PlaceID is the address picked in the address search (/api/maps/autocomplete). When set
+	// and maps are on, the server takes the pin from it; lat and lng are then only a fallback.
+	PlaceID      string `json:"place_id,omitempty"`
+	SessionToken string `json:"session_token,omitempty"` // the same token the address search used
+	Language     string `json:"-"`                       // the request's language, for the place lookup
 }
 
 type ClaimGigRequest struct {
