@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { ArrowCounterClockwiseIcon, ArrowRightIcon, ArrowsDownUpIcon, CalendarBlankIcon, CheckCircleIcon, ClockIcon, MagnifyingGlassIcon, MapPinIcon, TagIcon, TicketIcon, VideoCameraIcon, XIcon } from '@phosphor-icons/react';
 import api from '@/lib/axios';
+import { useExpertStatus } from '@/lib/useExpertStatus';
 import { notify } from "@/lib/notify";
 import Link from 'next/link';
 import AttendeeListModal from '@/components/km/AttendeeListModal';
@@ -75,6 +76,9 @@ const EmptyState = ({ hasSearch, onReset }: { hasSearch: boolean; onReset: () =>
 );
 
 const PublicEventsPage = () => {
+    // Approved experts get their own action instead of the invite to apply
+    const expertStatus = useExpertStatus();
+    const isExpert = expertStatus === 'approved';
     const [events, setEvents] = useState<EventData[]>([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
@@ -190,7 +194,7 @@ const PublicEventsPage = () => {
                         Browse Events
                     </a>
                     <Link
-                        href="/expert/apply"
+                        href={isExpert ? '/user/events/create' : '/expert/apply'}
                         className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl border border-white/30 text-white hover:bg-white/10 hover:border-white transition-all shadow-xs dark:hover:border-km-surface-card"
                     >
                         <span>Host an Event</span>

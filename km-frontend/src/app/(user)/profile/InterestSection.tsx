@@ -67,12 +67,12 @@ const InterestsSection = ({ initialExperts }: InterestsSectionProps) => {
     }, []);
 
     return (
-        <section className="bg-km-surface-card rounded-xl p-6 border border-gray-200 shadow-sm mt-6 font-sans">
-            <h2 className="text-xl font-bold mb-4 text-gray-900">Interests</h2>
+        <section className="bg-km-surface-card rounded-2xl p-5 sm:p-6 border border-km-border font-sans">
+            <h2 className="text-lg font-semibold mb-4 text-km-heading">Interests</h2>
 
             {/* Tab Navigation */}
             <div className="overflow-x-auto -mx-1 mb-6">
-                <div className="flex border-b border-gray-200 min-w-max">
+                <div className="flex border-b border-km-border min-w-max">
                     {tabs.map((tab) => (
                         <button
                             key={tab}

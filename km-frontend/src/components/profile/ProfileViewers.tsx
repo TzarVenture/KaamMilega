@@ -37,7 +37,7 @@ export default function ProfileViewers({ userId }: { userId: string }) {
   const shown = expanded ? viewers : viewers.slice(0, COLLAPSED);
 
   return (
-    <section aria-labelledby="viewers-title" className="rounded-xl border border-km-border bg-km-surface-card p-5 shadow-sm sm:p-6">
+    <section aria-labelledby="viewers-title" className="rounded-2xl border border-km-border bg-km-surface-card p-5 sm:p-6">
       <h3 id="viewers-title" className="text-base font-semibold text-km-heading">{t('viewersTitle')}</h3>
       <p className="text-[13px] text-km-text-secondary">{t('viewersPeriod')}</p>
 

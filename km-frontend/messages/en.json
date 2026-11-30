@@ -3141,5 +3141,177 @@
       "time": "{time} IST",
       "myApplications": "My applications"
     }
+  },
+  "myProfile": {
+    "loading": "Loading your profile",
+    "loadError": "Your profile couldn't be loaded.",
+    "retry": "Try again",
+    "deleteFailed": "Couldn't delete it. Please try again.",
+    "present": "Present",
+    "dateRange": "{start} – {end}",
+    "editItem": "Edit {name}",
+    "deleteItem": "Delete {name}",
+    "header": {
+      "changeCover": "Change cover photo",
+      "changePhoto": "Change profile photo",
+      "editIntro": "Edit intro",
+      "addHeadline": "Add your job role, e.g. Electrician",
+      "addCity": "Add your city",
+      "connections": "{count, plural, one {# connection} other {# connections}}",
+      "contactInfo": "Contact info",
+      "portfolio": "Portfolio or website",
+      "editPortfolio": "Edit link",
+      "addPortfolio": "Add portfolio or website",
+      "emailUnverified": "Verify {email} so employers can reach you.",
+      "emailMissing": "Add an email so employers can reach you.",
+      "verifyEmail": "Verify",
+      "addEmail": "Add email",
+      "openTo": "Open to",
+      "addSection": "Add section",
+      "more": "More",
+      "copyLink": "Copy profile link",
+      "viewPublic": "View public profile",
+      "linkCopied": "Link copied"
+    },
+    "openTo": {
+      "title": "What are you open to?",
+      "job": "Finding a new job",
+      "jobText": "Show recruiters you're open to work",
+      "services": "Providing services",
+      "servicesText": "Show the trades and services you offer",
+      "on": "On"
+    },
+    "addMenu": {
+      "title": "Add to your profile",
+      "experience": "Work experience",
+      "experienceText": "A job or role you've done",
+      "education": "Education",
+      "educationText": "School, college or course",
+      "skills": "Skills",
+      "skillsText": "What you're good at",
+      "projects": "Projects",
+      "projectsText": "Work you're proud of",
+      "about": "About",
+      "aboutText": "A short summary for employers",
+      "portfolio": "Portfolio link",
+      "portfolioText": "Your website or work samples",
+      "count": "{count} added",
+      "add": "Add",
+      "done": "Added"
+    },
+    "status": {
+      "openToWork": "Open to work",
+      "recruitersOnly": "Recruiters only",
+      "everyone": "All members",
+      "anyRole": "Open to any role",
+      "anyArrangement": "Any work type",
+      "services": "Providing services",
+      "perHour": "₹{rate} an hour",
+      "servicesAny": "Services offered",
+      "edit": "Edit"
+    },
+    "progress": {
+      "ring": "Profile strength {score}%, {tier}. See what is left",
+      "strength": "Profile strength",
+      "title": "Profile strength",
+      "toNext": "Add {count, plural, one {# more detail} other {# more details}} to reach {level}.",
+      "complete": "Your profile is complete.",
+      "seeAll": "See all",
+      "panelTitle": "Your profile strength",
+      "levels": "Levels",
+      "left": "Still to add",
+      "done": "Done",
+      "add": "Add",
+      "finish": "Finish",
+      "unlocked": "Unlocked",
+      "needed": "{n}% to go",
+      "youAreExpert": "You're a verified expert.",
+      "applyExpert": "Apply as an expert",
+      "tier": {
+        "0": "Getting started",
+        "1": "Basic",
+        "2": "Professional",
+        "3": "Complete"
+      }
+    },
+    "about": {
+      "title": "About",
+      "edit": "Edit about",
+      "empty": "Write a short summary of your work and what you're looking for.",
+      "add": "Add summary",
+      "topSkills": "Top skills"
+    },
+    "experience": {
+      "title": "Experience",
+      "add": "Add experience",
+      "empty": "Add the jobs you've done. Employers look at this first.",
+      "confirmDelete": "Remove this experience?"
+    },
+    "education": {
+      "title": "Education",
+      "add": "Add education",
+      "empty": "Add your highest qualification.",
+      "confirmDelete": "Remove this education?",
+      "grade": "Grade {grade}"
+    },
+    "projects": {
+      "title": "Projects",
+      "add": "Add project",
+      "empty": "Show work you've done, like a site you built or a shop you fitted out.",
+      "confirmDelete": "Delete this project?",
+      "associated": "With {name}",
+      "open": "Open project"
+    },
+    "jobs": {
+      "title": "Jobs for you",
+      "viewAll": "View all",
+      "matched": "Based on your city and skills",
+      "latest": "Latest jobs. Add your city and skills to see better matches.",
+      "empty": "No jobs to show right now."
+    },
+    "side": {
+      "publicProfile": "Public profile",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "editUrl": "Edit profile link",
+      "language": "Language",
+      "change": "Change",
+      "experts": "Verified experts",
+      "explore": "See all",
+      "chat": "Chat",
+      "chatWith": "Chat with {name}",
+      "noExperts": "No experts to show right now."
+    },
+    "contact": {
+      "title": "Contact info",
+      "profileLink": "Profile link",
+      "email": "Email",
+      "verified": "Verified",
+      "notVerified": "Not verified",
+      "verify": "Verify now",
+      "addEmail": "Add email",
+      "phone": "Phone number",
+      "phonePlaceholder": "Enter your phone number",
+      "address": "Address",
+      "saved": "Contact info saved",
+      "saveFailed": "Couldn't save your contact info. Please try again.",
+      "save": "Save",
+      "saving": "Saving…"
+    }
+  },
+  "expertPromo": {
+    "eyebrow": "Expert network",
+    "title": "Share what you know as an expert",
+    "text": "Guide candidates in one-to-one sessions and get paid for your experience.",
+    "action": "Become an expert",
+    "toolsTitle": "Your expert tools",
+    "tools": {
+      "mentorships": "Manage mentorships",
+      "createEvent": "Create an event",
+      "courses": "My courses"
+    },
+    "pendingTitle": "Your expert application is under review",
+    "pendingText": "We'll let you know as soon as it's checked.",
+    "pendingAction": "View application"
   }
 }
