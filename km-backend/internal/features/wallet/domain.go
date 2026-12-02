@@ -29,6 +29,7 @@ const (
 	CategorySessionBooking TransactionCategory = "session_booking"
 	CategorySessionPayout  TransactionCategory = "session_payout"
 	CategoryGigPayout      TransactionCategory = "gig_payout"
+	CategoryGigPayment     TransactionCategory = "gig_payment" // the hirer paying for an Instant Milega gig
 	CategoryWithdrawal     TransactionCategory = "withdrawal"
 	CategoryBonusReward    TransactionCategory = "bonus_reward"
 	CategoryRefund         TransactionCategory = "refund"

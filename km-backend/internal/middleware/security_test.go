@@ -172,6 +172,7 @@ func TestRateLimitsRules(t *testing.T) {
 		"maps-day":    "/api/maps/place/ChIJD3Zj-9PJ5zsRPXoYeDzhiNw",
 		"radar":       "/api/instant-work/recruiter/radar",
 		"radar-day":   "/api/instant-work/recruiter/radar",
+		"gig-code":    "/api/instant-work/jobs/6566c2f1a1b2c3d4e5f60718/start",
 	} {
 		if !anyRule(name).path.MatchString(path) {
 			t.Fatalf("%s doesn't match %s", name, path)

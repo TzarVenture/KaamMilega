@@ -71,7 +71,11 @@ type InstantWorkService interface {
 	ClaimSpotGig(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
 	GetActiveJobForCandidate(ctx context.Context, candidateID primitive.ObjectID) (*InstantJob, error)
 	GetActiveJobForRecruiter(ctx context.Context, recruiterID primitive.ObjectID) (*InstantJob, error)
-	CompleteSpotJob(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
+	CompleteSpotJob(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID, code string) (*InstantJob, error)
+	StartGig(ctx context.Context, candidateID, jobID primitive.ObjectID, code string) (*InstantJob, error)
+	FinishSpotJob(ctx context.Context, recruiterID, jobID primitive.ObjectID) (*InstantJob, error)
+	RateGig(ctx context.Context, recruiterID, jobID primitive.ObjectID, rating int, comment string) (*InstantJob, error)
+	ListServices(ctx context.Context) ([]InstantService, error)
 	CloseSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
 	CancelSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
 }
@@ -216,10 +220,11 @@ func (s *InstantWorkServiceImpl) ToggleAvailability(ctx context.Context, userID 
 		return worker, nil
 	}
 
-	skill := strings.TrimSpace(req.Skill)
-	if skill == "" || utf8.RuneCountInString(skill) > maxSkillLength {
-		return nil, ErrSkillRequired
+	svcRow, err := s.service(ctx, req.Skill)
+	if err != nil {
+		return nil, err
 	}
+	skill := svcRow.Code
 	if math.IsNaN(req.HourlyRate) || req.HourlyRate < 0 || req.HourlyRate > maxHourlyRate {
 		return nil, invalid(fmt.Sprintf("hourly rate must be between ₹0 and ₹%.0f", maxHourlyRate))
 	}
@@ -361,6 +366,10 @@ func (s *InstantWorkServiceImpl) CreateSpotJob(ctx context.Context, recruiterID 
 	if err != nil {
 		return nil, err
 	}
+	// The rate card sets the price, whatever the app sent
+	if req, err = s.priceJob(ctx, recruiterID, req); err != nil {
+		return nil, err
+	}
 	req, err = normaliseJob(req)
 	if err != nil {
 		return nil, err
@@ -404,6 +413,7 @@ func (s *InstantWorkServiceImpl) CreateSpotJob(ctx context.Context, recruiterID 
 	if err := s.repo.CreateJob(ctx, job); err != nil {
 		return nil, err
 	}
+	s.alertNearbyWorkers(job, req.RadiusKm)
 	return job, nil
 }
 
@@ -493,6 +503,7 @@ func (s *InstantWorkServiceImpl) GetActiveJobForRecruiter(ctx context.Context, r
 		return nil, err
 	}
 	s.addWorkerEta(ctx, job)
+	withCodes(job)
 	return job, nil
 }
 
@@ -502,49 +513,6 @@ func (s *InstantWorkServiceImpl) openJobForRecruiter(ctx context.Context, recrui
 		return nil, err
 	}
 	return s.repo.GetActiveJobForRecruiter(ctx, recruiterID)
-}
-
-// CompleteSpotJob is the worker marking their gig as done
-func (s *InstantWorkServiceImpl) CompleteSpotJob(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error) {
-	if err := s.requireJob(ctx, jobID, func(j *InstantJob) bool { return j.CandidateID != nil && *j.CandidateID == candidateID }); err != nil {
-		return nil, err
-	}
-	job, err := s.repo.CompleteJob(ctx, jobID, candidateID)
-	if err != nil {
-		return nil, err
-	}
-
-	s.notify(notification.CreateNotificationRequest{
-		UserID:   job.RecruiterID,
-		ActorID:  &candidateID,
-		Type:     "instant_job_completed",
-		Category: notification.CategoryJobs,
-		Title:    "Spot gig marked done",
-		Message:  fmt.Sprintf("The worker marked your %s gig as done. Please check and close it.", job.Skill),
-		Link:     "/instant-milega?mode=hire",
-		Metadata: map[string]interface{}{"job_id": jobID.Hex()},
-	})
-	return job, nil
-}
-
-// CloseSpotJob is the hirer approving a completed gig. No money moves yet: the hirer isn't
-// charged anywhere, so paying the worker here would be money from nothing.
-func (s *InstantWorkServiceImpl) CloseSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error) {
-	if err := s.requireJob(ctx, jobID, func(j *InstantJob) bool { return j.RecruiterID == recruiterID }); err != nil {
-		return nil, err
-	}
-	var closed *InstantJob
-	err := s.tx.Run(ctx, func(ctx context.Context) error {
-		var err error
-		if closed, err = s.repo.CloseJob(ctx, jobID, recruiterID); err != nil {
-			return err
-		}
-		return s.repo.IncrementWorkerGigs(ctx, *closed.CandidateID)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return closed, nil
 }
 
 // CancelSpotJob is the hirer withdrawing a job no worker has accepted yet

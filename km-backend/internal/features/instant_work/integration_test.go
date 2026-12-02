@@ -2,12 +2,15 @@ package instant_work
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/database"
 	"km-backend/internal/database/pgtest"
@@ -65,6 +68,12 @@ func setup(t *testing.T) *env {
 	walletSvc := wallet.NewWalletService(walletRepo, &config.Config{}, nil, nil, fake, tx)
 	coupons := promo.NewService(promo.NewRepository(pg), tx, walletSvc, stubUsers{})
 	svc := NewInstantWorkService(repo, stubUsers{}, walletSvc, &config.Config{}, nil, fake, tx, coupons, nil).(*InstantWorkServiceImpl)
+	// Each test starts from empty tables, so the rate card the migration adds is put back
+	if err := pg.DB.Exec(`INSERT INTO instant_services (code, name, hourly_rate_paise, sort_order) VALUES
+		('house_cleaning', 'House cleaning', 14900, 1), ('dishwashing', 'Dishwashing', 14900, 2),
+		('laundry_ironing', 'Laundry and ironing', 14900, 3), ('kitchen_prep', 'Kitchen prep', 14900, 4)`).Error; err != nil {
+		t.Fatal(err)
+	}
 	return &env{ctx: ctx, pg: pg, repo: repo, svc: svc, wallet: walletSvc, walletDB: walletRepo, coupons: coupons, fake: fake}
 }
 
@@ -103,8 +112,10 @@ func (e *env) passWithCredits(t *testing.T, userID primitive.ObjectID, credits i
 
 func (e *env) openJob(t *testing.T) *InstantJob {
 	t.Helper()
-	job, err := e.svc.CreateSpotJob(e.ctx, primitive.NewObjectID(), CreateInstantJobRequest{
-		Skill: "plumber", Lat: 19.07, Lng: 72.87, Address: "Andheri East", PayRate: 500, RateType: "flat",
+	hirer := primitive.NewObjectID()
+	e.fund(t, hirer, 500)
+	job, err := e.svc.CreateSpotJob(e.ctx, hirer, CreateInstantJobRequest{
+		Skill: "house_cleaning", Lat: 19.07, Lng: 72.87, Address: "Andheri East",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +239,7 @@ func TestUsedUpPassStillUnlocksAndCanBeReplaced(t *testing.T) {
 	if c := e.credits(t, buyer); c != 0 {
 		t.Fatalf("a used-up pass should still be current until it expires, got credits %d", c)
 	}
-	if _, err := e.svc.ToggleAvailability(e.ctx, buyer, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "plumber", Lat: 19.07, Lng: 72.87}); !errors.Is(err, ErrPassQuotaExhausted) {
+	if _, err := e.svc.ToggleAvailability(e.ctx, buyer, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "house_cleaning", Lat: 19.07, Lng: 72.87}); !errors.Is(err, ErrPassQuotaExhausted) {
 		t.Fatalf("going free with no credits: %v", err)
 	}
 
@@ -348,8 +359,11 @@ func TestJobLifecycle(t *testing.T) {
 	worker := primitive.NewObjectID()
 	e.passWithCredits(t, worker, passQuota)
 	job := e.openJob(t)
+	if job.PayRate != 149 || job.RateType != "hourly" || job.Skill != "house_cleaning" {
+		t.Fatalf("rate card not applied: %+v", job)
+	}
 
-	if _, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID); !errors.Is(err, ErrUnauthorizedJob) {
+	if _, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID, "0000"); !errors.Is(err, ErrJobNotFound) {
 		t.Fatalf("completing an unclaimed job: %v", err)
 	}
 	if _, err := e.svc.ClaimSpotGig(e.ctx, worker, job.ID); err != nil {
@@ -361,26 +375,89 @@ func TestJobLifecycle(t *testing.T) {
 	if _, err := e.svc.CloseSpotJob(e.ctx, job.RecruiterID, job.ID); !errors.Is(err, ErrJobNotCompleted) {
 		t.Fatalf("closing before completion: %v", err)
 	}
-	if _, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID); err != nil {
+
+	// The hirer sees the start code; the worker never gets it
+	hired, _ := e.svc.GetActiveJobForRecruiter(e.ctx, job.RecruiterID)
+	if hired.Codes == nil || len(hired.Codes.StartCode) != 4 || hired.Codes.EndCode != "" {
+		t.Fatalf("hirer's codes: %+v", hired.Codes)
+	}
+	mine, _ := e.svc.GetActiveJobForCandidate(e.ctx, worker)
+	if b, _ := json.Marshal(mine); strings.Contains(string(b), hired.Codes.StartCode) || strings.Contains(string(b), "code") {
+		t.Fatalf("worker's job shows a code: %s", b)
+	}
+
+	if _, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID, hired.Codes.StartCode); !errors.Is(err, ErrNotStarted) {
+		t.Fatalf("finishing before starting: %v", err)
+	}
+	wrong := "1234"
+	if wrong == hired.Codes.StartCode {
+		wrong = "4321"
+	}
+	if _, err := e.svc.StartGig(e.ctx, worker, job.ID, wrong); !errors.Is(err, ErrWrongCode) {
+		t.Fatalf("wrong start code: %v", err)
+	}
+	if _, err := e.svc.StartGig(e.ctx, worker, job.ID, hired.Codes.StartCode); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CloseSpotJob(e.ctx, job.RecruiterID, job.ID); err != nil {
+	hired, _ = e.svc.GetActiveJobForRecruiter(e.ctx, job.RecruiterID)
+	if hired.Status != JobStatusInProgress || hired.Codes == nil || len(hired.Codes.EndCode) != 4 || hired.Codes.StartCode != "" {
+		t.Fatalf("after start: %s %+v", hired.Status, hired.Codes)
+	}
+
+	// Worked 95 minutes: billed 105 (15-minute steps) at ₹149 an hour = ₹260.75
+	e.exec(t, `UPDATE instant_jobs SET started_at = now() - interval '95 minutes' WHERE id = ?`, job.ID.Hex())
+	wrongEnd := "1234"
+	if wrongEnd == hired.Codes.EndCode {
+		wrongEnd = "4321"
+	}
+	if _, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID, wrongEnd); !errors.Is(err, ErrWrongCode) {
+		t.Fatalf("wrong end code: %v", err)
+	}
+	done, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID, hired.Codes.EndCode)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID); !errors.Is(err, ErrJobWrongState) {
-		t.Fatalf("reopening a closed job: %v", err)
+	if done.Status != JobStatusClosed || done.BilledMinutes != 105 || done.Amount != 260.75 || done.PaidAt == nil {
+		t.Fatalf("finished gig: %s %d min ₹%.2f paid=%v", done.Status, done.BilledMinutes, done.Amount, done.PaidAt)
+	}
+	hirerWallet, _ := e.wallet.GetWalletSummary(e.ctx, job.RecruiterID.Hex())
+	workerWallet, _ := e.wallet.GetWalletSummary(e.ctx, worker.Hex())
+	if hirerWallet.MainBalance != 500-260.75 || workerWallet.EarningsBalance != 260.75 {
+		t.Fatalf("money: hirer main ₹%.2f, worker earnings ₹%.2f", hirerWallet.MainBalance, workerWallet.EarningsBalance)
+	}
+
+	// Paid once only
+	if _, err := e.svc.CloseSpotJob(e.ctx, job.RecruiterID, job.ID); !errors.Is(err, ErrJobNotCompleted) {
+		t.Fatalf("closing a paid job: %v", err)
+	}
+	if _, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID, hired.Codes.EndCode); !errors.Is(err, ErrJobWrongState) {
+		t.Fatalf("finishing twice: %v", err)
+	}
+	if hirerWallet, _ = e.wallet.GetWalletSummary(e.ctx, job.RecruiterID.Hex()); hirerWallet.MainBalance != 500-260.75 {
+		t.Fatalf("charged twice: ₹%.2f", hirerWallet.MainBalance)
+	}
+
+	// Rated once, and the worker's rating follows
+	if _, err := e.svc.RateGig(e.ctx, job.RecruiterID, job.ID, 6, ""); !errors.Is(err, ErrRatingInvalid) {
+		t.Fatalf("6 stars: %v", err)
+	}
+	if _, err := e.svc.RateGig(e.ctx, job.RecruiterID, job.ID, 4, "On time, good work"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.RateGig(e.ctx, job.RecruiterID, job.ID, 5, ""); !errors.Is(err, ErrAlreadyRated) {
+		t.Fatalf("rating twice: %v", err)
 	}
 	w, _ := e.repo.GetWorkerByUserID(e.ctx, worker)
-	if w == nil || w.TotalGigs != 1 || w.Rating != 0 || w.IsFreeNow {
+	if w == nil || w.TotalGigs != 1 || w.Rating != 4 || w.IsFreeNow {
 		t.Fatalf("worker after one gig: %+v", w)
 	}
 
 	// A new job can be cancelled while it waits, and the hirer can then post again
-	next, err := e.svc.CreateSpotJob(e.ctx, job.RecruiterID, CreateInstantJobRequest{Skill: "plumber", Lat: 19.07, Lng: 72.87, Address: "Andheri East", PayRate: 400})
+	next, err := e.svc.CreateSpotJob(e.ctx, job.RecruiterID, CreateInstantJobRequest{Skill: "house_cleaning", Lat: 19.07, Lng: 72.87, Address: "Andheri East", PayRate: 400})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CreateSpotJob(e.ctx, job.RecruiterID, CreateInstantJobRequest{Skill: "plumber", Lat: 19.07, Lng: 72.87, Address: "Andheri East", PayRate: 400}); !errors.Is(err, ErrOpenJobExists) {
+	if _, err := e.svc.CreateSpotJob(e.ctx, job.RecruiterID, CreateInstantJobRequest{Skill: "house_cleaning", Lat: 19.07, Lng: 72.87, Address: "Andheri East", PayRate: 400}); !errors.Is(err, ErrOpenJobExists) {
 		t.Fatalf("second open job: %v", err)
 	}
 	if _, err := e.svc.CancelSpotJob(e.ctx, next.RecruiterID, next.ID); err != nil {
@@ -392,10 +469,10 @@ func TestRadarSkipsExpiredPassesAndShortensNames(t *testing.T) {
 	e := setup(t)
 	worker := primitive.NewObjectID()
 	pass := e.passWithCredits(t, worker, passQuota)
-	if _, err := e.svc.ToggleAvailability(e.ctx, worker, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "plumber", HourlyRate: 300, Lat: 19.07, Lng: 72.87}); err != nil {
+	if _, err := e.svc.ToggleAvailability(e.ctx, worker, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "house_cleaning", HourlyRate: 300, Lat: 19.07, Lng: 72.87}); err != nil {
 		t.Fatal(err)
 	}
-	found, err := e.svc.GetNearbyCandidatesForRecruiter(e.ctx, 72.87, 19.07, 5, "plumber")
+	found, err := e.svc.GetNearbyCandidatesForRecruiter(e.ctx, 72.87, 19.07, 5, "house_cleaning")
 	if err != nil || len(found) != 1 || found[0].Name != "Ramesh K." || found[0].Rating != 0 {
 		t.Fatalf("radar: %v %+v", err, found)
 	}
@@ -403,8 +480,81 @@ func TestRadarSkipsExpiredPassesAndShortensNames(t *testing.T) {
 	past := time.Now().Add(-time.Hour)
 	e.exec(t, `UPDATE instant_passes SET activated_at = ?, expires_at = ? WHERE id = ?`, past.Add(-time.Hour), past, pass.ID.Hex())
 	_ = e.repo.SyncWorkerPass(e.ctx, worker, passQuota, past)
-	found, _ = e.svc.GetNearbyCandidatesForRecruiter(e.ctx, 72.87, 19.07, 5, "plumber")
+	found, _ = e.svc.GetNearbyCandidatesForRecruiter(e.ctx, 72.87, 19.07, 5, "house_cleaning")
 	if len(found) != 0 {
 		t.Fatalf("expired pass still on radar: %+v", found)
+	}
+}
+
+func TestGigPaidLaterWhenWalletShort(t *testing.T) {
+	e := setup(t)
+	worker := primitive.NewObjectID()
+	e.passWithCredits(t, worker, passQuota)
+	hirer := primitive.NewObjectID()
+
+	// A hirer who never added money, then one with too little, can't post
+	if _, err := e.svc.CreateSpotJob(e.ctx, hirer, CreateInstantJobRequest{Skill: "dishwashing", Lat: 19.07, Lng: 72.87, Address: "Andheri East"}); apperr.CodeOf(err) != "INSTANT_WALLET_LOW" {
+		t.Fatalf("posting with no wallet: %v", err)
+	}
+	e.fund(t, hirer, 50)
+	if _, err := e.svc.CreateSpotJob(e.ctx, hirer, CreateInstantJobRequest{Skill: "dishwashing", Lat: 19.07, Lng: 72.87, Address: "Andheri East"}); apperr.CodeOf(err) != "INSTANT_WALLET_LOW" {
+		t.Fatalf("posting with ₹50: %v", err)
+	}
+	if _, err := e.svc.CreateSpotJob(e.ctx, hirer, CreateInstantJobRequest{Skill: "plumbing", Lat: 19.07, Lng: 72.87, Address: "Andheri East"}); !errors.Is(err, ErrServiceUnknown) {
+		t.Fatalf("service not on the rate card: %v", err)
+	}
+	e.fund(t, hirer, 100) // ₹150: covers one hour
+	job, err := e.svc.CreateSpotJob(e.ctx, hirer, CreateInstantJobRequest{Skill: "Dishwashing", Lat: 19.07, Lng: 72.87, Address: "Andheri East", PayRate: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Skill != "dishwashing" || job.PayRate != 149 {
+		t.Fatalf("rate card by name: %+v", job)
+	}
+	if _, err := e.svc.ClaimSpotGig(e.ctx, worker, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	hired, _ := e.svc.GetActiveJobForRecruiter(e.ctx, hirer)
+	if _, err := e.svc.StartGig(e.ctx, worker, job.ID, hired.Codes.StartCode); err != nil {
+		t.Fatal(err)
+	}
+
+	// Just under two hours, billed 2 h (₹298), with ₹150 in the wallet: finished, ₹298 due, still open for the hirer
+	e.exec(t, `UPDATE instant_jobs SET started_at = now() - interval '119 minutes' WHERE id = ?`, job.ID.Hex())
+	ended, err := e.svc.FinishSpotJob(e.ctx, hirer, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ended.Status != JobStatusCompleted || ended.Amount != 298 || ended.PaidAt != nil {
+		t.Fatalf("short wallet: %s ₹%.2f paid=%v", ended.Status, ended.Amount, ended.PaidAt)
+	}
+	if active, _ := e.svc.GetActiveJobForCandidate(e.ctx, worker); active != nil {
+		t.Fatalf("worker still held by an unpaid gig: %+v", active)
+	}
+	if _, err := e.svc.ToggleAvailability(e.ctx, worker, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "dishwashing", Lat: 19.07, Lng: 72.87}); err != nil {
+		t.Fatalf("worker going free while the hirer still owes: %v", err)
+	}
+	if _, err := e.svc.CloseSpotJob(e.ctx, hirer, job.ID); !errors.Is(err, wallet.ErrInsufficient) {
+		t.Fatalf("closing without the money: %v", err)
+	}
+	if _, err := e.svc.CreateSpotJob(e.ctx, hirer, CreateInstantJobRequest{Skill: "dishwashing", Lat: 19.07, Lng: 72.87, Address: "Andheri East"}); !errors.Is(err, ErrOpenJobExists) {
+		t.Fatalf("new job while one is unpaid: %v", err)
+	}
+
+	// Topped up: Close pays it
+	e.fund(t, hirer, 160)
+	closed, err := e.svc.CloseSpotJob(e.ctx, hirer, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ww, _ := e.wallet.GetWalletSummary(e.ctx, worker.Hex())
+	hw, _ := e.wallet.GetWalletSummary(e.ctx, hirer.Hex())
+	if closed.Status != JobStatusClosed || ww.EarningsBalance != 298 || hw.MainBalance != 12 {
+		t.Fatalf("after paying: %s worker ₹%.2f hirer ₹%.2f", closed.Status, ww.EarningsBalance, hw.MainBalance)
+	}
+
+	// Only the hirer can end it from their side
+	if _, err := e.svc.FinishSpotJob(e.ctx, worker, job.ID); !errors.Is(err, ErrUnauthorizedJob) {
+		t.Fatalf("worker using the hirer's finish: %v", err)
 	}
 }
