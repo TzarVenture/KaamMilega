@@ -1,4 +1,4 @@
-h1:9BU6/d0xNVS1eTkSkx1h9Yly5EsfUb4JSrva4FaTk2g=
+h1:zWtPkC5BVk9Ru9Ks/JgqnKT9+75EcYQwoKRfxGoAIlU=
 20261116000001_money_and_purchases.sql h1:GNRihfxX28ShXy0SAyIOWI624XdGsLCl/Q9ibTdcgo4=
 20261117000001_events_soft_delete.sql h1:LzFYVkGUn7k7Q4j4dsPOdDJJfayTC3ehPxANanLosb4=
 20261117000002_mentorships_soft_delete.sql h1:pzZ8fi6J1wus0Y1GicxPfuIffM9jB2VX4wB3kI5jrkg=
@@ -14,3 +14,4 @@ h1:9BU6/d0xNVS1eTkSkx1h9Yly5EsfUb4JSrva4FaTk2g=
 20261127000001_recruiter_ads.sql h1:Hf/We1G44mFCFm1K5r9qv+CChmy36uKsynTXjVhtKBU=
 20261128000001_referrals.sql h1:9ohu8i3SAXGHk3ivN6uJUfwL7F0ol/4J3ChIVZlCtl4=
 20261201000001_instant_gig_flow.sql h1:+gFstlK50f9yrrjQ/SDukdInqzfTtlWZXp1y2Vi21uw=
+20261202000001_instant_offer_queue.sql h1:Nue/caI0ckrUxtrLnBLhKFiaB2M3XRepxjBokHf09JE=

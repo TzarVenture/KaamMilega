@@ -61,12 +61,12 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL('https://kaammilega.com'),
   title: "KaamMilega™ — Har Kaam, Har Mauka",
-  description: "Find jobs, instant gigs, skills training, expert mentorship, P2P services, and local events across India. India's #1 direct candidate-to-recruiter hiring portal.",
+  description: "Find jobs, instant kaam, skills training, expert mentorship, P2P services, and local events across India. India's #1 direct candidate-to-recruiter hiring portal.",
   keywords: ["jobs in India", "blue collar jobs", "white collar jobs", "instant hire", "skill development", "KaamMilega", "recruiter platform"],
   authors: [{ name: "KaamMilega Team" }],
   openGraph: {
     title: "KaamMilega™ — Har Kaam, Har Mauka",
-    description: "Direct candidate-to-recruiter hiring with 1-click apply, verified profiles, instant gigs, and skill development.",
+    description: "Direct candidate-to-recruiter hiring with 1-click apply, verified profiles, instant kaam, and skill development.",
     url: "https://kaammilega.com",
     siteName: "KaamMilega",
     images: [

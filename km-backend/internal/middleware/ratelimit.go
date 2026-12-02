@@ -188,6 +188,8 @@ func limitRules(secret string) []*rule {
 		r("radar", "GET", `/api/instant-work/recruiter/radar`, 20, min, user),
 		// Gig start and end codes are 4 digits: slow down guessing
 		r("gig-code", "PUT", `/api/instant-work/jobs/[^/]+/(start|complete)`, 10, 10*min, user),
+		// Declining offers: plenty for real use, stops a script cycling bookings between workers
+		r("offer-decline", "PUT", `/api/instant-work/jobs/[^/]+/decline`, 30, 10*min, user),
 		r("radar-day", "GET", `/api/instant-work/recruiter/radar`, 500, day, user),
 
 		// Admin tools that send messages

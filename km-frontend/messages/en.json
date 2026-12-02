@@ -225,7 +225,7 @@
     "pass": {
       "title": "One pass for all of KaamMilega",
       "text": "The same pass for customers and workers. No commission on the service itself.",
-      "limit": "10 bookings or gigs, or 90 days, whichever comes first",
+      "limit": "10 bookings or kaam, or 90 days, whichever comes first",
       "covers": "Covers InstantMilega, chats and 10 mentors",
       "counts": "Every booking counts, even a cancelled one; unused ones lapse",
       "refund": "Full refund within 24 hours if you have not used it"
@@ -437,7 +437,7 @@
     "completion": "Profile completion",
     "nextSteps": "Next steps",
     "needed": "{n}% needed",
-    "gigsUnlocked": "Gigs unlocked",
+    "gigsUnlocked": "Kaam unlocked",
     "unlocked": "Unlocked",
     "marker": "{title} · {n}%",
     "basic": {
@@ -451,7 +451,7 @@
     "expert": {
       "title": "Expert & InstantMilega",
       "short": "Expert",
-      "text": "Take InstantMilega gigs. Expert status also needs 2+ years of experience."
+      "text": "Take InstantMilega kaam. Expert status also needs 2+ years of experience."
     }
   },
   "home": {
@@ -477,7 +477,7 @@
       "searchJobs": "Search Jobs",
       "instantText": "Book local help or get work nearby in minutes. InstantMilega runs in the KaamMilega app.",
       "instantHire": "Book Staff",
-      "instantWork": "Find Instant Gigs",
+      "instantWork": "Find Instant Kaam",
       "skillPlaceholder": "Search skills, trades & certifications (e.g. Electrician, Python, AutoCAD)",
       "exploreSkills": "Explore Skills",
       "mentorPlaceholder": "Search mentors by expertise (e.g. Career Guidance, Interview Prep)",
@@ -532,7 +532,7 @@
       "instant": {
         "title": "InstantMilega™",
         "text": "On-demand local shifts with start and finish codes.",
-        "action": "Find Instant Gigs"
+        "action": "Find Instant Kaam"
       },
       "skills": {
         "title": "Skills Marketplace",
@@ -754,7 +754,7 @@
       "textJobs": "Office, sales, tech and other regular jobs from verified employers.",
       "textGigs": "Book a skilled worker or find same-day work near you.",
       "tabJobs": "Jobs",
-      "tabGigs": "Instant Milega gigs",
+      "tabGigs": "Instant Milega kaam",
       "tabTrades": "Skilled trades",
       "gigCta": "Book or find work",
       "tradeCta": "See jobs",
@@ -890,10 +890,10 @@
     "INVALID_JOB_ID": "This job link isn't valid.",
     "INVALID_CANDIDATE_ID": "This candidate link isn't valid.",
     "PASS_REQUIRED": "You need an active InstantPass (₹99) to go Free Now and get work requests.",
-    "PASS_QUOTA_EXHAUSTED": "Your InstantPass has no gig credits left. Buy a new pass to accept more gigs.",
+    "PASS_QUOTA_EXHAUSTED": "Your InstantPass has no kaam credits left. Buy a new pass to accept more kaam.",
     "INSTANT_JOB_NOT_FOUND": "Instant job not found.",
     "INSTANT_JOB_FORBIDDEN": "You don't have access to this instant job.",
-    "GIG_UNAVAILABLE": "This gig has already been taken by someone else or has expired.",
+    "GIG_UNAVAILABLE": "This kaam has already been taken by someone else or has expired.",
     "WALLET_INSUFFICIENT": "Your wallet balance is too low. Please top up your wallet.",
     "EARNINGS_INSUFFICIENT": "You don't have enough earnings to withdraw this amount.",
     "CHAT_QUOTA_REACHED": "You've started 3 new chats with HR today. Get the ₹99 pass for unlimited chats, or try again tomorrow.",
@@ -991,13 +991,14 @@
     "EVENT_NOT_FOUND": "Event not found.",
     "SUBSCRIPTION_PLAN_INVALID": "That plan is not available.",
     "SUBSCRIPTION_JUST_PURCHASED": "You just bought this plan.",
-    "PASS_ALREADY_ACTIVE": "You still have gig credits on your current InstantPass.",
+    "PASS_ALREADY_ACTIVE": "You still have kaam credits on your current InstantPass.",
     "INSTANT_JOB_NOT_COMPLETED": "This job is not complete yet.",
     "INSTANT_JOB_SELF_CLAIM": "You cannot take your own job.",
     "PASS_USED": "This InstantPass has been used, so it can't be refunded.",
     "PASS_REFUND_WINDOW_CLOSED": "An InstantPass can only be refunded within 24 hours of buying it.",
-    "INSTANT_JOB_WRONG_STATE": "This gig can't be changed at its current stage.",
-    "INSTANT_ALREADY_ON_GIG": "Finish your current gig before taking another one.",
+    "INSTANT_JOB_WRONG_STATE": "This can't be changed at its current stage.",
+    "INSTANT_ALREADY_ON_GIG": "Finish your current kaam before taking another one.",
+    "INSTANT_OFFER_GONE": "This kaam is no longer offered to you.",
     "INSTANT_OPEN_JOB_EXISTS": "You already have an open spot job. Close or cancel it first.",
     "INSTANT_LOCATION_INVALID": "Share a valid location.",
     "INSTANT_SKILL_REQUIRED": "Choose a skill.",
@@ -1579,6 +1580,7 @@
       "session_booking": "Session booking",
       "session_payout": "Session earnings",
       "gig_payout": "Work earnings",
+      "gig_payment": "Booking payment",
       "withdrawal": "Withdrawal",
       "bonus_reward": "Bonus",
       "refund": "Refund",
@@ -1722,8 +1724,8 @@
   },
   "instantPass": {
     "title": "InstantPass",
-    "summary": "10 gig credits and unlimited chats for 90 days",
-    "benefitGigs": "10 gig credits. Each Instant Milega gig you accept uses one.",
+    "summary": "10 kaam credits and unlimited chats for 90 days",
+    "benefitGigs": "10 kaam credits. Each Instant Milega kaam you accept uses one.",
     "benefitChats": "Chat with anyone, with no daily limit. Without the pass: 3 new chats with HR a day.",
     "benefitExpert": "Apply as an Expert if you have 2 years' experience.",
     "validity": "Valid for 90 days. Credits left after that are lost.",
@@ -1734,10 +1736,10 @@
     "failed": "Couldn't complete the purchase",
     "loginRequired": "Log in to buy the InstantPass",
     "haveOne": "You already have an InstantPass",
-    "creditsLeft": "{count} of {total} gig credits left",
+    "creditsLeft": "{count} of {total} kaam credits left",
     "validUntil": "Valid until {date}",
-    "usedUp": "No gig credits left. Chats stay unlocked until {date}.",
-    "none": "{price} for 10 gig credits and unlimited chats for 90 days",
+    "usedUp": "No kaam credits left. Chats stay unlocked until {date}.",
+    "none": "{price} for 10 kaam credits and unlimited chats for 90 days",
     "buy": "Get the pass",
     "buyAgain": "Buy a new pass",
     "freeWithCode": "Nothing to pay with this code.",
@@ -3398,7 +3400,7 @@
     "copied": "Link copied",
     "copyFailed": "Couldn't copy. Select the link and copy it yourself.",
     "shareWhatsApp": "Share on WhatsApp",
-    "shareText": "Join me on KaamMilega, for jobs, gigs and more: {link}",
+    "shareText": "Join me on KaamMilega, for jobs, instant kaam and more: {link}",
     "memberRule": "You get {amount} in wallet credit for each friend who pays, {days} days after their first payment (if it isn't refunded).",
     "aggregatorRule": "For every {size} friends who pay, you get {credit} in wallet credit and {cash} in cash. Each counts {days} days after their first payment (if it isn't refunded).",
     "noReward": "Invite rewards are not running right now, but people who join with your link are still counted.",

@@ -38,9 +38,9 @@ import (
 	"km-backend/internal/features/job"
 	"km-backend/internal/features/jobalert"
 	"km-backend/internal/features/jobstale"
-	"km-backend/internal/features/recruiterdigest"
 	"km-backend/internal/features/payment"
 	"km-backend/internal/features/question"
+	"km-backend/internal/features/recruiterdigest"
 	"km-backend/internal/features/reminder"
 	"km-backend/internal/features/setting"
 	"km-backend/internal/features/skill"
@@ -418,6 +418,8 @@ func appOptions() fx.Option {
 			jobstale.RegisterWorker,
 			// Session, event and pass reminders
 			reminder.RegisterWorker,
+			// Instant Milega: moves one-at-a-time booking offers on every few seconds
+			instant_work.RegisterOfferWorker,
 			// Referral rewards: first payments, 30-day releases, aggregator groups
 			referral.RegisterWorker,
 			// Clears video uploads that were started but never finished

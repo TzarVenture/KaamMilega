@@ -34,7 +34,7 @@ export default function HowWeWorkPage() {
     {
       step: '04',
       title: 'Get Hired & Instant Payouts',
-      desc: 'Join full-time roles or take on InstantMilega™ short gigs with guaranteed escrow payouts directly to your bank account or wallet.',
+      desc: 'Join full-time roles or take on InstantMilega™ same-day kaam with guaranteed escrow payouts directly to your bank account or wallet.',
       icon: CoinsIcon,
       color: 'bg-amber-50 text-amber-600 border-amber-200 dark:text-amber-400',
     },

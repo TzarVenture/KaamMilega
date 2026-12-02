@@ -26,7 +26,7 @@ var passPriceINR = money.ToRupees(PassPricePaise)
 
 func passRef(passID primitive.ObjectID) string { return "pass:" + passID.Hex() }
 
-var ErrPassAlreadyActive = apperr.New("PASS_ALREADY_ACTIVE", "you still have gig credits on your current InstantPass")
+var ErrPassAlreadyActive = apperr.New("PASS_ALREADY_ACTIVE", "you still have kaam credits on your current InstantPass")
 
 // createActivePass writes a ready-to-use pass and syncs the worker's quota. It must run in a
 // transaction. A pass that has expired or has no credits left is replaced; one that still has
@@ -75,7 +75,7 @@ func (s *InstantWorkServiceImpl) notifyPassActivated(userID primitive.ObjectID) 
 		Type:     "instant_pass_activated",
 		Category: notification.CategorySystem,
 		Title:    "InstantPass activated",
-		Message:  "Your InstantPass is active: 10 gig credits and unlimited chats for 90 days.",
+		Message:  "Your InstantPass is active: 10 kaam credits and unlimited chats for 90 days.",
 		Link:     "/wallet",
 	})
 }
@@ -98,7 +98,7 @@ func (s *InstantWorkServiceImpl) PurchasePassWithWallet(ctx context.Context, use
 			Category:    wallet.CategoryPassPurchase,
 			ReferenceID: passRef(pass.ID) + ":pay",
 			PurchaseRef: passRef(pass.ID),
-			Description: "InstantPass (10 spot gigs)",
+			Description: "InstantPass (10 instant kaam)",
 			Metadata:    map[string]interface{}{"pass_id": pass.ID.Hex(), "quota": passQuota, "channel": "wallet"},
 		})
 		if err != nil {
@@ -133,7 +133,7 @@ func (s *InstantWorkServiceImpl) CreatePassOrder(ctx context.Context, userID pri
 				Purpose:     payment.PurposeInstantPass,
 				AmountPaise: pricePaise,
 				Details:     details,
-				Description: "InstantPass (10 spot gigs)",
+				Description: "InstantPass (10 instant kaam)",
 			})
 			return checkout, err
 		})

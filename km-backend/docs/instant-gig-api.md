@@ -1,15 +1,20 @@
-# Instant Milega gig flow API (app)
+# Instant Milega booking flow API (app)
 
-How a gig runs from booking to payment and rating. Instant Milega is used only in the app; the
+How a booking runs from posting to payment and rating. Instant Milega is used only in the app; the
 website is an introduction page that sends people to the app. All routes need the usual
 `Authorization: Bearer` token and live under `/api/instant-work`. Errors use the normal shape
 `{"error": "<English message>", "code": "<CODE>"}`. Maps (address search, ETA) are in
 `maps-api.md`.
 
+**Words in the app:** never show the word "gig". Most of our users are ordinary and blue-collar
+people, so the hirer sees **"booking"** and the worker sees **"kaam"** (Hindi काम) in every
+language: "New kaam for you", "10 kaam credits", "Your booking has started". Codes and field names
+below (`GIG_UNAVAILABLE`, `gig_payout`) stay as they are; only the words on screen change.
+
 ## The flow
 
 ```
-Hirer books a service ──► nearby free workers get a push ──► a worker accepts
+Hirer books a service ──► offered to one worker at a time (60 s each) ──► a worker accepts
       │                                                          │
       │  hirer's app shows START code                            ▼
       └──────────────────────────────────────────► worker arrives, types START code
@@ -62,8 +67,58 @@ Before posting, the hirer's wallet **main balance** must cover **one hour** of t
 `400 INSTANT_WALLET_LOW` "add money to your wallet first: one hour of this service is ₹149".
 Show a "Top up wallet" button.
 
-When the job is posted, free workers within the radius with that service get a push
-notification (type `instant_job_nearby`, `metadata.job_id`). Open the job from it.
+The booking is then offered to workers **one at a time**, like Urban Company and Snabbit
+(section 3a). The response and `GET /recruiter/active-job` show where it is:
+
+| Field | Meaning |
+|---|---|
+| `status: "DISPATCHING"` | still looking for a worker |
+| `offer_mode: "queue"` | being offered to one worker at a time |
+| `offer_mode: "open"` | open to every free worker nearby |
+| `offers_made` | how many workers it has been offered to |
+| `expires_at` | the booking ends unaccepted at this time (8 minutes after posting) |
+
+Show a "Finding a worker" screen with a cancel button (`PUT /jobs/{id}/cancel`) until
+`status` is `ACCEPTED`. Refresh it every few seconds. While a booking is looking for a worker,
+the hirer can't post another one (`409 INSTANT_OPEN_JOB_EXISTS`).
+
+## 3a. Offers (worker side)
+
+1. The nearest free worker with that service gets the booking first, and has **60 seconds** to
+   accept or decline. Workers rated below 3 stars come after everyone else; new workers count as
+   good.
+2. If they decline or the 60 seconds run out, the next worker gets it. A worker never gets the
+   same booking twice, and holds at most one offer at a time.
+3. After 3 workers, or when no other worker is free, the booking opens to every free worker
+   nearby (push `instant_job_nearby`), except those who declined it. The first to accept gets it.
+
+The offered worker gets a push `instant_job_offer` with `metadata.job_id` and
+`metadata.offer_expires_at` (the deadline, RFC 3339). Pushes can be missed, so also show the
+offer from `GET /api/instant-work/candidate/status`, which now has `current_offer`:
+
+```json
+{
+  "is_free_now": true,
+  "current_offer": {
+    "id": "6566c2f1a1b2c3d4e5f60718", "skill": "house_cleaning", "address": "Andheri East",
+    "pay_rate": 149, "offer_mode": "queue", "offer_expires_at": "2026-12-02T10:15:30Z"
+  }
+}
+```
+
+Poll it every few seconds while the worker is free. Show a full-screen offer with a countdown
+to `offer_expires_at`, and two buttons:
+
+- **Accept:** `POST /api/instant-work/claim` with `{"job_id": "…"}` (as before). After the
+  deadline: `409 GIG_UNAVAILABLE`, "this kaam has already been taken by another worker or has
+  expired".
+- **Decline:** `PUT /api/instant-work/jobs/{id}/decline` (no body) → `{"declined": true}`.
+  It goes to the next worker at once. `409 INSTANT_OFFER_GONE` if the offer already ran out, was
+  taken or was cancelled. Limit: 30 declines in 10 minutes.
+
+A worker who turns off "free now" while holding an offer passes it on at once. The feed
+(`GET /candidate/feed`) shows a booking in the one-at-a-time stage only to the worker holding the
+offer, and open bookings to everyone.
 
 ## 4. Codes (hirer side)
 
@@ -120,7 +175,7 @@ Finishing before starting: `400 INSTANT_NOT_STARTED`. Wrong code: `400 INSTANT_C
 - Once per job, after it's finished (`COMPLETED` or `CLOSED`): otherwise
   `409 INSTANT_RATING_NOT_ALLOWED`. Bad stars: `400 INSTANT_RATING_INVALID`.
 - The worker's `rating` (shown on the radar, which is sorted by rating) becomes the average of
-  their rated gigs.
+  their rated bookings.
 - Ask for the rating right after payment; the job stays readable from the response.
 
 ## 8. New job fields
@@ -135,5 +190,5 @@ Finishing before starting: `400 INSTANT_NOT_STARTED`. Wrong code: `400 INSTANT_C
 
 ## Push notification types
 
-`instant_job_nearby` (worker), `instant_job_claimed`, `instant_job_started`,
+`instant_job_offer` (worker, one-at-a-time offer), `instant_job_nearby` (worker), `instant_job_claimed`, `instant_job_started`,
 `instant_job_payment_due` (hirer), `instant_job_paid` (worker). Each has `metadata.job_id`.

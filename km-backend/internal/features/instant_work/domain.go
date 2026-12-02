@@ -96,10 +96,18 @@ type InstantJob struct {
 	CompletedAt     *time.Time          `bson:"completed_at,omitempty" json:"completed_at,omitempty"`
 	ClosedAt        *time.Time          `bson:"closed_at,omitempty" json:"closed_at,omitempty"`
 	CancelledAt     *time.Time          `bson:"cancelled_at,omitempty" json:"cancelled_at,omitempty"`
-	ExpiresAt       time.Time           `bson:"expires_at" json:"expires_at"` // 3-minute broadcast window
+	ExpiresAt       time.Time           `bson:"expires_at" json:"expires_at"` // the booking ends unaccepted at this time (8 minutes)
 	DistanceMeters  float64             `bson:"distance_meters,omitempty" json:"distance_meters,omitempty"`
 	DistanceKm      float64             `bson:"-" json:"distance_km,omitempty"`
 	WorkerEta       *TravelInfo         `bson:"-" json:"worker_eta,omitempty"` // accepted job: the worker's drive time (maps on)
+
+	// One-at-a-time offers (offer_queue.go): "queue" while offered to one worker at a time,
+	// "open" once any nearby free worker can accept
+	OfferMode      string              `bson:"-" json:"offer_mode,omitempty"`
+	OfferedTo      *primitive.ObjectID `bson:"-" json:"-"`
+	OfferExpiresAt *time.Time          `bson:"-" json:"offer_expires_at,omitempty"` // the live offer's 60-second deadline
+	OffersMade     int                 `bson:"-" json:"offers_made"`                // workers offered so far, for the hirer's "finding a worker" screen
+	SearchRadiusM  int                 `bson:"-" json:"-"`
 
 	// The gig: codes the hirer gives the worker, billed time, payment and rating
 	StartCode     string     `bson:"-" json:"-"` // never sent to the worker; the hirer sees it in Codes
@@ -114,8 +122,8 @@ type InstantJob struct {
 	Rating        int        `bson:"-" json:"rating,omitempty"`
 	RatingComment string     `bson:"-" json:"rating_comment,omitempty"`
 	RatedAt       *time.Time `bson:"-" json:"rated_at,omitempty"`
-	CreatedAt       time.Time           `bson:"created_at" json:"created_at"`
-	UpdatedAt       time.Time           `bson:"updated_at" json:"updated_at"`
+	CreatedAt     time.Time  `bson:"created_at" json:"created_at"`
+	UpdatedAt     time.Time  `bson:"updated_at" json:"updated_at"`
 }
 
 // NearbyCandidateResult represents a candidate pin returned from $geoNear aggregation
@@ -131,7 +139,7 @@ type NearbyCandidateResult struct {
 	Location       GeoJSONPoint       `bson:"location" json:"location"`
 	DistanceMeters float64            `bson:"distance_meters" json:"distance_meters"`
 	DistanceKm     float64            `json:"distance_km"`
-	IsMasked       bool               `json:"is_masked"` // If true, coordinates were jittered for privacy
+	IsMasked       bool               `json:"is_masked"`                  // If true, coordinates were jittered for privacy
 	EtaMinutes     *int               `json:"eta_minutes,omitempty"`      // drive time by two-wheeler, closest workers only (maps on)
 	RoadDistanceKm *float64           `json:"road_distance_km,omitempty"` // road distance, same workers
 }
@@ -201,4 +209,7 @@ type CandidateStatusResponse struct {
 	PassExpiresAt   *time.Time   `json:"pass_expires_at,omitempty"`
 	CurrentLocation GeoJSONPoint `json:"current_location"`
 	LastPingAt      *time.Time   `json:"last_ping_at,omitempty"`
+	// CurrentOffer is a booking offered to this worker alone, with offer_expires_at as the
+	// deadline to accept (POST /claim) or decline (PUT /jobs/{id}/decline)
+	CurrentOffer *InstantJob `json:"current_offer,omitempty"`
 }

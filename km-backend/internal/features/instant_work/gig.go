@@ -25,8 +25,8 @@ import (
 var (
 	ErrServiceUnknown = apperr.New("INSTANT_SERVICE_UNKNOWN", "choose a service from the list")
 	ErrWrongCode      = apperr.New("INSTANT_CODE_WRONG", "that code doesn't match. Ask the hirer for the code shown in their app")
-	ErrNotStarted     = apperr.New("INSTANT_NOT_STARTED", "enter the start code before finishing the gig")
-	ErrAlreadyRated   = apperr.New("INSTANT_RATING_NOT_ALLOWED", "this gig can only be rated once, after it's finished")
+	ErrNotStarted     = apperr.New("INSTANT_NOT_STARTED", "enter the start code before finishing")
+	ErrAlreadyRated   = apperr.New("INSTANT_RATING_NOT_ALLOWED", "this booking can only be rated once, after it's finished")
 	ErrRatingInvalid  = apperr.New("INSTANT_RATING_INVALID", "rate the worker from 1 to 5 stars")
 )
 
@@ -149,8 +149,8 @@ func (s *InstantWorkServiceImpl) StartGig(ctx context.Context, candidateID, jobI
 		ActorID:  &candidateID,
 		Type:     "instant_job_started",
 		Category: notification.CategoryJobs,
-		Title:    "Gig started",
-		Message:  fmt.Sprintf("%s has started your %s gig. Billing has begun.", started.CandidateName, s.skillLabel(ctx, started.Skill)),
+		Title:    "Booking started",
+		Message:  fmt.Sprintf("%s has started your %s booking. Billing has begun.", started.CandidateName, s.skillLabel(ctx, started.Skill)),
 		Link:     "/instant-milega",
 		Metadata: map[string]interface{}{"job_id": jobID.Hex()},
 	})
@@ -221,8 +221,8 @@ func (s *InstantWorkServiceImpl) endGig(ctx context.Context, job *InstantJob) (*
 			UserID:   ended.RecruiterID,
 			Type:     "instant_job_payment_due",
 			Category: notification.CategoryJobs,
-			Title:    "Payment due for your gig",
-			Message:  fmt.Sprintf("Your %s gig is finished. Add %s to your wallet and pay the worker.", s.skillLabel(ctx, ended.Skill), money.INR(ended.AmountPaise)),
+			Title:    "Payment due for your booking",
+			Message:  fmt.Sprintf("Your %s booking is finished. Add %s to your wallet and pay the worker.", s.skillLabel(ctx, ended.Skill), money.INR(ended.AmountPaise)),
 			Link:     "/instant-milega",
 			Metadata: map[string]interface{}{"job_id": ended.ID.Hex()},
 		})
@@ -253,7 +253,7 @@ func (s *InstantWorkServiceImpl) settle(ctx context.Context, job *InstantJob) (*
 				Category:      wallet.CategoryGigPayment,
 				Amount:        money.ToRupees(job.AmountPaise),
 				ReferenceID:   "gig:" + job.ID.Hex() + ":pay",
-				Description:   fmt.Sprintf("Instant Milega: %s", job.Skill),
+				Description:   fmt.Sprintf("Instant Milega booking: %s", s.skillLabel(ctx, job.Skill)),
 				Metadata:      meta,
 			}); err != nil {
 				return err
@@ -265,7 +265,7 @@ func (s *InstantWorkServiceImpl) settle(ctx context.Context, job *InstantJob) (*
 				Category:      wallet.CategoryGigPayout,
 				Amount:        money.ToRupees(job.AmountPaise),
 				ReferenceID:   "gig:" + job.ID.Hex() + ":earn",
-				Description:   fmt.Sprintf("Earnings from a %s gig", job.Skill),
+				Description:   fmt.Sprintf("Earnings from %s kaam", s.skillLabel(ctx, job.Skill)),
 				Metadata:      meta,
 			}); err != nil {
 				return err
@@ -291,7 +291,7 @@ func (s *InstantWorkServiceImpl) notifyGigPaid(ctx context.Context, job *Instant
 		Type:     "instant_job_paid",
 		Category: notification.CategoryJobs,
 		Title:    "You've been paid",
-		Message:  fmt.Sprintf("%s for your %s gig is in your wallet earnings.", money.INR(job.AmountPaise), s.skillLabel(ctx, job.Skill)),
+		Message:  fmt.Sprintf("%s for your %s kaam is in your wallet earnings.", money.INR(job.AmountPaise), s.skillLabel(ctx, job.Skill)),
 		Link:     "/wallet",
 		Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
 	})
@@ -367,9 +367,10 @@ func withCodes(job *InstantJob) {
 	}
 }
 
-// alertNearbyWorkers tells free workers near a new job about it. It runs after the job is saved,
-// in the background, so a slow notification never holds up posting.
-func (s *InstantWorkServiceImpl) alertNearbyWorkers(job *InstantJob, radiusKm float64) {
+// alertNearbyWorkers tells every free worker near a booking about it, once it opens to everyone
+// (after the one-at-a-time offers). Workers who declined it are left out. It runs in the
+// background, so a slow notification never holds anything up.
+func (s *InstantWorkServiceImpl) alertNearbyWorkers(job *InstantJob) {
 	if s.notifService == nil || len(job.Location.Coordinates) != 2 {
 		return
 	}
@@ -377,21 +378,25 @@ func (s *InstantWorkServiceImpl) alertNearbyWorkers(job *InstantJob, radiusKm fl
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		workers, err := s.repo.FindNearbyWorkers(ctx, job.Location.Coordinates[0], job.Location.Coordinates[1],
-			radiusOrDefault(radiusKm)*1000, job.Skill, workerAlertsLimit)
+			float64(radiusMetres(job.SearchRadiusM)), job.Skill, workerAlertsLimit)
 		if err != nil {
 			log.Printf("instant work: workers to alert for %s: %v", job.ID.Hex(), err)
 			return
 		}
+		declined, err := s.repo.DeclinedWorkers(ctx, job.ID)
+		if err != nil {
+			log.Printf("instant work: workers who declined %s: %v", job.ID.Hex(), err)
+		}
 		label := s.skillLabel(ctx, job.Skill)
 		for _, w := range workers {
-			if w.UserID == job.RecruiterID {
+			if w.UserID == job.RecruiterID || declined[w.UserID] {
 				continue
 			}
 			_, _ = s.notifService.CreateNotification(ctx, notification.CreateNotificationRequest{
 				UserID:   w.UserID,
 				Type:     "instant_job_nearby",
 				Category: notification.CategoryJobs,
-				Title:    "New gig near you",
+				Title:    "New kaam near you",
 				Message:  fmt.Sprintf("%s, %.1f km away, %s an hour. Accept it before someone else does.", label, w.DistanceMeters/1000, money.INR(money.ToPaise(job.PayRate))),
 				Link:     "/instant-milega",
 				Metadata: map[string]interface{}{"job_id": job.ID.Hex(), "skill": job.Skill},

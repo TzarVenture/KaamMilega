@@ -49,7 +49,7 @@ export default function AboutPage() {
           <div className="bg-km-surface-card rounded-2xl border border-km-border p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(7,26,77,0.04)] text-center">
             <p className="text-2xl sm:text-3xl font-bold text-km-heading tracking-tight">15,000+</p>
             <p className="text-xs sm:text-sm font-bold text-km-text-primary mt-0.5">Active Openings</p>
-            <p className="text-[11px] text-km-text-secondary mt-0.5">Full-time, part-time &amp; gigs</p>
+            <p className="text-[11px] text-km-text-secondary mt-0.5">Full-time, part-time &amp; instant kaam</p>
           </div>
 
           <div className="bg-km-surface-card rounded-2xl border border-km-border p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(7,26,77,0.04)] text-center">

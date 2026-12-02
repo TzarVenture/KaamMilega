@@ -89,7 +89,7 @@ export default function AdminDashboardPage() {
     { label: 'Experts', count: stats?.experts ?? 0, color: 'bg-km-mentors', href: '/admin/expert-requests' },
   ];
   const operations = [
-    { label: 'Active gigs', count: stats?.active_gigs, href: '/admin/jobs' },
+    { label: 'Active Instant bookings', count: stats?.active_gigs, href: '/admin/jobs' },
     { label: 'Cities', count: stats?.cities, href: '/admin/cities' },
     { label: 'Skill categories', count: stats?.skills, href: '/admin/professions' },
     { label: 'Open disputes', count: stats?.disputes, href: '/admin/disputes', alert: (stats?.disputes ?? 0) > 0 },
