@@ -61,7 +61,7 @@ func fail(c *fiber.Ctx, err error) error {
 		status = fiber.StatusForbidden
 	case errors.Is(err, ErrGigUnavailable), errors.Is(err, ErrAlreadyOnGig), errors.Is(err, ErrOpenJobExists),
 		errors.Is(err, ErrJobWrongState), errors.Is(err, ErrJobNotCompleted), errors.Is(err, ErrPassAlreadyActive),
-		errors.Is(err, ErrSelfClaim):
+		errors.Is(err, ErrSelfClaim), errors.Is(err, ErrAlreadyRated):
 		status = fiber.StatusConflict
 	case errors.Is(err, maps.ErrUnavailable), errors.Is(err, maps.ErrDailyLimit), errors.Is(err, maps.ErrDisabled):
 		status = fiber.StatusServiceUnavailable
@@ -377,7 +377,9 @@ func (ctrl *InstantWorkController) CompleteJob(c *fiber.Ctx) error {
 		return fail(c, err)
 	}
 
-	job, err := ctrl.service.CompleteSpotJob(c.Context(), candidateID, jobID)
+	var body gigCodeRequest
+	_ = c.BodyParser(&body)
+	job, err := ctrl.service.CompleteSpotJob(c.Context(), candidateID, jobID, body.Code)
 	if err != nil {
 		return fail(c, err)
 	}
@@ -420,4 +422,82 @@ func (ctrl *InstantWorkController) CancelJob(c *fiber.Ctx) error {
 		return fail(c, err)
 	}
 	return c.Status(fiber.StatusOK).JSON(job)
+}
+
+// gigCodeRequest carries the 4-digit code the hirer reads out
+type gigCodeRequest struct {
+	Code string `json:"code"`
+}
+
+type rateGigRequest struct {
+	Rating  int    `json:"rating"`
+	Comment string `json:"comment"`
+}
+
+// ListServices returns the rate card: the services that can be booked and their hourly price
+func (ctrl *InstantWorkController) ListServices(c *fiber.Ctx) error {
+	list, err := ctrl.service.ListServices(c.Context())
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(fiber.Map{"services": list})
+}
+
+// StartJob is the worker entering the hirer's start code on arrival
+func (ctrl *InstantWorkController) StartJob(c *fiber.Ctx) error {
+	candidateID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	jobID, err := jobIDParam(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	var body gigCodeRequest
+	if err := c.BodyParser(&body); err != nil {
+		return fail(c, ErrWrongCode)
+	}
+	job, err := ctrl.service.StartGig(c.Context(), candidateID, jobID, body.Code)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(job)
+}
+
+// FinishJob is the hirer ending a started gig from their side; it bills and pays like the end code
+func (ctrl *InstantWorkController) FinishJob(c *fiber.Ctx) error {
+	recruiterID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	jobID, err := jobIDParam(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	job, err := ctrl.service.FinishSpotJob(c.Context(), recruiterID, jobID)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(job)
+}
+
+// RateJob is the hirer rating the worker, 1 to 5 stars, once the gig is finished
+func (ctrl *InstantWorkController) RateJob(c *fiber.Ctx) error {
+	recruiterID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	jobID, err := jobIDParam(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	var body rateGigRequest
+	if err := c.BodyParser(&body); err != nil {
+		return fail(c, ErrRatingInvalid)
+	}
+	job, err := ctrl.service.RateGig(c.Context(), recruiterID, jobID, body.Rating, body.Comment)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(job)
 }

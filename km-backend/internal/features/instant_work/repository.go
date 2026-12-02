@@ -14,8 +14,9 @@ import (
 // workerStaleAfter is how long a worker stays on the radar without a location ping
 const workerStaleAfter = 5 * time.Minute
 
-// Statuses in which a job still needs its worker
-var candidateActiveStatuses = []JobStatus{JobStatusAccepted, JobStatusInProgress, JobStatusCompleted}
+// Statuses in which a job still needs its worker. A finished gig waiting for the hirer's payment
+// doesn't hold the worker back from the next one.
+var candidateActiveStatuses = []JobStatus{JobStatusAccepted, JobStatusInProgress}
 
 // Statuses in which a hirer's job is still open
 var recruiterActiveStatuses = []JobStatus{JobStatusDispatching, JobStatusAccepted, JobStatusInProgress, JobStatusCompleted}
@@ -52,6 +53,15 @@ type InstantWorkRepository interface {
 	CompleteJob(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error)
 	CloseJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error)
 	CancelJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error)
+
+	// Gig flow (gig_repository.go)
+	ListServices(ctx context.Context, activeOnly bool) ([]InstantService, error)
+	GetService(ctx context.Context, code string) (*InstantService, error)
+	StartJob(ctx context.Context, jobID, candidateID primitive.ObjectID, startCode, endCode string) (*InstantJob, error)
+	EndJob(ctx context.Context, jobID primitive.ObjectID, endedAt time.Time, billedMinutes int, amountPaise int64) (*InstantJob, error)
+	MarkJobPaid(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error)
+	RateJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, rating int, comment string) (*InstantJob, error)
+	RefreshWorkerRating(ctx context.Context, userID primitive.ObjectID) error
 }
 
 // InstantWorkRepositoryImpl keeps workers, passes and gigs in Postgres. Locations are PostGIS
@@ -448,12 +458,23 @@ type jobRow struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	DistanceMeters  float64
+	StartCode       *string
+	EndCode         *string
+	StartedAt       *time.Time
+	EndedAt         *time.Time
+	BilledMinutes   *int
+	AmountPaise     *int64
+	PaidAt          *time.Time
+	Rating          *int
+	RatingComment   string
+	RatedAt         *time.Time
 }
 
 const jobColumns = `id, recruiter_id, recruiter_name, recruiter_mobile, company_name, skill,
 	ST_X(location::geometry) AS lng, ST_Y(location::geometry) AS lat, address, pay_rate_paise, rate_type, duration_hours,
 	required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, matched_at, completed_at, closed_at,
-	cancelled_at, expires_at, created_at, updated_at`
+	cancelled_at, expires_at, created_at, updated_at, start_code, end_code, started_at, ended_at, billed_minutes,
+	amount_paise, paid_at, rating, rating_comment, rated_at`
 
 func (j jobRow) toDomain() *InstantJob {
 	out := &InstantJob{
@@ -486,6 +507,19 @@ func (j jobRow) toDomain() *InstantJob {
 		id := database.OID(*j.CandidateID)
 		out.CandidateID = &id
 	}
+	out.StartCode, out.EndCode = deref(j.StartCode), deref(j.EndCode)
+	out.StartedAt, out.EndedAt, out.PaidAt, out.RatedAt = j.StartedAt, j.EndedAt, j.PaidAt, j.RatedAt
+	if j.BilledMinutes != nil {
+		out.BilledMinutes = *j.BilledMinutes
+	}
+	if j.AmountPaise != nil {
+		out.AmountPaise = *j.AmountPaise
+		out.Amount = money.ToRupees(*j.AmountPaise)
+	}
+	if j.Rating != nil {
+		out.Rating = *j.Rating
+	}
+	out.RatingComment = j.RatingComment
 	return out
 }
 
@@ -584,10 +618,10 @@ func (r *InstantWorkRepositoryImpl) moveJob(ctx context.Context, set, where stri
 // ClaimJobAtomic gives an open job to the worker. Only one claim can win.
 func (r *InstantWorkRepositoryImpl) ClaimJobAtomic(ctx context.Context, jobID primitive.ObjectID, candidateID primitive.ObjectID, candidateName string, candidateMobile string) (*InstantJob, error) {
 	return r.moveJob(ctx,
-		`status = ?, candidate_id = ?, candidate_name = ?, candidate_mobile = ?, matched_at = now()`,
+		`status = ?, candidate_id = ?, candidate_name = ?, candidate_mobile = ?, matched_at = now(), start_code = ?`,
 		`id = ? AND status = ? AND expires_at > now() AND recruiter_id <> ?`,
 		ErrGigUnavailable,
-		string(JobStatusAccepted), candidateID.Hex(), nullable(candidateName), nullable(candidateMobile),
+		string(JobStatusAccepted), candidateID.Hex(), nullable(candidateName), nullable(candidateMobile), newGigCode(),
 		jobID.Hex(), string(JobStatusDispatching), candidateID.Hex())
 }
 

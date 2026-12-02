@@ -100,6 +100,20 @@ type InstantJob struct {
 	DistanceMeters  float64             `bson:"distance_meters,omitempty" json:"distance_meters,omitempty"`
 	DistanceKm      float64             `bson:"-" json:"distance_km,omitempty"`
 	WorkerEta       *TravelInfo         `bson:"-" json:"worker_eta,omitempty"` // accepted job: the worker's drive time (maps on)
+
+	// The gig: codes the hirer gives the worker, billed time, payment and rating
+	StartCode     string     `bson:"-" json:"-"` // never sent to the worker; the hirer sees it in Codes
+	EndCode       string     `bson:"-" json:"-"`
+	Codes         *JobCodes  `bson:"-" json:"codes,omitempty"` // hirer's active job only
+	StartedAt     *time.Time `bson:"-" json:"started_at,omitempty"`
+	EndedAt       *time.Time `bson:"-" json:"ended_at,omitempty"`
+	BilledMinutes int        `bson:"-" json:"billed_minutes,omitempty"`
+	Amount        float64    `bson:"-" json:"amount,omitempty"` // rupees billed for the gig
+	AmountPaise   int64      `bson:"-" json:"-"`
+	PaidAt        *time.Time `bson:"-" json:"paid_at,omitempty"`
+	Rating        int        `bson:"-" json:"rating,omitempty"`
+	RatingComment string     `bson:"-" json:"rating_comment,omitempty"`
+	RatedAt       *time.Time `bson:"-" json:"rated_at,omitempty"`
 	CreatedAt       time.Time           `bson:"created_at" json:"created_at"`
 	UpdatedAt       time.Time           `bson:"updated_at" json:"updated_at"`
 }

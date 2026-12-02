@@ -25,6 +25,9 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 
 	group := app.Group("/api/instant-work", jwtAuth)
 
+	// The rate card: services and hourly prices
+	group.Get("/services", api.controller.ListServices)
+
 	// Candidate endpoints
 	group.Get("/candidate/status", api.controller.GetCandidateStatus)
 	group.Post("/availability", api.controller.ToggleAvailability)
@@ -32,6 +35,7 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Get("/candidate/feed", api.controller.GetCandidateJobsFeed)
 	group.Post("/claim", api.controller.ClaimGig)
 	group.Get("/candidate/active-job", api.controller.GetCandidateActiveJob)
+	group.Put("/jobs/:id/start", api.controller.StartJob)
 	group.Put("/jobs/:id/complete", api.controller.CompleteJob)
 
 	// Monetization pass endpoints (₹99 InstantPass)
@@ -43,6 +47,8 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Get("/recruiter/radar", api.controller.GetNearbyCandidates)
 	group.Post("/dispatch", api.controller.CreateSpotJob)
 	group.Get("/recruiter/active-job", api.controller.GetRecruiterActiveJob)
+	group.Put("/jobs/:id/finish", api.controller.FinishJob)
 	group.Put("/jobs/:id/close", api.controller.CloseJob)
+	group.Put("/jobs/:id/rate", api.controller.RateJob)
 	group.Put("/jobs/:id/cancel", api.controller.CancelJob)
 }

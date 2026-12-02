@@ -1,0 +1,409 @@
+package instant_work
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"math"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"km-backend/internal/common/apperr"
+	"km-backend/internal/common/money"
+	"km-backend/internal/features/notification"
+	"km-backend/internal/features/wallet"
+
+	"go.mongodb.org/mongo-driver/bson/primitive"
+)
+
+// The gig flow: the hirer books a service from the rate card, the worker starts with the hirer's
+// start code and finishes with the end code, the time between them is billed, and the money moves
+// from the hirer's wallet to the worker's earnings. No KaamMilega fee at launch (client answer).
+
+var (
+	ErrServiceUnknown = apperr.New("INSTANT_SERVICE_UNKNOWN", "choose a service from the list")
+	ErrWrongCode      = apperr.New("INSTANT_CODE_WRONG", "that code doesn't match. Ask the hirer for the code shown in their app")
+	ErrNotStarted     = apperr.New("INSTANT_NOT_STARTED", "enter the start code before finishing the gig")
+	ErrAlreadyRated   = apperr.New("INSTANT_RATING_NOT_ALLOWED", "this gig can only be rated once, after it's finished")
+	ErrRatingInvalid  = apperr.New("INSTANT_RATING_INVALID", "rate the worker from 1 to 5 stars")
+)
+
+// Billing: at least an hour, then in 15-minute steps (rounded up), at most 12 hours
+const (
+	minBilledMinutes  = 60
+	billingStep       = 15
+	maxBilledMinutes  = 12 * 60
+	maxRatingComment  = 500
+	workerAlertsLimit = 30
+)
+
+// billedMinutes is the time charged for a gig that ran from start to end
+func billedMinutes(start, end time.Time) int {
+	m := int(math.Ceil(end.Sub(start).Minutes()))
+	if m < minBilledMinutes {
+		return minBilledMinutes
+	}
+	if r := m % billingStep; r != 0 {
+		m += billingStep - r
+	}
+	return min(m, maxBilledMinutes)
+}
+
+// gigAmountPaise is what a finished gig costs: the hourly rate for the billed time, or the flat
+// pay of a job posted before the rate card
+func gigAmountPaise(job *InstantJob, minutes int) int64 {
+	rate := money.ToPaise(job.PayRate)
+	if job.RateType == "flat" {
+		return rate
+	}
+	return int64(math.Round(float64(rate) * float64(minutes) / 60))
+}
+
+func walletLow(needPaise int64) error {
+	return apperr.New("INSTANT_WALLET_LOW",
+		fmt.Sprintf("add money to your wallet first: one hour of this service is %s", money.INR(needPaise)))
+}
+
+// ListServices is the rate card the apps show
+func (s *InstantWorkServiceImpl) ListServices(ctx context.Context) ([]InstantService, error) {
+	return s.repo.ListServices(ctx, true)
+}
+
+// service finds an active service by its code (or its name, for older app versions)
+func (s *InstantWorkServiceImpl) service(ctx context.Context, skill string) (*InstantService, error) {
+	code := strings.ToLower(strings.TrimSpace(skill))
+	if code == "" {
+		return nil, ErrSkillRequired
+	}
+	svc, err := s.repo.GetService(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	if svc == nil {
+		list, err := s.repo.ListServices(ctx, true)
+		if err != nil {
+			return nil, err
+		}
+		for i := range list {
+			if strings.EqualFold(list[i].Name, strings.TrimSpace(skill)) {
+				svc = &list[i]
+				break
+			}
+		}
+	}
+	if svc == nil || !svc.Active {
+		return nil, ErrServiceUnknown
+	}
+	return svc, nil
+}
+
+// priceJob applies the rate card to a new job and checks the hirer can pay for the first hour
+func (s *InstantWorkServiceImpl) priceJob(ctx context.Context, recruiterID primitive.ObjectID, req CreateInstantJobRequest) (CreateInstantJobRequest, error) {
+	svc, err := s.service(ctx, req.Skill)
+	if err != nil {
+		return req, err
+	}
+	req.Skill = svc.Code
+	req.PayRate = svc.HourlyRate
+	req.RateType = "hourly"
+	if req.DurationHours == 0 {
+		req.DurationHours = 1 // the hirer's estimate; billing uses the real time
+	}
+	if s.walletService == nil {
+		return req, nil
+	}
+	sum, err := s.walletService.GetWalletSummary(ctx, recruiterID.Hex())
+	if err != nil {
+		return req, err
+	}
+	need := svc.RatePaise * minBilledMinutes / 60
+	if money.ToPaise(sum.MainBalance) < need {
+		return req, walletLow(need)
+	}
+	return req, nil
+}
+
+// StartGig is the worker entering the hirer's start code when they arrive
+func (s *InstantWorkServiceImpl) StartGig(ctx context.Context, candidateID, jobID primitive.ObjectID, code string) (*InstantJob, error) {
+	job, err := s.repo.GetJobByID(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	if job == nil || job.CandidateID == nil || *job.CandidateID != candidateID {
+		return nil, ErrJobNotFound
+	}
+	if job.Status != JobStatusAccepted {
+		return nil, ErrJobWrongState
+	}
+	started, err := s.repo.StartJob(ctx, jobID, candidateID, strings.TrimSpace(code), newGigCode())
+	if err != nil {
+		return nil, err
+	}
+	if started == nil {
+		return nil, ErrWrongCode
+	}
+	s.notify(notification.CreateNotificationRequest{
+		UserID:   started.RecruiterID,
+		ActorID:  &candidateID,
+		Type:     "instant_job_started",
+		Category: notification.CategoryJobs,
+		Title:    "Gig started",
+		Message:  fmt.Sprintf("%s has started your %s gig. Billing has begun.", started.CandidateName, s.skillLabel(ctx, started.Skill)),
+		Link:     "/instant-milega",
+		Metadata: map[string]interface{}{"job_id": jobID.Hex()},
+	})
+	return started, nil
+}
+
+// CompleteSpotJob is the worker entering the hirer's end code when the work is done. The gig is
+// billed and paid from the hirer's wallet straight away.
+func (s *InstantWorkServiceImpl) CompleteSpotJob(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID, code string) (*InstantJob, error) {
+	job, err := s.repo.GetJobByID(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	if job == nil || job.CandidateID == nil || *job.CandidateID != candidateID {
+		return nil, ErrJobNotFound
+	}
+	switch job.Status {
+	case JobStatusAccepted:
+		return nil, ErrNotStarted
+	case JobStatusInProgress:
+	default:
+		return nil, ErrJobWrongState
+	}
+	if job.EndCode == "" || strings.TrimSpace(code) != job.EndCode {
+		return nil, ErrWrongCode
+	}
+	return s.endGig(ctx, job)
+}
+
+// FinishSpotJob is the hirer ending a started gig from their side (if the worker can't enter the
+// code, or has left). It bills and pays exactly as the end code does.
+func (s *InstantWorkServiceImpl) FinishSpotJob(ctx context.Context, recruiterID, jobID primitive.ObjectID) (*InstantJob, error) {
+	job, err := s.repo.GetJobByID(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	if job == nil {
+		return nil, ErrJobNotFound
+	}
+	if job.RecruiterID != recruiterID {
+		return nil, ErrUnauthorizedJob
+	}
+	if job.Status != JobStatusInProgress {
+		return nil, ErrJobWrongState
+	}
+	return s.endGig(ctx, job)
+}
+
+// endGig records the end time and amount, then tries to pay. If the hirer's wallet is short the
+// job stays finished with the amount due, and the hirer pays it from Close after topping up.
+func (s *InstantWorkServiceImpl) endGig(ctx context.Context, job *InstantJob) (*InstantJob, error) {
+	if job.StartedAt == nil {
+		return nil, ErrNotStarted
+	}
+	now := time.Now()
+	minutes := billedMinutes(*job.StartedAt, now)
+	ended, err := s.repo.EndJob(ctx, job.ID, now, minutes, gigAmountPaise(job, minutes))
+	if err != nil {
+		return nil, err
+	}
+	paid, err := s.settle(ctx, ended)
+	switch {
+	case err == nil:
+		ended = paid
+		s.notifyGigPaid(ctx, ended)
+	case errors.Is(err, wallet.ErrInsufficient):
+		s.notify(notification.CreateNotificationRequest{
+			UserID:   ended.RecruiterID,
+			Type:     "instant_job_payment_due",
+			Category: notification.CategoryJobs,
+			Title:    "Payment due for your gig",
+			Message:  fmt.Sprintf("Your %s gig is finished. Add %s to your wallet and pay the worker.", s.skillLabel(ctx, ended.Skill), money.INR(ended.AmountPaise)),
+			Link:     "/instant-milega",
+			Metadata: map[string]interface{}{"job_id": ended.ID.Hex()},
+		})
+	default:
+		log.Printf("instant work: paying gig %s: %v", ended.ID.Hex(), err)
+	}
+	return ended, nil
+}
+
+// settle pays a finished gig: the hirer's main wallet balance to the worker's earnings,
+// all in one transaction with closing the job. Paying twice is impossible: only one close wins,
+// and the ledger references are fixed per job.
+func (s *InstantWorkServiceImpl) settle(ctx context.Context, job *InstantJob) (*InstantJob, error) {
+	var closed *InstantJob
+	err := s.tx.Run(ctx, func(ctx context.Context) error {
+		var err error
+		if closed, err = s.repo.MarkJobPaid(ctx, job.ID); err != nil {
+			return err
+		}
+		if job.AmountPaise > 0 && job.CandidateID != nil {
+			meta := map[string]interface{}{"job_id": job.ID.Hex(), "skill": job.Skill, "billed_minutes": job.BilledMinutes}
+			// Main balance only: bonus credit (cashback, coupons, referral rewards) pays KaamMilega,
+			// never another member, or it would become withdrawable cash
+			if _, _, err := s.walletService.RecordTransaction(ctx, wallet.RecordTransactionInput{
+				UserID:        job.RecruiterID,
+				Type:          wallet.TypeDebit,
+				TargetBalance: wallet.BalanceMain,
+				Category:      wallet.CategoryGigPayment,
+				Amount:        money.ToRupees(job.AmountPaise),
+				ReferenceID:   "gig:" + job.ID.Hex() + ":pay",
+				Description:   fmt.Sprintf("Instant Milega: %s", job.Skill),
+				Metadata:      meta,
+			}); err != nil {
+				return err
+			}
+			if _, _, err := s.walletService.RecordTransaction(ctx, wallet.RecordTransactionInput{
+				UserID:        *job.CandidateID,
+				Type:          wallet.TypeCredit,
+				TargetBalance: wallet.BalanceEarnings,
+				Category:      wallet.CategoryGigPayout,
+				Amount:        money.ToRupees(job.AmountPaise),
+				ReferenceID:   "gig:" + job.ID.Hex() + ":earn",
+				Description:   fmt.Sprintf("Earnings from a %s gig", job.Skill),
+				Metadata:      meta,
+			}); err != nil {
+				return err
+			}
+		}
+		if job.CandidateID != nil {
+			return s.repo.IncrementWorkerGigs(ctx, *job.CandidateID)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return closed, nil
+}
+
+func (s *InstantWorkServiceImpl) notifyGigPaid(ctx context.Context, job *InstantJob) {
+	if job.CandidateID == nil {
+		return
+	}
+	s.notify(notification.CreateNotificationRequest{
+		UserID:   *job.CandidateID,
+		Type:     "instant_job_paid",
+		Category: notification.CategoryJobs,
+		Title:    "You've been paid",
+		Message:  fmt.Sprintf("%s for your %s gig is in your wallet earnings.", money.INR(job.AmountPaise), s.skillLabel(ctx, job.Skill)),
+		Link:     "/wallet",
+		Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
+	})
+}
+
+// CloseSpotJob is the hirer settling a finished gig. A billed gig is paid from the wallet here if
+// it wasn't paid when it ended; a job from before billing is just closed.
+func (s *InstantWorkServiceImpl) CloseSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error) {
+	if err := s.requireJob(ctx, jobID, func(j *InstantJob) bool { return j.RecruiterID == recruiterID }); err != nil {
+		return nil, err
+	}
+	job, err := s.repo.GetJobByID(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	if job.Status != JobStatusCompleted {
+		return nil, ErrJobNotCompleted
+	}
+	closed, err := s.settle(ctx, job)
+	if err != nil {
+		if errors.Is(err, ErrJobWrongState) {
+			return nil, ErrJobNotCompleted
+		}
+		return nil, err
+	}
+	if closed.AmountPaise > 0 {
+		s.notifyGigPaid(ctx, closed)
+	}
+	return closed, nil
+}
+
+// RateGig is the hirer rating the worker after the gig, once
+func (s *InstantWorkServiceImpl) RateGig(ctx context.Context, recruiterID, jobID primitive.ObjectID, rating int, comment string) (*InstantJob, error) {
+	if rating < 1 || rating > 5 {
+		return nil, ErrRatingInvalid
+	}
+	comment = strings.TrimSpace(comment)
+	if utf8.RuneCountInString(comment) > maxRatingComment {
+		return nil, invalid(fmt.Sprintf("the comment can be up to %d characters", maxRatingComment))
+	}
+	if err := s.requireJob(ctx, jobID, func(j *InstantJob) bool { return j.RecruiterID == recruiterID }); err != nil {
+		return nil, err
+	}
+	var rated *InstantJob
+	err := s.tx.Run(ctx, func(ctx context.Context) error {
+		var err error
+		if rated, err = s.repo.RateJob(ctx, jobID, recruiterID, rating, comment); err != nil {
+			return err
+		}
+		return s.repo.RefreshWorkerRating(ctx, *rated.CandidateID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rated, nil
+}
+
+// withCodes adds the codes the hirer reads out: the start code until the gig starts, then the
+// end code until it ends
+func withCodes(job *InstantJob) {
+	if job == nil {
+		return
+	}
+	switch job.Status {
+	case JobStatusAccepted:
+		if job.StartCode != "" {
+			job.Codes = &JobCodes{StartCode: job.StartCode}
+		}
+	case JobStatusInProgress:
+		if job.EndCode != "" {
+			job.Codes = &JobCodes{EndCode: job.EndCode}
+		}
+	}
+}
+
+// alertNearbyWorkers tells free workers near a new job about it. It runs after the job is saved,
+// in the background, so a slow notification never holds up posting.
+func (s *InstantWorkServiceImpl) alertNearbyWorkers(job *InstantJob, radiusKm float64) {
+	if s.notifService == nil || len(job.Location.Coordinates) != 2 {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		workers, err := s.repo.FindNearbyWorkers(ctx, job.Location.Coordinates[0], job.Location.Coordinates[1],
+			radiusOrDefault(radiusKm)*1000, job.Skill, workerAlertsLimit)
+		if err != nil {
+			log.Printf("instant work: workers to alert for %s: %v", job.ID.Hex(), err)
+			return
+		}
+		label := s.skillLabel(ctx, job.Skill)
+		for _, w := range workers {
+			if w.UserID == job.RecruiterID {
+				continue
+			}
+			_, _ = s.notifService.CreateNotification(ctx, notification.CreateNotificationRequest{
+				UserID:   w.UserID,
+				Type:     "instant_job_nearby",
+				Category: notification.CategoryJobs,
+				Title:    "New gig near you",
+				Message:  fmt.Sprintf("%s, %.1f km away, %s an hour. Accept it before someone else does.", label, w.DistanceMeters/1000, money.INR(money.ToPaise(job.PayRate))),
+				Link:     "/instant-milega",
+				Metadata: map[string]interface{}{"job_id": job.ID.Hex(), "skill": job.Skill},
+			})
+		}
+	}()
+}
+
+// skillLabel is a service's name for messages, or the code itself if it isn't on the rate card
+func (s *InstantWorkServiceImpl) skillLabel(ctx context.Context, code string) string {
+	if svc, err := s.repo.GetService(ctx, code); err == nil && svc != nil {
+		return svc.Name
+	}
+	return code
+}
