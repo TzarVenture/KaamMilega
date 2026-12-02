@@ -30,10 +30,10 @@ Hirer books a service ──► nearby free workers get a push ──► a worke
 ```json
 {
   "services": [
-    { "code": "house_cleaning", "name": "House cleaning", "description": "Sweeping, mopping, dusting and tidying", "hourly_rate": 99, "active": true },
-    { "code": "dishwashing", "name": "Dishwashing", "description": "Washing and drying dishes, cleaning the sink", "hourly_rate": 99, "active": true },
-    { "code": "laundry_ironing", "name": "Laundry and ironing", "description": "Washing, drying, folding and ironing clothes", "hourly_rate": 99, "active": true },
-    { "code": "kitchen_prep", "name": "Kitchen prep", "description": "Cutting, chopping and meal preparation help", "hourly_rate": 99, "active": true }
+    { "code": "house_cleaning", "name": "House cleaning", "description": "Sweeping, mopping, dusting and tidying", "hourly_rate": 149, "active": true },
+    { "code": "dishwashing", "name": "Dishwashing", "description": "Washing and drying dishes, cleaning the sink", "hourly_rate": 149, "active": true },
+    { "code": "laundry_ironing", "name": "Laundry and ironing", "description": "Washing, drying, folding and ironing clothes", "hourly_rate": 149, "active": true },
+    { "code": "kitchen_prep", "name": "Kitchen prep", "description": "Cutting, chopping and meal preparation help", "hourly_rate": 149, "active": true }
   ]
 }
 ```
@@ -43,7 +43,7 @@ KaamMilega sets the prices, so neither side types a rate. Use `code` everywhere 
 the server; don't hard-code it, because services and prices will change.
 
 **Billing:** at least 1 hour, then in 15-minute steps (rounded up), at most 12 hours.
-Examples at ₹99/hour: 40 min = ₹99, 1 h 10 min = ₹123.75, 1 h 35 min = ₹173.25.
+Examples at ₹149/hour: 40 min = ₹149, 1 h 10 min = ₹186.25, 1 h 35 min = ₹260.75.
 No KaamMilega fee at launch: the worker gets the full amount.
 
 ## 2. Worker goes free now
@@ -59,7 +59,7 @@ No KaamMilega fee at launch: the worker gets the full amount.
 - `duration_hours`: optional estimate (default 1). Billing uses the real time.
 
 Before posting, the hirer's wallet **main balance** must cover **one hour** of the service (bonus credit from cashback, coupons or referrals can't pay a worker):
-`400 INSTANT_WALLET_LOW` "add money to your wallet first: one hour of this service is ₹99".
+`400 INSTANT_WALLET_LOW` "add money to your wallet first: one hour of this service is ₹149".
 Show a "Top up wallet" button.
 
 When the job is posted, free workers within the radius with that service get a push

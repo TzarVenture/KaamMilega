@@ -28,9 +28,9 @@ func TestBilledMinutes(t *testing.T) {
 }
 
 func TestGigAmount(t *testing.T) {
-	hourly := &InstantJob{PayRate: 99, RateType: "hourly"}
-	if got := gigAmountPaise(hourly, 105); got != 17325 {
-		t.Fatalf("105 min at ₹99/h: %d paise", got)
+	hourly := &InstantJob{PayRate: 149, RateType: "hourly"}
+	if got := gigAmountPaise(hourly, 105); got != 26075 {
+		t.Fatalf("105 min at ₹149/h: %d paise", got)
 	}
 	flat := &InstantJob{PayRate: 500, RateType: "flat"}
 	if got := gigAmountPaise(flat, 300); got != 50000 {

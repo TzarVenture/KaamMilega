@@ -70,8 +70,8 @@ func setup(t *testing.T) *env {
 	svc := NewInstantWorkService(repo, stubUsers{}, walletSvc, &config.Config{}, nil, fake, tx, coupons, nil).(*InstantWorkServiceImpl)
 	// Each test starts from empty tables, so the rate card the migration adds is put back
 	if err := pg.DB.Exec(`INSERT INTO instant_services (code, name, hourly_rate_paise, sort_order) VALUES
-		('house_cleaning', 'House cleaning', 9900, 1), ('dishwashing', 'Dishwashing', 9900, 2),
-		('laundry_ironing', 'Laundry and ironing', 9900, 3), ('kitchen_prep', 'Kitchen prep', 9900, 4)`).Error; err != nil {
+		('house_cleaning', 'House cleaning', 14900, 1), ('dishwashing', 'Dishwashing', 14900, 2),
+		('laundry_ironing', 'Laundry and ironing', 14900, 3), ('kitchen_prep', 'Kitchen prep', 14900, 4)`).Error; err != nil {
 		t.Fatal(err)
 	}
 	return &env{ctx: ctx, pg: pg, repo: repo, svc: svc, wallet: walletSvc, walletDB: walletRepo, coupons: coupons, fake: fake}
@@ -359,7 +359,7 @@ func TestJobLifecycle(t *testing.T) {
 	worker := primitive.NewObjectID()
 	e.passWithCredits(t, worker, passQuota)
 	job := e.openJob(t)
-	if job.PayRate != 99 || job.RateType != "hourly" || job.Skill != "house_cleaning" {
+	if job.PayRate != 149 || job.RateType != "hourly" || job.Skill != "house_cleaning" {
 		t.Fatalf("rate card not applied: %+v", job)
 	}
 
@@ -404,7 +404,7 @@ func TestJobLifecycle(t *testing.T) {
 		t.Fatalf("after start: %s %+v", hired.Status, hired.Codes)
 	}
 
-	// Worked 95 minutes: billed 105 (15-minute steps) at ₹99 an hour = ₹173.25
+	// Worked 95 minutes: billed 105 (15-minute steps) at ₹149 an hour = ₹260.75
 	e.exec(t, `UPDATE instant_jobs SET started_at = now() - interval '95 minutes' WHERE id = ?`, job.ID.Hex())
 	wrongEnd := "1234"
 	if wrongEnd == hired.Codes.EndCode {
@@ -417,12 +417,12 @@ func TestJobLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done.Status != JobStatusClosed || done.BilledMinutes != 105 || done.Amount != 173.25 || done.PaidAt == nil {
+	if done.Status != JobStatusClosed || done.BilledMinutes != 105 || done.Amount != 260.75 || done.PaidAt == nil {
 		t.Fatalf("finished gig: %s %d min ₹%.2f paid=%v", done.Status, done.BilledMinutes, done.Amount, done.PaidAt)
 	}
 	hirerWallet, _ := e.wallet.GetWalletSummary(e.ctx, job.RecruiterID.Hex())
 	workerWallet, _ := e.wallet.GetWalletSummary(e.ctx, worker.Hex())
-	if hirerWallet.MainBalance != 500-173.25 || workerWallet.EarningsBalance != 173.25 {
+	if hirerWallet.MainBalance != 500-260.75 || workerWallet.EarningsBalance != 260.75 {
 		t.Fatalf("money: hirer main ₹%.2f, worker earnings ₹%.2f", hirerWallet.MainBalance, workerWallet.EarningsBalance)
 	}
 
@@ -433,7 +433,7 @@ func TestJobLifecycle(t *testing.T) {
 	if _, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID, hired.Codes.EndCode); !errors.Is(err, ErrJobWrongState) {
 		t.Fatalf("finishing twice: %v", err)
 	}
-	if hirerWallet, _ = e.wallet.GetWalletSummary(e.ctx, job.RecruiterID.Hex()); hirerWallet.MainBalance != 500-173.25 {
+	if hirerWallet, _ = e.wallet.GetWalletSummary(e.ctx, job.RecruiterID.Hex()); hirerWallet.MainBalance != 500-260.75 {
 		t.Fatalf("charged twice: ₹%.2f", hirerWallet.MainBalance)
 	}
 
@@ -503,12 +503,12 @@ func TestGigPaidLaterWhenWalletShort(t *testing.T) {
 	if _, err := e.svc.CreateSpotJob(e.ctx, hirer, CreateInstantJobRequest{Skill: "plumbing", Lat: 19.07, Lng: 72.87, Address: "Andheri East"}); !errors.Is(err, ErrServiceUnknown) {
 		t.Fatalf("service not on the rate card: %v", err)
 	}
-	e.fund(t, hirer, 60) // ₹110: covers one hour
+	e.fund(t, hirer, 100) // ₹150: covers one hour
 	job, err := e.svc.CreateSpotJob(e.ctx, hirer, CreateInstantJobRequest{Skill: "Dishwashing", Lat: 19.07, Lng: 72.87, Address: "Andheri East", PayRate: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job.Skill != "dishwashing" || job.PayRate != 99 {
+	if job.Skill != "dishwashing" || job.PayRate != 149 {
 		t.Fatalf("rate card by name: %+v", job)
 	}
 	if _, err := e.svc.ClaimSpotGig(e.ctx, worker, job.ID); err != nil {
@@ -519,13 +519,13 @@ func TestGigPaidLaterWhenWalletShort(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Just under two hours, billed 2 h (₹198), with ₹110 in the wallet: finished, ₹198 due, still open for the hirer
+	// Just under two hours, billed 2 h (₹298), with ₹150 in the wallet: finished, ₹298 due, still open for the hirer
 	e.exec(t, `UPDATE instant_jobs SET started_at = now() - interval '119 minutes' WHERE id = ?`, job.ID.Hex())
 	ended, err := e.svc.FinishSpotJob(e.ctx, hirer, job.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ended.Status != JobStatusCompleted || ended.Amount != 198 || ended.PaidAt != nil {
+	if ended.Status != JobStatusCompleted || ended.Amount != 298 || ended.PaidAt != nil {
 		t.Fatalf("short wallet: %s ₹%.2f paid=%v", ended.Status, ended.Amount, ended.PaidAt)
 	}
 	if active, _ := e.svc.GetActiveJobForCandidate(e.ctx, worker); active != nil {
@@ -542,14 +542,14 @@ func TestGigPaidLaterWhenWalletShort(t *testing.T) {
 	}
 
 	// Topped up: Close pays it
-	e.fund(t, hirer, 100)
+	e.fund(t, hirer, 160)
 	closed, err := e.svc.CloseSpotJob(e.ctx, hirer, job.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ww, _ := e.wallet.GetWalletSummary(e.ctx, worker.Hex())
 	hw, _ := e.wallet.GetWalletSummary(e.ctx, hirer.Hex())
-	if closed.Status != JobStatusClosed || ww.EarningsBalance != 198 || hw.MainBalance != 12 {
+	if closed.Status != JobStatusClosed || ww.EarningsBalance != 298 || hw.MainBalance != 12 {
 		t.Fatalf("after paying: %s worker ₹%.2f hirer ₹%.2f", closed.Status, ww.EarningsBalance, hw.MainBalance)
 	}
 

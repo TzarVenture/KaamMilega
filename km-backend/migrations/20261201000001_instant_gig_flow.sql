@@ -16,12 +16,13 @@ CREATE TABLE app.instant_services (
 CREATE TRIGGER instant_services_touch_updated_at BEFORE UPDATE ON app.instant_services
     FOR EACH ROW EXECUTE FUNCTION app.touch_updated_at();
 
--- Urban Company Insta Help's household services at its listed ₹99 an hour
+-- Household services at ₹149 an hour: about 2.2 times the Maharashtra minimum wage (₹68 an
+-- hour, unskilled, Zone I, Jul-Dec 2026) and in line with Insta Help partner pay (₹150-180)
 INSERT INTO app.instant_services (code, name, description, hourly_rate_paise, sort_order) VALUES
-    ('house_cleaning', 'House cleaning', 'Sweeping, mopping, dusting and tidying', 9900, 1),
-    ('dishwashing', 'Dishwashing', 'Washing and drying dishes, cleaning the sink', 9900, 2),
-    ('laundry_ironing', 'Laundry and ironing', 'Washing, drying, folding and ironing clothes', 9900, 3),
-    ('kitchen_prep', 'Kitchen prep', 'Cutting, chopping and meal preparation help', 9900, 4);
+    ('house_cleaning', 'House cleaning', 'Sweeping, mopping, dusting and tidying', 14900, 1),
+    ('dishwashing', 'Dishwashing', 'Washing and drying dishes, cleaning the sink', 14900, 2),
+    ('laundry_ironing', 'Laundry and ironing', 'Washing, drying, folding and ironing clothes', 14900, 3),
+    ('kitchen_prep', 'Kitchen prep', 'Cutting, chopping and meal preparation help', 14900, 4);
 
 -- The gig itself: codes, times, the amount billed and paid, and the hirer's rating
 ALTER TABLE app.instant_jobs
