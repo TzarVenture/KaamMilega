@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"log"
 	"math"
 	"math/big"
 	"strings"
@@ -25,16 +26,16 @@ import (
 
 var (
 	ErrPassRequired       = apperr.New("PASS_REQUIRED", "an active InstantPass (₹99) is required to go Free Now and receive dispatches")
-	ErrPassQuotaExhausted = apperr.New("PASS_QUOTA_EXHAUSTED", "your InstantPass has no gig credits left. Buy a new pass to accept more gigs")
+	ErrPassQuotaExhausted = apperr.New("PASS_QUOTA_EXHAUSTED", "your InstantPass has no kaam credits left. Buy a new pass to accept more kaam")
 	ErrPassUsed           = apperr.New("PASS_USED", "this InstantPass has been used, so it can't be refunded")
 	ErrPassRefundTooLate  = apperr.New("PASS_REFUND_WINDOW_CLOSED", "an InstantPass can only be refunded within 24 hours of buying it")
 	ErrJobNotFound        = apperr.New("INSTANT_JOB_NOT_FOUND", "instant job not found")
 	ErrUnauthorizedJob    = apperr.New("INSTANT_JOB_FORBIDDEN", "unauthorized access to this instant job")
-	ErrJobNotCompleted    = apperr.New("INSTANT_JOB_NOT_COMPLETED", "this gig must be completed before it can be closed")
-	ErrJobWrongState      = apperr.New("INSTANT_JOB_WRONG_STATE", "this gig can't be changed at its current stage")
+	ErrJobNotCompleted    = apperr.New("INSTANT_JOB_NOT_COMPLETED", "this booking must be finished before it can be closed")
+	ErrJobWrongState      = apperr.New("INSTANT_JOB_WRONG_STATE", "this can't be changed at its current stage")
 	ErrSelfClaim          = apperr.New("INSTANT_JOB_SELF_CLAIM", "you can't accept a job you posted")
-	ErrGigUnavailable     = apperr.New("GIG_UNAVAILABLE", "this gig has already been claimed by another candidate or has expired")
-	ErrAlreadyOnGig       = apperr.New("INSTANT_ALREADY_ON_GIG", "finish your current gig before taking another one")
+	ErrGigUnavailable     = apperr.New("GIG_UNAVAILABLE", "this kaam has already been taken by another worker or has expired")
+	ErrAlreadyOnGig       = apperr.New("INSTANT_ALREADY_ON_GIG", "finish your current kaam before taking another one")
 	ErrOpenJobExists      = apperr.New("INSTANT_OPEN_JOB_EXISTS", "you already have an open spot job. Close or cancel it first")
 	ErrInvalidLocation    = apperr.New("INSTANT_LOCATION_INVALID", "share a valid location")
 	ErrSkillRequired      = apperr.New("INSTANT_SKILL_REQUIRED", "choose a skill")
@@ -50,7 +51,6 @@ const (
 	maxNotesLength     = 1000
 	defaultRadiusKm    = 5.0
 	maxRadiusKm        = 10.0
-	broadcastWindow    = 3 * time.Minute
 	radarCandidatesMax = 30
 )
 
@@ -78,6 +78,9 @@ type InstantWorkService interface {
 	ListServices(ctx context.Context) ([]InstantService, error)
 	CloseSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
 	CancelSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
+	// One-at-a-time offers (offer_queue.go)
+	DeclineOffer(ctx context.Context, workerID, jobID primitive.ObjectID) error
+	AdvanceOffers(ctx context.Context) (int, error)
 }
 
 type InstantWorkServiceImpl struct {
@@ -201,6 +204,9 @@ func (s *InstantWorkServiceImpl) GetCandidateStatus(ctx context.Context, userID 
 			resp.LastPingAt = &worker.LastPingAt
 		}
 	}
+	if resp.CurrentOffer, err = s.liveOfferFor(ctx, userID); err != nil {
+		return nil, err
+	}
 	return resp, nil
 }
 
@@ -209,6 +215,11 @@ func (s *InstantWorkServiceImpl) ToggleAvailability(ctx context.Context, userID 
 	if !req.IsFreeNow {
 		if err := s.repo.SetWorkerFreeNow(ctx, userID, false); err != nil {
 			return nil, err
+		}
+		// A worker who stops being free passes on the booking offered to them, so the next
+		// worker gets it now instead of after 60 seconds
+		if offer, err := s.repo.LiveOfferForWorker(ctx, userID); err == nil && offer != nil {
+			_ = s.DeclineOffer(ctx, userID, offer.ID)
 		}
 		worker, err := s.repo.GetWorkerByUserID(ctx, userID)
 		if err != nil {
@@ -408,12 +419,20 @@ func (s *InstantWorkServiceImpl) CreateSpotJob(ctx context.Context, recruiterID 
 		RequiredWorkers: req.RequiredWorkers,
 		Notes:           req.Notes,
 		Status:          JobStatusDispatching,
-		ExpiresAt:       now.Add(broadcastWindow),
+		ExpiresAt:       now.Add(bookingWindow),
+		OfferMode:       offerModeQueue,
+		SearchRadiusM:   int(radiusOrDefault(req.RadiusKm) * 1000),
 	}
 	if err := s.repo.CreateJob(ctx, job); err != nil {
 		return nil, err
 	}
-	s.alertNearbyWorkers(job, req.RadiusKm)
+	// Offer it to the first worker now; if this fails, the background worker does it within seconds
+	if err := s.offerNext(ctx, job.ID); err != nil {
+		log.Printf("instant work: first offer for %s: %v", job.ID.Hex(), err)
+	}
+	if fresh, err := s.repo.GetJobByID(ctx, job.ID); err == nil && fresh != nil {
+		return fresh, nil
+	}
 	return job, nil
 }
 
@@ -464,6 +483,9 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 		if claimed, err = s.repo.ClaimJobAtomic(ctx, jobID, candidateID, name, mobile); err != nil {
 			return err
 		}
+		if err := s.repo.CloseOffer(ctx, jobID, candidateID, "accepted"); err != nil {
+			return err
+		}
 		if err := s.repo.SyncWorkerPass(ctx, candidateID, pass.QuotaRemaining, pass.ExpiresAt); err != nil {
 			return err
 		}
@@ -479,8 +501,8 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 		ActorName: name,
 		Type:      "instant_job_claimed",
 		Category:  notification.CategoryJobs,
-		Title:     "Spot gig accepted",
-		Message:   fmt.Sprintf("%s accepted your %s gig at %s", name, claimed.Skill, claimed.Address),
+		Title:     "Booking accepted",
+		Message:   fmt.Sprintf("%s accepted your %s booking at %s", name, s.skillLabel(ctx, claimed.Skill), claimed.Address),
 		Link:      "/instant-milega?mode=hire",
 		Metadata:  map[string]interface{}{"job_id": jobID.Hex(), "skill": claimed.Skill},
 	})

@@ -6,7 +6,7 @@ import { ArrowRightIcon, BriefcaseIcon, CoffeeIcon, EnvelopeSimpleIcon, Graduati
 
 export const metadata = {
   title: 'Careers at KaamMilega™ | Join Our Mission',
-  description: "Join the team revolutionizing blue-collar and vocational employment in India with direct connections, InstantMilega rapid gigs, and zero brokerage.",
+  description: "Join the team revolutionizing blue-collar and vocational employment in India with direct connections, InstantMilega same-day kaam, and zero brokerage.",
 };
 
 export default function CareerPage() {

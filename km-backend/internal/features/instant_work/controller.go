@@ -61,7 +61,7 @@ func fail(c *fiber.Ctx, err error) error {
 		status = fiber.StatusForbidden
 	case errors.Is(err, ErrGigUnavailable), errors.Is(err, ErrAlreadyOnGig), errors.Is(err, ErrOpenJobExists),
 		errors.Is(err, ErrJobWrongState), errors.Is(err, ErrJobNotCompleted), errors.Is(err, ErrPassAlreadyActive),
-		errors.Is(err, ErrSelfClaim), errors.Is(err, ErrAlreadyRated):
+		errors.Is(err, ErrSelfClaim), errors.Is(err, ErrAlreadyRated), errors.Is(err, ErrOfferGone):
 		status = fiber.StatusConflict
 	case errors.Is(err, maps.ErrUnavailable), errors.Is(err, maps.ErrDailyLimit), errors.Is(err, maps.ErrDisabled):
 		status = fiber.StatusServiceUnavailable
@@ -441,6 +441,22 @@ func (ctrl *InstantWorkController) ListServices(c *fiber.Ctx) error {
 		return fail(c, err)
 	}
 	return c.JSON(fiber.Map{"services": list})
+}
+
+// DeclineOffer is the worker turning down the booking offered to them; it goes to the next worker
+func (ctrl *InstantWorkController) DeclineOffer(c *fiber.Ctx) error {
+	workerID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	jobID, err := jobIDParam(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	if err := ctrl.service.DeclineOffer(c.Context(), workerID, jobID); err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(fiber.Map{"declined": true})
 }
 
 // StartJob is the worker entering the hirer's start code on arrival

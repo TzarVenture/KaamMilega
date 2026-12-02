@@ -166,13 +166,14 @@ func TestRateLimitsRules(t *testing.T) {
 
 	// Rows for billed Google calls match the real routes
 	for name, path := range map[string]string{
-		"maps-search": "/api/maps/autocomplete",
-		"maps-lookup": "/api/maps/place/ChIJD3Zj-9PJ5zsRPXoYeDzhiNw",
-		"maps-route":  "/api/maps/route",
-		"maps-day":    "/api/maps/place/ChIJD3Zj-9PJ5zsRPXoYeDzhiNw",
-		"radar":       "/api/instant-work/recruiter/radar",
-		"radar-day":   "/api/instant-work/recruiter/radar",
-		"gig-code":    "/api/instant-work/jobs/6566c2f1a1b2c3d4e5f60718/start",
+		"maps-search":   "/api/maps/autocomplete",
+		"maps-lookup":   "/api/maps/place/ChIJD3Zj-9PJ5zsRPXoYeDzhiNw",
+		"maps-route":    "/api/maps/route",
+		"maps-day":      "/api/maps/place/ChIJD3Zj-9PJ5zsRPXoYeDzhiNw",
+		"radar":         "/api/instant-work/recruiter/radar",
+		"radar-day":     "/api/instant-work/recruiter/radar",
+		"gig-code":      "/api/instant-work/jobs/6566c2f1a1b2c3d4e5f60718/start",
+		"offer-decline": "/api/instant-work/jobs/6566c2f1a1b2c3d4e5f60718/decline",
 	} {
 		if !anyRule(name).path.MatchString(path) {
 			t.Fatalf("%s doesn't match %s", name, path)

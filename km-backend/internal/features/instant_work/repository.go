@@ -62,6 +62,18 @@ type InstantWorkRepository interface {
 	MarkJobPaid(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error)
 	RateJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, rating int, comment string) (*InstantJob, error)
 	RefreshWorkerRating(ctx context.Context, userID primitive.ObjectID) error
+
+	// One-at-a-time offers (offer_repository.go)
+	DueQueuedJobs(ctx context.Context, limit int) ([]primitive.ObjectID, error)
+	LockQueuedJob(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error)
+	NextOfferWorker(ctx context.Context, job *InstantJob) (*NearbyCandidateResult, error)
+	MakeOffer(ctx context.Context, jobID, workerID primitive.ObjectID, expiresAt time.Time) (*InstantJob, error)
+	CloseOffer(ctx context.Context, jobID, workerID primitive.ObjectID, outcome string) error
+	ClearOffer(ctx context.Context, jobID primitive.ObjectID) error
+	DeclineOffer(ctx context.Context, jobID, workerID primitive.ObjectID) (*InstantJob, error)
+	OpenJob(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error)
+	LiveOfferForWorker(ctx context.Context, workerID primitive.ObjectID) (*InstantJob, error)
+	DeclinedWorkers(ctx context.Context, jobID primitive.ObjectID) (map[primitive.ObjectID]bool, error)
 }
 
 // InstantWorkRepositoryImpl keeps workers, passes and gigs in Postgres. Locations are PostGIS
@@ -74,7 +86,9 @@ func NewInstantWorkRepository(pg *database.PostgresDB) InstantWorkRepository {
 	return &InstantWorkRepositoryImpl{pg: pg.DB}
 }
 
-func (r *InstantWorkRepositoryImpl) conn(ctx context.Context) *gorm.DB { return database.Conn(ctx, r.pg) }
+func (r *InstantWorkRepositoryImpl) conn(ctx context.Context) *gorm.DB {
+	return database.Conn(ctx, r.pg)
+}
 
 // EnsureIndexes is a no-op: the indexes (including the one-current-pass rule and the location
 // indexes) are created by the migrations.
@@ -468,13 +482,19 @@ type jobRow struct {
 	Rating          *int
 	RatingComment   string
 	RatedAt         *time.Time
+	OfferMode       string
+	OfferedTo       *string
+	OfferExpiresAt  *time.Time
+	OffersMade      int
+	SearchRadiusM   int
 }
 
 const jobColumns = `id, recruiter_id, recruiter_name, recruiter_mobile, company_name, skill,
 	ST_X(location::geometry) AS lng, ST_Y(location::geometry) AS lat, address, pay_rate_paise, rate_type, duration_hours,
 	required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, matched_at, completed_at, closed_at,
 	cancelled_at, expires_at, created_at, updated_at, start_code, end_code, started_at, ended_at, billed_minutes,
-	amount_paise, paid_at, rating, rating_comment, rated_at`
+	amount_paise, paid_at, rating, rating_comment, rated_at, offer_mode, offered_to, offer_expires_at, offers_made,
+	search_radius_m`
 
 func (j jobRow) toDomain() *InstantJob {
 	out := &InstantJob{
@@ -520,6 +540,12 @@ func (j jobRow) toDomain() *InstantJob {
 		out.Rating = *j.Rating
 	}
 	out.RatingComment = j.RatingComment
+	out.OfferMode, out.OffersMade, out.SearchRadiusM = j.OfferMode, j.OffersMade, j.SearchRadiusM
+	if j.OfferedTo != nil {
+		id := database.OID(*j.OfferedTo)
+		out.OfferedTo = &id
+		out.OfferExpiresAt = j.OfferExpiresAt
+	}
 	return out
 }
 
@@ -549,23 +575,27 @@ func (r *InstantWorkRepositoryImpl) CreateJob(ctx context.Context, job *InstantJ
 	return r.conn(ctx).Exec(`INSERT INTO instant_jobs
 		(id, recruiter_id, recruiter_name, recruiter_mobile, company_name, skill, location, address, pay_rate_paise, rate_type,
 		 duration_hours, required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, expires_at,
-		 created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 created_at, updated_at, offer_mode, search_radius_m)
+		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		job.ID.Hex(), job.RecruiterID.Hex(), job.RecruiterName, nullable(job.RecruiterMobile), job.CompanyName, job.Skill,
 		lng, lat, job.Address, money.ToPaise(job.PayRate), job.RateType, job.DurationHours, job.RequiredWorkers, job.Notes,
-		string(job.Status), candidate, nullable(job.CandidateName), nullable(job.CandidateMobile), job.ExpiresAt, now, now).Error
+		string(job.Status), candidate, nullable(job.CandidateName), nullable(job.CandidateMobile), job.ExpiresAt, now, now,
+		offerModeOrOpen(job.OfferMode), radiusMetres(job.SearchRadiusM)).Error
 }
 
 func (r *InstantWorkRepositoryImpl) GetJobByID(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error) {
 	return r.jobQuery(ctx, `SELECT `+jobColumns+` FROM instant_jobs WHERE id = ?`, jobID.Hex())
 }
 
-// FindNearbyJobsForWorker lists open jobs near the worker, newest first, leaving out the worker's own
-func (r *InstantWorkRepositoryImpl) FindNearbyJobsForWorker(ctx context.Context, lng, lat float64, radiusMeters float64, skill string, excludeRecruiter primitive.ObjectID) ([]InstantJob, error) {
+// FindNearbyJobsForWorker lists open jobs near the worker, newest first, leaving out the worker's
+// own. A booking still being offered one worker at a time shows only to the worker holding the
+// live offer.
+func (r *InstantWorkRepositoryImpl) FindNearbyJobsForWorker(ctx context.Context, lng, lat float64, radiusMeters float64, skill string, workerID primitive.ObjectID) ([]InstantJob, error) {
 	q := `SELECT ` + jobColumns + `, ST_Distance(location, ` + point + `) AS distance_meters
 		FROM instant_jobs
-		WHERE status = ? AND expires_at > now() AND recruiter_id <> ? AND ST_DWithin(location, ` + point + `, ?)`
-	args := []interface{}{lng, lat, string(JobStatusDispatching), excludeRecruiter.Hex(), lng, lat, radiusMeters}
+		WHERE status = ? AND expires_at > now() AND recruiter_id <> ? AND ST_DWithin(location, ` + point + `, ?)
+		  AND ` + offerVisibleTo
+	args := []interface{}{lng, lat, string(JobStatusDispatching), workerID.Hex(), lng, lat, radiusMeters, workerID.Hex()}
 	if skill != "" && skill != "all" {
 		q += ` AND lower(skill) = lower(?)`
 		args = append(args, skill)
@@ -615,14 +645,17 @@ func (r *InstantWorkRepositoryImpl) moveJob(ctx context.Context, set, where stri
 	return job, nil
 }
 
-// ClaimJobAtomic gives an open job to the worker. Only one claim can win.
+// ClaimJobAtomic gives an open job to the worker. Only one claim can win. While a booking is
+// offered one worker at a time, only the worker holding the live offer can take it, so this one
+// UPDATE also settles a worker accepting just as their 60 seconds run out.
 func (r *InstantWorkRepositoryImpl) ClaimJobAtomic(ctx context.Context, jobID primitive.ObjectID, candidateID primitive.ObjectID, candidateName string, candidateMobile string) (*InstantJob, error) {
 	return r.moveJob(ctx,
-		`status = ?, candidate_id = ?, candidate_name = ?, candidate_mobile = ?, matched_at = now(), start_code = ?`,
-		`id = ? AND status = ? AND expires_at > now() AND recruiter_id <> ?`,
+		`status = ?, candidate_id = ?, candidate_name = ?, candidate_mobile = ?, matched_at = now(), start_code = ?,
+		 offered_to = NULL, offer_expires_at = NULL`,
+		`id = ? AND status = ? AND expires_at > now() AND recruiter_id <> ? AND `+offerVisibleTo,
 		ErrGigUnavailable,
 		string(JobStatusAccepted), candidateID.Hex(), nullable(candidateName), nullable(candidateMobile), newGigCode(),
-		jobID.Hex(), string(JobStatusDispatching), candidateID.Hex())
+		jobID.Hex(), string(JobStatusDispatching), candidateID.Hex(), candidateID.Hex())
 }
 
 // CompleteJob is the worker marking their accepted job as done
@@ -639,6 +672,12 @@ func (r *InstantWorkRepositoryImpl) CloseJob(ctx context.Context, jobID, recruit
 
 // CancelJob is the hirer withdrawing a job before any worker accepts it
 func (r *InstantWorkRepositoryImpl) CancelJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error) {
-	return r.moveJob(ctx, `status = ?, cancelled_at = now()`, `id = ? AND recruiter_id = ? AND status = ?`, ErrJobWrongState,
+	job, err := r.moveJob(ctx, `status = ?, cancelled_at = now(), offered_to = NULL, offer_expires_at = NULL`,
+		`id = ? AND recruiter_id = ? AND status = ?`, ErrJobWrongState,
 		string(JobStatusCancelled), jobID.Hex(), recruiterID.Hex(), string(JobStatusDispatching))
+	if err == nil {
+		err = r.conn(ctx).Exec(`UPDATE instant_job_offers SET outcome = 'withdrawn', decided_at = now()
+			WHERE job_id = ? AND outcome = 'pending'`, jobID.Hex()).Error
+	}
+	return job, err
 }
