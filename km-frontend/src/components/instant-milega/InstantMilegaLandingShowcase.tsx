@@ -1,121 +1,152 @@
-'use client';
-
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import type { Icon } from '@phosphor-icons/react';
 import {
-    AirplaneTiltIcon,
-    BellRingingIcon,
-    BuildingOfficeIcon,
     CaretDownIcon,
     ChatsCircleIcon,
-    CheckIcon,
-    IdentificationCardIcon,
-    MapPinAreaIcon,
+    CheckCircleIcon,
+    ClockIcon,
     MapTrifoldIcon,
-    PackageIcon,
     PasswordIcon,
     PhoneCallIcon,
-    ReceiptIcon,
     ShieldCheckIcon,
-    ShoppingBagIcon,
     StarIcon,
-    StorefrontIcon,
-    TimerIcon,
-    ToggleRightIcon,
     WalletIcon,
-    WarehouseIcon,
-    WrenchIcon,
-} from '@phosphor-icons/react';
+} from '@phosphor-icons/react/dist/ssr';
+import type { Icon } from '@phosphor-icons/react';
 import { AppNotifyForm, AppQrCode, StoreBadges, type AppInterest } from '@/components/km/AppDownload';
-import { LOCALES, LOCALE_NAMES } from '@/i18n/config';
-import { CodesArt, LiveTrackingArt, WorkAlertArt } from './InstantMilegaArt';
-import PageHero, { HeroAccent } from '@/components/km/PageHero';
+import { anekFamily } from '@/app/(common)/instant-milega/fonts';
+import { WorkAlertArt } from './InstantMilegaArt';
+import BookingPhone from './BookingPhone';
+import PlayWhenVisible from './PlayWhenVisible';
+import { SERVICE_ART } from './ServiceArt';
 
 // InstantMilega runs in the KaamMilega mobile app only (it needs live location and tracking). This
-// page introduces it and gets people to the app: "Coming soon" + notify-me until the store links
-// are set (config/appLinks.ts), then store badges and a QR code.
-// Facts on this page come from the client's answers (docs/client_queries_full_qa.md); the text is
-// in messages/<locale>.json under "instantMilega".
+// page says what it is, what it costs and how it works, and gets people to the app: "Coming soon"
+// + notify-me until the store links are set (config/appLinks.ts), then store badges and a QR code.
+//
+// Layout: one 1200px container and one heading pattern (SectionHead) for every section, so all
+// headings start on the same line. The hero speaks to whoever arrived (?mode=work from the worker
+// links, hirers otherwise) and links to the other side's section.
+// Words: hirers see "booking", workers see "kaam"; never "gig". Text is in
+// messages/<locale>.json under "instantMilega".
 
-// Icons per item; the item key picks its title and text from the messages
-const STEPS: Record<AppInterest, [string, Icon][]> = {
-    hire: [
-        ['choose', MapPinAreaIcon],
-        ['match', StarIcon],
-        ['start', PasswordIcon],
-        ['finish', ReceiptIcon],
-    ],
-    work: [
-        ['verify', IdentificationCardIcon],
-        ['free', ToggleRightIcon],
-        ['accept', TimerIcon],
-        ['paid', WalletIcon],
-    ],
+// Hourly rates in rupees. Keep in step with app.instant_services (migration 20261202000002).
+const RATES = {
+    house_cleaning: 149,
+    dishwashing: 119,
+    laundry_ironing: 129,
+    kitchen_prep: 169,
+} as const;
+type Service = keyof typeof RATES;
+const SERVICES: Service[] = ['house_cleaning', 'dishwashing', 'laundry_ironing', 'kitchen_prep'];
+const LOWEST = Math.min(...Object.values(RATES));
+const HIGHEST = Math.max(...Object.values(RATES));
+
+// Card panel tints: soft, one per service, so the four illustrations read as a set
+const TINTS: Record<Service, string> = {
+    house_cleaning: 'bg-sky-50',
+    dishwashing: 'bg-emerald-50',
+    laundry_ironing: 'bg-violet-50',
+    kitchen_prep: 'bg-amber-50',
 };
 
-// Launch services chosen by the client (Q24)
-const SERVICES: [string, Icon][] = [
-    ['plumber', WrenchIcon],
-    ['warehouse', WarehouseIcon],
-    ['loader', PackageIcon],
-    ['officeBoy', BuildingOfficeIcon],
-    ['retail', StorefrontIcon],
-    ['airport', AirplaneTiltIcon],
-    ['mall', ShoppingBagIcon],
-];
-
-const MAP_POINTS: [string, Icon][] = [
-    ['live', MapTrifoldIcon],
-    ['eta', TimerIcon],
-    ['call', PhoneCallIcon],
-    ['alerts', BellRingingIcon],
-];
-
-const TRUST: [string, Icon][] = [
+const HERO_TRUST: [string, Icon][] = [
     ['verified', ShieldCheckIcon],
-    ['support', ChatsCircleIcon],
-    ['rating', StarIcon],
-    ['paid', ReceiptIcon],
+    ['codes', PasswordIcon],
+    ['payAfter', WalletIcon],
 ];
 
-const PASS_POINTS = ['limit', 'covers', 'counts', 'refund'];
+const HIRE_STEPS = ['book', 'accept', 'start', 'finish'] as const;
+const WORK_STEPS = ['verify', 'pass', 'free', 'paid'] as const;
 
-const FAQ = ['whyApp', 'launch', 'cost', 'noAccept', 'cancel', 'parts', 'oneAccount'];
+const SAFETY: [string, Icon][] = [
+    ['verified', ShieldCheckIcon],
+    ['codes', PasswordIcon],
+    ['map', MapTrifoldIcon],
+    ['call', PhoneCallIcon],
+    ['rating', StarIcon],
+    ['support', ChatsCircleIcon],
+];
 
-// App screenshots go here once the app team shares them ({ src, alt }); the section stays hidden
-// while the list is empty.
-const APP_SCREENS: { src: string; alt: string }[] = [];
+const PASS_POINTS = ['limit', 'covers', 'lapse', 'refund'] as const;
+const FAQ = ['whyApp', 'launch', 'cost', 'pay', 'noAccept', 'cancel', 'parts', 'oneAccount'] as const;
 
-function ModeSwitch({ mode, onChange }: { mode: AppInterest; onChange: (m: AppInterest) => void }) {
-    const t = useTranslations('instantMilega');
+const container = 'max-w-[1200px] mx-auto w-full px-4 sm:px-6 lg:px-8';
+const section = 'py-16 sm:py-24';
+
+function SectionHead({ id, title, text, onDark = false }: { id: string; title: string; text?: string; onDark?: boolean }) {
     return (
-        <div role="radiogroup" aria-label={t('iWantTo')} className="inline-flex p-1 rounded-xl bg-[#0B1F52] border border-[#1E3A8A]">
-            {(['hire', 'work'] as const).map((value) => (
-                <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === value}
-                    onClick={() => onChange(value)}
-                    className={`px-5 h-10 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-                        mode === value ? 'bg-white text-[#071A4D]' : 'text-white/80 hover:text-white'
-                    }`}
-                >
-                    {t(value)}
-                </button>
-            ))}
+        <div className="max-w-2xl">
+            <h2 id={id} className={`text-[2rem] sm:text-[2.5rem] font-bold tracking-tight leading-[1.1] ${onDark ? 'text-white' : 'text-km-heading'}`}>
+                {title}
+            </h2>
+            {text && <p className={`mt-3 text-lg leading-relaxed ${onDark ? 'text-white/75' : 'text-km-text-secondary'}`}>{text}</p>}
         </div>
     );
 }
 
-function SectionHeading({ id, title, text }: { id: string; title: string; text?: string }) {
+/** Hero photo: the worker on a navy panel, with two app cards that show what happens next */
+function HeroVisual() {
+    const t = useTranslations('instantMilega');
     return (
-        <div className="max-w-2xl">
-            <h2 id={id} className="text-2xl sm:text-3xl font-bold text-km-heading tracking-tight">{title}</h2>
-            {text && <p className="mt-2 text-base text-km-text-secondary">{text}</p>}
+        <div className="relative mx-auto w-full max-w-[520px] aspect-[5/6]">
+            <div className="absolute inset-x-0 bottom-0 top-[14%] rounded-[36px] bg-[#FF6B00]" aria-hidden="true" />
+            <img
+                src="/asset/hero/instantMilega-hero-person.png"
+                alt={t('hero.photoAlt')}
+                className="absolute bottom-0 left-1/2 -translate-x-1/2 h-full w-auto max-w-none object-contain object-bottom"
+            />
+            {/* Floating app cards (light islands so they read as the app in both themes) */}
+            <div className="km-on-light absolute left-0 sm:-left-16 lg:-left-20 bottom-[24%] w-[220px] rounded-2xl bg-white p-4 shadow-[0_18px_40px_-18px_rgba(7,26,77,0.45)]">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                    <CheckCircleIcon size={16} weight="fill" aria-hidden="true" />
+                    {t('phone.accepted')}
+                </p>
+                <p className="mt-1 text-xl font-bold text-[#071A4D]">{t('phone.arriving')}</p>
+                <p className="mt-0.5 flex items-center gap-1 text-sm text-km-text-secondary">
+                    <StarIcon size={14} weight="fill" className="text-amber-500" aria-hidden="true" />
+                    {t('phone.worker')}, {t('phone.workerMeta')}
+                </p>
+            </div>
+            <div className="km-on-light absolute right-0 sm:-right-4 bottom-[6%] rounded-2xl bg-white p-4 shadow-[0_18px_40px_-18px_rgba(7,26,77,0.45)]">
+                <p className="text-xs font-medium text-km-text-secondary">{t('phone.startCode')}</p>
+                <p className="mt-1.5 flex gap-1.5" aria-label="4821">
+                    {['4', '8', '2', '1'].map((d, i) => (
+                        <span key={i} className="grid place-items-center w-9 h-11 rounded-lg border border-km-border text-lg font-bold text-[#071A4D] tabular-nums">
+                            {d}
+                        </span>
+                    ))}
+                </p>
+            </div>
         </div>
+    );
+}
+
+/** Numbered steps, stacked with a connecting line. The content is a real sequence. */
+function Steps({ ns, keys, onDark = false }: { ns: string; keys: readonly string[]; onDark?: boolean }) {
+    const t = useTranslations(ns);
+    return (
+        <ol className="space-y-8">
+            {keys.map((key, i) => (
+                <li key={key} className="relative flex gap-5">
+                    {i < keys.length - 1 && (
+                        <span aria-hidden="true" className={`absolute left-5 top-12 -bottom-6 w-px ${onDark ? 'bg-white/20' : 'bg-km-border'}`} />
+                    )}
+                    <span
+                        className={`relative grid place-items-center w-10 h-10 shrink-0 rounded-full text-base font-bold tabular-nums ${
+                            onDark ? 'bg-white text-[#071A4D]' : 'bg-[#071A4D] text-white dark:bg-white dark:text-[#071A4D]'
+                        }`}
+                    >
+                        {i + 1}
+                    </span>
+                    <div className="pt-1.5">
+                        <h3 className={`text-xl font-semibold ${onDark ? 'text-white' : 'text-km-text-primary'}`}>{t(`${key}.title`)}</h3>
+                        <p className={`mt-1 text-base leading-relaxed ${onDark ? 'text-white/75' : 'text-km-text-secondary'}`}>{t(`${key}.text`)}</p>
+                    </div>
+                </li>
+            ))}
+        </ol>
     );
 }
 
@@ -127,199 +158,190 @@ interface Props {
 
 export default function InstantMilegaLandingShowcase({ initialMode, trade }: Props) {
     const t = useTranslations('instantMilega');
-    const [mode, setMode] = useState<AppInterest>(initialMode);
-    const isHire = mode === 'hire';
+    const isHire = initialMode === 'hire';
 
     return (
-        <div className="flex flex-col bg-km-surface font-sans antialiased">
-            {/* Hero */}
+        <div className="flex flex-col bg-km-surface-card antialiased" style={{ fontFamily: anekFamily }}>
             {/* ─── Hero ─── */}
-            <PageHero
-                brand={
-                    <div className="flex items-end gap-2.5">
-                        <img src="/instantMilega-logo-icon.png" alt="" className="h-10 sm:h-11 w-auto" />
-                        <img src="/instantMilega-logo-text.png" alt="InstantMilega" className="h-7 sm:h-8 w-auto mb-0.5" />
-                    </div>
-                }
-                title={t.rich(isHire ? 'hero.titleHire' : 'hero.titleWork', { accent: (chunks) => <HeroAccent>{chunks}</HeroAccent> })}
-                description={t(isHire ? 'hero.textHire' : 'hero.textWork')}
-                art={{ src: '/instantMilega-page-hero-art.png', alt: t('hero.imageAlt'), wide: true }}
-            >
-                <ModeSwitch mode={mode} onChange={setMode} />
-                <div className="mt-5">
-                    <AppNotifyForm interest={mode} trade={isHire ? undefined : trade} tone="onDark" id="hero-notify-mobile" />
-                </div>
-                <div className="mt-5 flex flex-wrap items-center gap-5">
-                    <StoreBadges tone="onDark" />
-                    <AppQrCode tone="onDark" />
-                </div>
-            </PageHero>
-
-            <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-16 sm:space-y-24">
-                {/* How it works (follows the Hire / Work switch) */}
-                <section aria-labelledby="how-title">
-                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                        <div className="max-w-2xl">
-                            <h2 id="how-title" className="text-2xl sm:text-3xl font-bold text-km-heading tracking-tight">
-                                {t(isHire ? 'how.titleHire' : 'how.titleWork')}
-                            </h2>
-                            <p className="mt-2 text-base text-km-text-secondary">{t(isHire ? 'how.textHire' : 'how.textWork')}</p>
+            <section className="border-b border-km-border-subtle">
+                <div className={`${container} grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center pt-10 pb-16 sm:pt-16 sm:pb-20`}>
+                    <div className="lg:col-span-6">
+                        <img src="/instantMilega-logo.png" alt="InstantMilega" className="h-8 w-auto dark:hidden" />
+                        <div className="hidden dark:flex items-end gap-2">
+                            <img src="/instantMilega-logo-icon.png" alt="" className="h-7 w-auto" />
+                            <img src="/instantMilega-logo-text.png" alt="InstantMilega" className="h-5 w-auto mb-0.5" />
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => setMode(isHire ? 'work' : 'hire')}
-                            className="self-start sm:self-auto text-sm font-semibold text-km-link hover:underline cursor-pointer"
-                        >
-                            {t(isHire ? 'how.toWork' : 'how.toHire')}
-                        </button>
-                    </div>
-                    <ol className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {STEPS[mode].map(([key, Icon], i) => (
-                            <li key={key} className="bg-km-surface-card rounded-2xl border border-km-border p-6">
-                                <Icon size={36} weight="duotone" className="text-km-instant" aria-hidden="true" />
-                                <p className="mt-4 text-sm font-medium text-km-text-secondary">{t('how.step', { n: i + 1 })}</p>
-                                <h3 className="mt-1 text-lg font-semibold text-km-text-primary">{t(`steps.${mode}.${key}.title`)}</h3>
-                                <p className="mt-1.5 text-sm text-km-text-secondary leading-relaxed">{t(`steps.${mode}.${key}.text`)}</p>
-                            </li>
-                        ))}
-                    </ol>
-                </section>
 
-                {/* The 120-second alert and the two codes */}
-                <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {([
-                        ['alert', WorkAlertArt],
-                        ['codes', CodesArt],
-                    ] as const).map(([key, Art]) => (
-                        <div key={key} className="bg-km-surface-card rounded-3xl border border-km-border p-4 sm:p-6">
-                            <Art />
-                            <h2 className="mt-6 text-xl font-bold text-km-heading tracking-tight">{t(`pair.${key}.title`)}</h2>
-                            <p className="mt-1.5 text-base text-km-text-secondary">{t(`pair.${key}.text`)}</p>
+                        <h1 className="mt-8 text-[2.75rem] sm:text-[3.75rem] font-bold text-km-heading tracking-tight leading-[1.02]">
+                            {t(isHire ? 'hero.titleHire' : 'hero.titleWork')}
+                        </h1>
+                        <p className="mt-5 max-w-[34rem] text-lg sm:text-xl text-km-text-secondary leading-relaxed">
+                            {t(isHire ? 'hero.textHire' : 'hero.textWork')}
+                        </p>
+
+                        <p className="mt-6 flex flex-wrap items-baseline gap-x-2 text-km-text-primary">
+                            <span className="text-base">{t(isHire ? 'hero.from' : 'hero.earn')}</span>
+                            <span className="text-3xl font-bold text-km-heading tabular-nums">
+                                {isHire ? `₹${LOWEST}` : `₹${LOWEST}–${HIGHEST}`}
+                            </span>
+                            <span className="text-base">{t('hero.perHour')}</span>
+                        </p>
+
+                        <div className="mt-8">
+                            <AppNotifyForm interest={initialMode} trade={isHire ? undefined : trade} id="hero-notify-mobile" />
                         </div>
-                    ))}
-                </section>
+                        <div className="mt-4 flex flex-wrap items-center gap-4">
+                            <StoreBadges />
+                            <AppQrCode />
+                        </div>
 
-                {/* Live map */}
-                <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center" aria-labelledby="map-title">
-                    <div className="lg:col-span-7 order-last lg:order-first">
-                        <LiveTrackingArt />
-                    </div>
-                    <div className="lg:col-span-5">
-                        <h2 id="map-title" className="text-2xl sm:text-3xl font-bold text-km-heading tracking-tight">
-                            {t('map.title')}
-                        </h2>
-                        <ul className="mt-6 space-y-5">
-                            {MAP_POINTS.map(([key, Icon]) => (
-                                <li key={key} className="flex items-start gap-4">
-                                    <Icon size={28} weight="duotone" className="text-km-instant shrink-0" aria-hidden="true" />
-                                    <div>
-                                        <h3 className="text-base font-semibold text-km-text-primary">{t(`map.${key}.title`)}</h3>
-                                        <p className="mt-0.5 text-sm text-km-text-secondary">{t(`map.${key}.text`)}</p>
-                                    </div>
+                        <ul className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-km-border-subtle pt-6">
+                            {HERO_TRUST.map(([key, Icon]) => (
+                                <li key={key} className="flex items-center gap-2.5 text-sm font-medium text-km-text-primary">
+                                    <Icon size={22} weight="duotone" className="text-emerald-600 shrink-0" aria-hidden="true" />
+                                    {t(`hero.trust.${key}`)}
                                 </li>
                             ))}
                         </ul>
                     </div>
-                </section>
-
-                {/* Launch services */}
-                <section aria-labelledby="services-title">
-                    <SectionHeading id="services-title" title={t('services.title')} text={t('services.text')} />
-                    <ul className="mt-8 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-                        {SERVICES.map(([key, Icon]) => (
-                            <li
-                                key={key}
-                                className="flex flex-col items-center text-center gap-3 bg-km-surface-card rounded-2xl border border-km-border px-3 py-6"
-                            >
-                                <Icon size={36} weight="duotone" className="text-km-heading" aria-hidden="true" />
-                                <span className="text-sm font-medium text-km-text-primary">{t(`services.${key}`)}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-
-                {/* Trust */}
-                <section aria-labelledby="trust-title">
-                    <h2 id="trust-title" className="text-2xl sm:text-3xl font-bold text-km-heading tracking-tight">
-                        {t('trust.title')}
-                    </h2>
-                    <ul className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-                        {TRUST.map(([key, Icon]) => (
-                            <li key={key}>
-                                <Icon size={28} weight="duotone" className="text-km-instant" aria-hidden="true" />
-                                <h3 className="mt-3 text-base font-semibold text-km-text-primary">{t(`trust.${key}.title`)}</h3>
-                                <p className="mt-1 text-sm text-km-text-secondary leading-relaxed">{t(`trust.${key}.text`)}</p>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-
-                {/* ₹99 pass */}
-                <section
-                    aria-labelledby="pass-title"
-                    className="bg-km-surface-card rounded-3xl border border-km-border p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
-                >
-                    <div className="lg:col-span-5">
-                        <p className="text-5xl font-bold text-km-heading tracking-tight">₹99</p>
-                        <h2 id="pass-title" className="mt-3 text-2xl font-bold text-km-heading tracking-tight">
-                            {t('pass.title')}
-                        </h2>
-                        <p className="mt-2 text-base text-km-text-secondary">{t('pass.text')}</p>
+                    <div className="lg:col-span-6">
+                        <HeroVisual />
                     </div>
-                    <ul className="lg:col-span-7 space-y-4">
-                        {PASS_POINTS.map((key) => (
-                            <li key={key} className="flex items-start gap-3 text-base text-km-text-primary">
-                                <CheckIcon size={18} weight="bold" className="text-emerald-600 shrink-0 mt-1" aria-hidden="true" />
-                                <span>{t(`pass.${key}`)}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
+                </div>
+            </section>
 
-                {/* App screens (filled in once the app team shares them) */}
-                {APP_SCREENS.length > 0 && (
-                    <section aria-labelledby="screens-title">
-                        <SectionHeading id="screens-title" title={t('screens.title')} />
-                        <div className="mt-8 flex gap-4 overflow-x-auto pb-2 snap-x">
-                            {APP_SCREENS.map((s) => (
-                                <img key={s.src} src={s.src} alt={s.alt} className="h-[480px] w-auto rounded-3xl border border-km-border snap-start" />
-                            ))}
+            {/* ─── Services and prices ─── */}
+            <section id="book" aria-labelledby="rates-title" className={`bg-km-surface ${section} scroll-mt-24`}>
+                <div className={container}>
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                        <SectionHead id="rates-title" title={t('rates.title')} text={t('rates.text')} />
+                        <a
+                            href={isHire ? '#kaam' : '#how-title'}
+                            className="shrink-0 text-base font-semibold text-km-link hover:underline underline-offset-4 rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-km-link"
+                        >
+                            {t(isHire ? 'hero.toWork' : 'hero.toHire')}
+                        </a>
+                    </div>
+                    <ul className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                        {SERVICES.map((key) => {
+                            const Art = SERVICE_ART[key];
+                            return (
+                                <li key={key} className="flex flex-row sm:flex-col rounded-3xl bg-km-surface-card border border-km-border overflow-hidden">
+                                    <div className={`km-on-light ${TINTS[key]} w-32 shrink-0 sm:w-auto aspect-square sm:aspect-[4/3] p-3 sm:p-6`}>
+                                        <Art />
+                                    </div>
+                                    <div className="flex flex-1 min-w-0 flex-col p-4 sm:p-5">
+                                        <h3 className="text-xl font-semibold text-km-text-primary">{t(`rates.services.${key}.name`)}</h3>
+                                        <p className="mt-1 text-sm text-km-text-secondary leading-relaxed">{t(`rates.services.${key}.text`)}</p>
+                                        <div className="mt-auto pt-3 sm:pt-4 border-t border-km-border-subtle">
+                                            <p className="text-2xl font-bold text-km-heading tabular-nums">
+                                                ₹{RATES[key]}
+                                                <span className="text-sm font-medium text-km-text-secondary">{t('rates.perHour')}</span>
+                                            </p>
+                                            <p className="mt-1 flex items-center gap-1 text-xs font-medium text-km-text-secondary">
+                                                <ClockIcon size={14} aria-hidden="true" />
+                                                {t('rates.minimum')}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    <div className="mt-8 flex flex-col md:flex-row md:items-center gap-x-8 gap-y-2 text-sm text-km-text-secondary">
+                        <p>{t('rates.billing')}</p>
+                        <p>{t('rates.example')}</p>
+                        <p className="font-medium text-km-text-primary">{t('rates.noFee')}</p>
+                    </div>
+                </div>
+            </section>
+
+            {/* ─── How a booking works ─── */}
+            <section aria-labelledby="how-title" className={section}>
+                <div className={`${container} grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center`}>
+                    <div className="lg:col-span-6 lg:order-2">
+                        <SectionHead id="how-title" title={t('how.title')} text={t('how.text')} />
+                        <div className="mt-10">
+                            <Steps ns="instantMilega.how.steps" keys={HIRE_STEPS} />
                         </div>
-                    </section>
-                )}
-
-                {/* Languages and coverage */}
-                <section aria-labelledby="lang-title" className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                    <div>
-                        <h2 id="lang-title" className="text-2xl font-bold text-km-heading tracking-tight">
-                            {t('languages.title')}
-                        </h2>
-                        <p className="mt-2 text-base text-km-text-secondary">{t('languages.text')}</p>
                     </div>
-                    <ul className="flex flex-wrap gap-x-8 gap-y-3">
-                        {LOCALES.map((locale) => (
-                            <li key={locale} lang={locale} className="text-xl font-semibold text-km-text-primary">
-                                {LOCALE_NAMES[locale]}
+                    <PlayWhenVisible className="lg:col-span-6 lg:order-1 flex justify-center">
+                        <BookingPhone mode="hire" />
+                    </PlayWhenVisible>
+                </div>
+            </section>
+
+            {/* ─── Safety ─── */}
+            <section aria-labelledby="safety-title" className={`bg-km-surface ${section}`}>
+                <div className={container}>
+                    <SectionHead id="safety-title" title={t('safety.title')} />
+                    <ul className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-10">
+                        {SAFETY.map(([key, Icon]) => (
+                            <li key={key}>
+                                <span className="grid place-items-center w-12 h-12 rounded-2xl bg-km-surface-card border border-km-border">
+                                    <Icon size={26} weight="duotone" className="text-km-instant-text" aria-hidden="true" />
+                                </span>
+                                <h3 className="mt-4 text-lg font-semibold text-km-text-primary">{t(`safety.${key}.title`)}</h3>
+                                <p className="mt-1 text-base text-km-text-secondary leading-relaxed">{t(`safety.${key}.text`)}</p>
                             </li>
                         ))}
                     </ul>
-                </section>
+                </div>
+            </section>
 
-                {/* FAQ */}
-                <section aria-labelledby="faq-title" className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            {/* ─── For workers ─── */}
+            <section id="kaam" aria-labelledby="kaam-title" className={`${section} scroll-mt-24`}>
+                <div className={container}>
+                    <div className="rounded-[36px] bg-[#071A4D] text-white px-5 py-12 sm:p-12 lg:p-16">
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10">
+                            <div className="lg:col-span-6">
+                                <p lang="hi" className="text-5xl sm:text-6xl font-bold tracking-tight leading-none text-[#FF8A33]">काम चाहिए?</p>
+                                <div className="mt-6">
+                                    <SectionHead id="kaam-title" title={t('kaam.title')} text={t('kaam.text')} onDark />
+                                </div>
+                                <div className="mt-10">
+                                    <Steps ns="instantMilega.kaam.steps" keys={WORK_STEPS} onDark />
+                                </div>
+                            </div>
+                            <div className="lg:col-span-6 flex flex-col gap-8">
+                                <div className="km-on-light">
+                                    <WorkAlertArt />
+                                </div>
+                                <div className="rounded-3xl border border-white/15 p-6">
+                                    <h3 className="flex items-baseline gap-3 text-xl font-bold">
+                                        <span className="text-3xl tabular-nums">₹99</span>
+                                        {t('kaam.passTitle')}
+                                    </h3>
+                                    <ul className="mt-4 space-y-2.5">
+                                        {PASS_POINTS.map((key) => (
+                                            <li key={key} className="flex items-start gap-2.5 text-base text-white/85">
+                                                <CheckCircleIcon size={20} weight="fill" className="text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                                <span>{t(`kaam.pass.${key}`)}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                                <AppNotifyForm interest="work" trade={trade} tone="onDark" id="kaam-notify-mobile" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* ─── Questions ─── */}
+            <section aria-labelledby="faq-title" className={`${section} pt-0 sm:pt-0`}>
+                <div className={`${container} grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10`}>
                     <div className="lg:col-span-4">
-                        <h2 id="faq-title" className="text-2xl sm:text-3xl font-bold text-km-heading tracking-tight">
-                            {t('faq.title')}
-                        </h2>
+                        <SectionHead id="faq-title" title={t('faq.title')} />
                     </div>
                     <div className="lg:col-span-8 divide-y divide-km-border border-y border-km-border">
                         {FAQ.map((key) => (
-                            <details key={key} className="group py-5">
-                                <summary className="flex items-center justify-between gap-4 cursor-pointer list-none text-base font-semibold text-km-text-primary [&::-webkit-details-marker]:hidden">
+                            <details key={key} className="group">
+                                <summary className="flex items-center justify-between gap-4 py-5 cursor-pointer list-none text-lg font-semibold text-km-text-primary rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-km-link [&::-webkit-details-marker]:hidden">
                                     {t(`faq.${key}.q`)}
-                                    <CaretDownIcon size={18} className="shrink-0 text-km-text-secondary transition-transform group-open:rotate-180" aria-hidden="true" />
+                                    <CaretDownIcon size={20} className="shrink-0 text-km-text-secondary transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
                                 </summary>
-                                <p className="mt-3 text-sm sm:text-base text-km-text-secondary leading-relaxed">
+                                <p className="pb-5 -mt-1 max-w-[70ch] text-base text-km-text-secondary leading-relaxed">
                                     {t.rich(`faq.${key}.a`, {
                                         link: (chunks) => (
                                             <Link href="/jobs" className="font-medium text-km-link hover:underline">
@@ -331,22 +353,21 @@ export default function InstantMilegaLandingShowcase({ initialMode, trade }: Pro
                             </details>
                         ))}
                     </div>
-                </section>
-            </main>
+                </div>
+            </section>
 
-            {/* Closing download band */}
-            <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-16 sm:pb-24">
-                <div className="bg-[#071A4D] text-white rounded-3xl p-6 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            {/* ─── Closing ─── */}
+            <section className="bg-km-surface border-t border-km-border-subtle py-16 sm:py-20">
+                <div className={`${container} grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center`}>
                     <div className="lg:col-span-6">
-                        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">{t('closing.title')}</h2>
-                        <p className="mt-2 text-base text-white/80">{t('closing.text')}</p>
-                        <div className="mt-6 flex flex-wrap items-center gap-6">
-                            <StoreBadges tone="onDark" />
-                            <AppQrCode tone="onDark" />
+                        <SectionHead id="closing-title" title={t('closing.title')} text={t('closing.text')} />
+                        <div className="mt-6 flex flex-wrap items-center gap-4">
+                            <StoreBadges />
+                            <AppQrCode />
                         </div>
                     </div>
-                    <div className="lg:col-span-6">
-                        <AppNotifyForm interest={mode} trade={isHire ? undefined : trade} tone="onDark" id="footer-notify-mobile" />
+                    <div className="lg:col-span-6 lg:flex lg:justify-end">
+                        <AppNotifyForm interest={initialMode} trade={isHire ? undefined : trade} id="closing-notify-mobile" />
                     </div>
                 </div>
             </section>

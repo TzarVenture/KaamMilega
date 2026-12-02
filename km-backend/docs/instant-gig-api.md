@@ -36,9 +36,9 @@ Hirer books a service ──► offered to one worker at a time (60 s each) ─�
 {
   "services": [
     { "code": "house_cleaning", "name": "House cleaning", "description": "Sweeping, mopping, dusting and tidying", "hourly_rate": 149, "active": true },
-    { "code": "dishwashing", "name": "Dishwashing", "description": "Washing and drying dishes, cleaning the sink", "hourly_rate": 149, "active": true },
-    { "code": "laundry_ironing", "name": "Laundry and ironing", "description": "Washing, drying, folding and ironing clothes", "hourly_rate": 149, "active": true },
-    { "code": "kitchen_prep", "name": "Kitchen prep", "description": "Cutting, chopping and meal preparation help", "hourly_rate": 149, "active": true }
+    { "code": "dishwashing", "name": "Dishwashing", "description": "Washing and drying dishes, cleaning the sink", "hourly_rate": 119, "active": true },
+    { "code": "laundry_ironing", "name": "Laundry and ironing", "description": "Washing, drying, folding and ironing clothes", "hourly_rate": 129, "active": true },
+    { "code": "kitchen_prep", "name": "Kitchen prep", "description": "Cutting, chopping and meal preparation help", "hourly_rate": 169, "active": true }
   ]
 }
 ```
@@ -48,7 +48,7 @@ KaamMilega sets the prices, so neither side types a rate. Use `code` everywhere 
 the server; don't hard-code it, because services and prices will change.
 
 **Billing:** at least 1 hour, then in 15-minute steps (rounded up), at most 12 hours.
-Examples at ₹149/hour: 40 min = ₹149, 1 h 10 min = ₹186.25, 1 h 35 min = ₹260.75.
+Examples for house cleaning at ₹149/hour: 40 min = ₹149, 1 h 10 min = ₹186.25, 1 h 35 min = ₹260.75.
 No KaamMilega fee at launch: the worker gets the full amount.
 
 ## 2. Worker goes free now

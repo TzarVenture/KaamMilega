@@ -56,7 +56,7 @@ export function LiveTrackingArt() {
     );
 }
 
-/** Worker view: a work alert with the 120-second timer, then "Accepted" */
+/** Worker view: a kaam offer with the 60-second timer, then "Accepted" */
 export function WorkAlertArt() {
     const t = useTranslations('instantMilega.art.alert');
     return (
@@ -74,7 +74,7 @@ export function WorkAlertArt() {
             <text x="84" y="128" fontSize="22" fontWeight="600" fill="var(--km-text-primary)">{t('job')}</text>
             <text x="84" y="156" fontSize="15" fill="var(--km-text-secondary)">{t('distance')}</text>
 
-            {/* 120-second timer */}
+            {/* 60-second timer */}
             <circle cx="360" cy="112" r="30" fill="none" stroke="var(--km-border)" strokeWidth="6" />
             <circle className={s.timer} cx="360" cy="112" r="30" pathLength={100} fill="none" stroke="var(--km-instant)" strokeWidth="6" strokeLinecap="round" transform="rotate(-90 360 112)" />
             <text x="360" y="118" fontSize="16" fontWeight="600" textAnchor="middle" fill="var(--km-text-primary)">{t('seconds')}</text>
