@@ -244,12 +244,15 @@ Order of the flow, with what each screen shows and calls.
 
 ## 6. Cities and "not in your area"
 
-- At launch, bookings are for Mumbai and Pune.
-- When the address is outside them, show: "Instant Milega isn't in your area yet" with a city box
-  and "Notify me" → `POST /api/app-waitlist` with `{"mobile": "...", "interest": "hire", "city":
+- At launch, bookings are for Mumbai (40 km from the centre: Thane, Navi Mumbai, Mira-Bhayandar)
+  and Pune (25 km: Pimpri-Chinchwad, Hinjewadi). The server keeps the list; don't hard-code it.
+- On the Instant Milega home, call `GET /api/instant-work/areas?lat=…&lng=…` with the phone's
+  location, and again after the hirer picks an address (`instant-gig-api.md`, section 1a).
+- When `served` is false, show: "Instant Milega isn't in your area yet" with a city box and
+  "Notify me" → `POST /api/app-waitlist` with `{"mobile": "...", "interest": "hire", "city":
   "Nagpur"}` (`interest` is `work` for workers). The website's form saves the same way.
-- The server doesn't block other cities yet (planned), so this check is in the app for now. Keep
-  the city list in remote config, not in the code, so new cities don't need an app update.
+- The server also refuses a booking outside the areas with `400 INSTANT_AREA_NOT_SERVED`: show the
+  same "not in your area" screen.
 
 ---
 
@@ -265,7 +268,6 @@ Design these screens, but build them only once the API exists. Ask the backend t
 | More than one worker | Wanted | One worker per booking |
 | Cancellation fee | ₹10 to ₹20 | Free cancel |
 | Police-checked badge | Upload + admin approval + badge | Not yet |
-| City check on the server | Mumbai and Pune first | Not yet (section 6) |
 
 ---
 

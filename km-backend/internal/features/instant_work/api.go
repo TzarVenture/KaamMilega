@@ -27,6 +27,7 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 
 	// The rate card: services and hourly prices
 	group.Get("/services", api.controller.ListServices)
+	group.Get("/areas", api.controller.CheckArea)
 
 	// Candidate endpoints
 	group.Get("/candidate/status", api.controller.GetCandidateStatus)

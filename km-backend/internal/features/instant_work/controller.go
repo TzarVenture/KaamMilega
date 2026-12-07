@@ -443,6 +443,25 @@ func (ctrl *InstantWorkController) ListServices(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"services": list})
 }
 
+// CheckArea lists the cities where bookings are taken; with ?lat=&lng= it also says whether that
+// point is inside one, so the app can show "not in your area yet" before the booking form
+func (ctrl *InstantWorkController) CheckArea(c *fiber.Ctx) error {
+	var lat, lng *float64
+	if c.Query("lat") != "" || c.Query("lng") != "" {
+		la, errLat := strconv.ParseFloat(c.Query("lat"), 64)
+		ln, errLng := strconv.ParseFloat(c.Query("lng"), 64)
+		if errLat != nil || errLng != nil {
+			return fail(c, ErrInvalidLocation)
+		}
+		lat, lng = &la, &ln
+	}
+	out, err := ctrl.service.CheckArea(c.Context(), lat, lng)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(out)
+}
+
 // DeclineOffer is the worker turning down the booking offered to them; it goes to the next worker
 func (ctrl *InstantWorkController) DeclineOffer(c *fiber.Ctx) error {
 	workerID, err := parseUserID(c)
