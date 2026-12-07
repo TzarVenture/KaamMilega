@@ -16,6 +16,9 @@ env.production
 /docMain/
 !km-backend/docs/
 km-backend/docs
+# Written docs (.md) are shared with the app team directly, never on GitHub.
+# docs.go and swagger.* in km-backend/docs are code the server needs: keep them tracked.
+km-backend/docs/*.md
 CODEBASE_ANALYSIS.md
 *.pdf
 *.docx
