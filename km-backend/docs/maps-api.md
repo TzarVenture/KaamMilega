@@ -118,11 +118,15 @@ Prefer autocomplete for the job form; this is for an address that was typed in f
 ```
 
 ```json
-{ "distance_meters": 22735, "duration_seconds": 2172, "distance_km": 22.7, "eta_minutes": 37, "mode": "TWO_WHEELER" }
+{ "distance_meters": 22735, "duration_seconds": 2172, "distance_km": 22.7, "eta_minutes": 37, "mode": "TWO_WHEELER",
+  "polyline": "kxpsBkkb{L..." }
 ```
 
-`mode` is `TWO_WHEELER` (default) or `DRIVE`. The time is without live traffic. To draw the
-route line on the map, use the app's own Maps SDK; this endpoint is for the numbers.
+`mode` is `TWO_WHEELER` (default) or `DRIVE`. The time is without live traffic. `polyline` (new on
+branch `feat/instant-live-tracking`, live once deployed) is
+the road line in Google's encoded polyline format (overview quality): decode it in the app (for
+Flutter, `flutter_polyline_points`) and draw it with the Maps SDK. It can be absent; then draw a
+dashed straight line instead.
 
 ## Drive times on the radar
 
@@ -146,13 +150,20 @@ phone has sent a location in the last 5 minutes:
 ```json
 {
   "status": "ACCEPTED",
-  "worker_eta": { "eta_minutes": 11, "road_distance_km": 4.3, "mode": "TWO_WHEELER", "updated_at": "2026-11-30T11:20:00Z" }
+  "worker_eta": { "eta_minutes": 11, "road_distance_km": 4.3, "mode": "TWO_WHEELER",
+                  "polyline": "kxpsBkkb{L...", "updated_at": "2026-11-30T11:20:00Z" },
+  "worker_location": { "lat": 19.1052, "lng": 72.8481, "updated_at": "2026-11-30T11:20:32Z" }
 }
 ```
 
-It updates at most once a minute, from the worker's location pings
-(`POST /api/instant-work/location`), so keep sending those every 30 to 60 seconds while the
-worker travels. No `worker_eta` means show nothing (or the straight-line distance).
+`polyline` and `worker_location` are new on branch `feat/instant-live-tracking` (live once
+deployed). `worker_eta` (with the road line `polyline`) updates at most once a minute, from the worker's
+location pings (`POST /api/instant-work/location`). `worker_location` is on the **hirer's**
+active job only: the worker's last ping, exact, refreshed with every ping, so the hirer's map can
+show the worker riding over. Both stop once the worker starts (`IN_PROGRESS`) and are absent when
+the last ping is over 5 minutes old (`worker_location` also works with maps off). While travelling,
+the worker's phone should ping when it has moved 25 m, at most every 8 s and at least every 30 s.
+No `worker_eta` means show nothing (or the straight-line distance from `worker_location`).
 
 ## Errors and limits
 

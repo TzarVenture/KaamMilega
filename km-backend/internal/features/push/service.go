@@ -3,6 +3,7 @@ package push
 import (
 	"context"
 	"log"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +32,7 @@ type Service struct {
 	users       userLookup
 	fcm         messenger // nil when Firebase credentials are not configured
 	frontendURL string
+	offerRing   bool // ENABLE_INSTANT_OFFER_RING: offers data-only on Android (see buildMessage)
 	now         func() time.Time
 
 	testMu   sync.Mutex
@@ -42,6 +44,7 @@ func NewService(repo Repository, users user.UserRepository, cfg *config.Config) 
 		repo:        repo,
 		users:       users,
 		frontendURL: strings.TrimRight(cfg.FrontendURL, "/"),
+		offerRing:   cfg.InstantOfferRingEnabled,
 		now:         time.Now,
 	}
 	client, err := newFCMClient(cfg)
@@ -239,6 +242,34 @@ const (
 	pushTTL  = 24 * time.Hour
 )
 
+// Instant Milega pushes. Their data carries the booking's id (and an offer's deadline) so the
+// app can open the right screen straight from the push, and they are sent as urgent.
+const (
+	instantTypePrefix   = "instant_job_"
+	instantOfferType    = "instant_job_offer"
+	instantUpdatesChan  = "instant_updates" // Android channel the app creates for booking updates
+	maxOfferTTL         = 2 * time.Minute   // an offer lasts 60 s; a later push is useless
+	defaultOfferTTL     = time.Minute       // when the deadline can't be read
+	maxInstantDataValue = 64
+)
+
+// instantDataKeys are the metadata fields copied into an Instant push's data
+var instantDataKeys = []string{"job_id", "offer_expires_at"}
+
+// offerTTL is how long FCM may keep trying to deliver an offer: until its deadline, never longer
+// than maxOfferTTL, and 0 ("now or never") once the deadline has passed.
+func offerTTL(deadline string, now time.Time) time.Duration {
+	at, err := time.Parse(time.RFC3339, deadline)
+	if err != nil {
+		return defaultOfferTTL
+	}
+	d := at.Sub(now).Truncate(time.Second)
+	if d < 0 {
+		return 0
+	}
+	return min(d, maxOfferTTL)
+}
+
 // buildMessage turns an in-app notification into one FCM message for all of the user's devices.
 func (s *Service) buildMessage(n *notification.Notification, tokens []string) *messaging.MulticastMessage {
 	title := strings.TrimSpace(n.Title)
@@ -263,6 +294,27 @@ func (s *Service) buildMessage(n *notification.Notification, tokens []string) *m
 		urgency, priority = "high", "high"
 	}
 	ttl := pushTTL
+	data := map[string]string{
+		"notification_id": n.ID.Hex(),
+		"type":            n.Type,
+		"category":        n.Category,
+		"link":            path,
+	}
+	isInstant := strings.HasPrefix(n.Type, instantTypePrefix)
+	isOffer := n.Type == instantOfferType
+	if isInstant {
+		urgency, priority = "high", "high"
+		for _, k := range instantDataKeys {
+			if v, ok := n.Metadata[k].(string); ok && v != "" && len(v) <= maxInstantDataValue {
+				data[k] = v
+			}
+		}
+	}
+	if isOffer {
+		ttl = offerTTL(data["offer_expires_at"], s.now())
+		// The app draws the offer itself on Android (see below), so it needs the words too
+		data["title"], data["body"] = title, body
+	}
 
 	// The site's service worker opens data.link on its own origin when the notification is
 	// clicked. FCM only accepts https links here, so local http development leaves it out.
@@ -271,17 +323,12 @@ func (s *Service) buildMessage(n *notification.Notification, tokens []string) *m
 		fcmOptions = &messaging.WebpushFCMOptions{Link: s.frontendURL + path}
 	}
 
-	return &messaging.MulticastMessage{
+	msg := &messaging.MulticastMessage{
 		Tokens:       tokens,
 		Notification: &messaging.Notification{Title: title, Body: body},
-		Data: map[string]string{
-			"notification_id": n.ID.Hex(),
-			"type":            n.Type,
-			"category":        n.Category,
-			"link":            path,
-		},
+		Data:         data,
 		Webpush: &messaging.WebpushConfig{
-			Headers: map[string]string{"TTL": "86400", "Urgency": urgency},
+			Headers: map[string]string{"TTL": strconv.Itoa(int(ttl / time.Second)), "Urgency": urgency},
 			Notification: &messaging.WebpushNotification{
 				Title:    title,
 				Body:     body,
@@ -305,6 +352,31 @@ func (s *Service) buildMessage(n *notification.Notification, tokens []string) *m
 			},
 		},
 	}
+
+	if isOffer {
+		// iOS: an alert marked time-sensitive, which shows through Focus modes. It stops trying
+		// once the offer has ended (Android and the web stop through the TTL above).
+		msg.APNS.Headers = map[string]string{
+			"apns-priority":   "10",
+			"apns-push-type":  "alert",
+			"apns-expiration": strconv.FormatInt(s.now().Add(ttl).Unix(), 10),
+		}
+		msg.APNS.Payload.Aps.CustomData = map[string]interface{}{"interruption-level": "time-sensitive"}
+	}
+	switch {
+	case isOffer && s.offerRing:
+		// A kaam offer has to ring loudly and open full screen over the lock screen, like a ride
+		// app. Android only allows that when the app shows the alert itself, so the offer goes
+		// to Android as data only (title and body are in data) and the app raises it on its
+		// instant_offers channel. Without the top-level notification, iOS needs its own alert.
+		msg.Notification = nil
+		msg.Android.Notification = nil
+		msg.APNS.Payload.Aps.Alert = &messaging.ApsAlert{Title: title, Body: body}
+	case isInstant:
+		// Android falls back to the app's default channel until the app creates this one
+		msg.Android.Notification.ChannelID = instantUpdatesChan
+	}
+	return msg
 }
 
 // safePath returns an in-site path for the notification (mirrors the website's

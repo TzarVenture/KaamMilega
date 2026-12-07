@@ -38,7 +38,7 @@ func (f *fakeMaps) Route(_ context.Context, from, to maps.LatLng, _ string) (*ma
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &maps.Route{DistanceMeters: 4260, DurationSeconds: 610}, nil
+	return &maps.Route{DistanceMeters: 4260, DurationSeconds: 610, Polyline: "_p~iF~ps|U_ulLnnqC"}, nil
 }
 func (f *fakeMaps) TravelTimes(_ context.Context, origins []maps.LatLng, _ maps.LatLng, _ string) ([]*maps.Route, error) {
 	f.mu.Lock()
@@ -173,23 +173,68 @@ func TestWorkerEtaOnAcceptedJob(t *testing.T) {
 	}
 
 	j := job(JobStatusAccepted)
-	s.addWorkerEta(context.Background(), j)
+	s.addWorkerTravel(context.Background(), j, false)
 	if j.WorkerEta == nil || j.WorkerEta.EtaMinutes != 11 || j.WorkerEta.RoadDistanceKm != 4.3 {
 		t.Fatalf("eta %+v", j.WorkerEta)
 	}
+	if j.WorkerEta.Polyline != "_p~iF~ps|U_ulLnnqC" {
+		t.Fatalf("road line %q", j.WorkerEta.Polyline)
+	}
+	if j.WorkerLocation != nil {
+		t.Fatal("the worker's own job must not carry worker_location")
+	}
 	// Asked again within a minute: no new Google call
 	j.WorkerEta = nil
-	s.addWorkerEta(context.Background(), j)
+	s.addWorkerTravel(context.Background(), j, false)
 	if fm.routes != 1 || j.WorkerEta == nil {
 		t.Fatalf("routes %d, eta %+v", fm.routes, j.WorkerEta)
 	}
-	// On site, or an old location ping: no ETA
+	// On site, or an old location ping: no ETA and no position
 	onSite := job(JobStatusInProgress)
-	s.addWorkerEta(context.Background(), onSite)
+	s.addWorkerTravel(context.Background(), onSite, true)
 	repo.worker.LastPingAt = time.Now().Add(-workerStaleAfter - time.Minute)
 	stale := job(JobStatusAccepted)
-	s.addWorkerEta(context.Background(), stale)
-	if onSite.WorkerEta != nil || stale.WorkerEta != nil {
-		t.Fatal("ETA shown when it shouldn't be")
+	s.addWorkerTravel(context.Background(), stale, true)
+	if onSite.WorkerEta != nil || stale.WorkerEta != nil || onSite.WorkerLocation != nil || stale.WorkerLocation != nil {
+		t.Fatal("ETA or position shown when it shouldn't be")
+	}
+}
+
+func TestWorkerLocationForHirer(t *testing.T) {
+	worker := primitive.NewObjectID()
+	pinged := time.Now().Add(-20 * time.Second).UTC()
+	repo := &fakeRepo{worker: &InstantWorker{Location: pt(19.1, 72.85), LastPingAt: pinged}}
+	fm := &fakeMaps{}
+	s := &InstantWorkServiceImpl{repo: repo, maps: fm}
+	job := &InstantJob{ID: primitive.NewObjectID(), Status: JobStatusAccepted, CandidateID: &worker, Location: pt(19.12, 72.84)}
+
+	s.addWorkerTravel(context.Background(), job, true)
+	loc := job.WorkerLocation
+	if loc == nil || loc.Lat != 19.1 || loc.Lng != 72.85 || !loc.UpdatedAt.Equal(pinged) {
+		t.Fatalf("worker_location %+v", loc)
+	}
+	if job.WorkerEta == nil || job.WorkerEta.Polyline == "" {
+		t.Fatalf("eta %+v", job.WorkerEta)
+	}
+	// The next poll within a minute: the ETA comes from the cache, the position is fresh
+	repo.worker.Location = pt(19.105, 72.848)
+	again := &InstantJob{ID: job.ID, Status: JobStatusAccepted, CandidateID: &worker, Location: pt(19.12, 72.84)}
+	s.addWorkerTravel(context.Background(), again, true)
+	if fm.routes != 1 || again.WorkerEta == nil || again.WorkerLocation == nil || again.WorkerLocation.Lat != 19.105 {
+		t.Fatalf("routes %d, eta %+v, location %+v", fm.routes, again.WorkerEta, again.WorkerLocation)
+	}
+	// Maps switched off: the hirer still sees where the worker is, without an ETA
+	off := &InstantWorkServiceImpl{repo: repo}
+	noMaps := &InstantJob{ID: primitive.NewObjectID(), Status: JobStatusAccepted, CandidateID: &worker, Location: pt(19.12, 72.84)}
+	off.addWorkerTravel(context.Background(), noMaps, true)
+	if noMaps.WorkerLocation == nil || noMaps.WorkerEta != nil {
+		t.Fatalf("maps off: location %+v, eta %+v", noMaps.WorkerLocation, noMaps.WorkerEta)
+	}
+	// Google failing: position still shown
+	fm.err = maps.ErrUnavailable
+	failing := &InstantJob{ID: primitive.NewObjectID(), Status: JobStatusAccepted, CandidateID: &worker, Location: pt(19.12, 72.84)}
+	s.addWorkerTravel(context.Background(), failing, true)
+	if failing.WorkerLocation == nil || failing.WorkerEta != nil {
+		t.Fatalf("google down: location %+v, eta %+v", failing.WorkerLocation, failing.WorkerEta)
 	}
 }

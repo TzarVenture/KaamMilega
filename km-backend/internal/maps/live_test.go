@@ -54,7 +54,10 @@ func TestMapsLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	t.Logf("route: %.1f km, %d min", r.Km(), r.Minutes())
+	if r.Polyline == "" {
+		t.Fatal("route: no road line (routes.polyline.encodedPolyline)")
+	}
+	t.Logf("route: %.1f km, %d min, road line %d chars", r.Km(), r.Minutes(), len(r.Polyline))
 
 	// Route Matrix, or one-by-one if Google still refuses it
 	times, err := s.TravelTimes(ctx, []LatLng{{19.10, 72.85}, {19.12, 72.90}}, to, ModeTwoWheeler)

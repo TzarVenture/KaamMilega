@@ -103,6 +103,12 @@ Platform specifics already set by the backend:
   developer the channel id so it can be set in `AndroidNotification.ChannelID`.
 - **iOS**: `aps.sound = default`, `thread-id` per conversation. The app must request
   notification permission and upload its **APNs Authentication Key** in Firebase (below).
+- **Instant Milega** (`data.type` starting with `instant_job_`): also `data.job_id` (and
+  `data.offer_expires_at` on offers), always high priority, Android channel `instant_updates`.
+  A kaam offer (`instant_job_offer`) expires at its deadline and is time-sensitive on iOS. When the
+  server setting `ENABLE_INSTANT_OFFER_RING=true`, offers go to Android as **data only**
+  (`data.title`, `data.body`) so the app can ring full screen; keep it off until the app handles
+  that. Details: `instant-milega-app-guide.md`, section 8.1.
 
 Chat pushes from the same person share a tag (`km-chat-<senderId>`), so a burst of messages shows
 as one updated notification. When the website is open and visible, the browser hands the message

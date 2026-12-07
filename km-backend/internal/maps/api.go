@@ -153,6 +153,8 @@ type RouteResult struct {
 	DistanceKm      float64 `json:"distance_km"`
 	EtaMinutes      int     `json:"eta_minutes"`
 	Mode            string  `json:"mode"`
+	// Polyline is the road line, Google encoded polyline format (decode it in the app to draw)
+	Polyline string `json:"polyline,omitempty"`
 }
 
 // POST /api/maps/route {from:{lat,lng}, to:{lat,lng}, mode}
@@ -167,5 +169,5 @@ func (a *Api) route(c *fiber.Ctx) error {
 		return fail(c, err)
 	}
 	return c.JSON(RouteResult{DistanceMeters: r.DistanceMeters, DurationSeconds: r.DurationSeconds,
-		DistanceKm: r.Km(), EtaMinutes: r.Minutes(), Mode: m})
+		DistanceKm: r.Km(), EtaMinutes: r.Minutes(), Mode: m, Polyline: r.Polyline})
 }
