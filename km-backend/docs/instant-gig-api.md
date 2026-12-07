@@ -55,6 +55,33 @@ the server; don't hard-code it, because services and prices will change.
 Examples for house cleaning at ₹149/hour: 40 min = ₹149, 1 h 10 min = ₹186.25, 1 h 35 min = ₹260.75.
 No KaamMilega fee at launch: the worker gets the full amount.
 
+## 1a. Service areas (cities)
+
+Bookings are taken only inside the launch cities: Mumbai (40 km from the centre, takes in Thane,
+Navi Mumbai and Mira-Bhayandar) and Pune (25 km, takes in Pimpri-Chinchwad and Hinjewadi). The team
+adds or switches off cities in the database (`app.instant_service_areas`); no app update needed.
+
+`GET /api/instant-work/areas?lat=19.1197&lng=72.8468`
+
+```json
+{
+  "areas": [
+    { "code": "mumbai", "name": "Mumbai", "lat": 19.076, "lng": 72.8777, "radius_km": 40 },
+    { "code": "pune", "name": "Pune", "lat": 18.5204, "lng": 73.8567, "radius_km": 25 }
+  ],
+  "served": true,
+  "area": "mumbai"
+}
+```
+
+- Call it with the hirer's location (or the picked address) **before** the booking form. When
+  `served` is false, show "Instant Milega isn't in your area yet" and the notify-me form
+  (`POST /api/app-waitlist` with `city`).
+- Without `lat`/`lng` it only lists `areas` (to draw them on a map).
+- `POST /dispatch` checks the same thing: outside every area it answers
+  `400 INSTANT_AREA_NOT_SERVED` "Instant Milega isn't in this area yet…" (before the wallet check).
+- If no areas are set up at all, bookings are taken everywhere and `served` is always true.
+
 ## 2. Worker goes free now
 
 `POST /api/instant-work/availability` as before, but `skill` must be a service `code`

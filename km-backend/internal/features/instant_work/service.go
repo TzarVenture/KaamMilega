@@ -76,6 +76,7 @@ type InstantWorkService interface {
 	FinishSpotJob(ctx context.Context, recruiterID, jobID primitive.ObjectID) (*InstantJob, error)
 	RateGig(ctx context.Context, recruiterID, jobID primitive.ObjectID, rating int, comment string) (*InstantJob, error)
 	ListServices(ctx context.Context) ([]InstantService, error)
+	CheckArea(ctx context.Context, lat, lng *float64) (*AreaCheck, error)
 	CloseSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
 	CancelSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
 	// One-at-a-time offers (offer_queue.go)
@@ -376,6 +377,12 @@ func (s *InstantWorkServiceImpl) CreateSpotJob(ctx context.Context, recruiterID 
 	req, err := s.placeForJob(ctx, req)
 	if err != nil {
 		return nil, err
+	}
+	// Only in the launch cities (checked before the wallet, so the hirer hears the real reason)
+	if validLocation(req.Lat, req.Lng) {
+		if err := s.requireServedArea(ctx, req.Lat, req.Lng); err != nil {
+			return nil, err
+		}
 	}
 	// The rate card sets the price, whatever the app sent
 	if req, err = s.priceJob(ctx, recruiterID, req); err != nil {

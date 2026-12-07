@@ -57,6 +57,7 @@ type InstantWorkRepository interface {
 	// Gig flow (gig_repository.go)
 	ListServices(ctx context.Context, activeOnly bool) ([]InstantService, error)
 	GetService(ctx context.Context, code string) (*InstantService, error)
+	ListServiceAreas(ctx context.Context) ([]ServiceArea, error)
 	StartJob(ctx context.Context, jobID, candidateID primitive.ObjectID, startCode, endCode string) (*InstantJob, error)
 	EndJob(ctx context.Context, jobID primitive.ObjectID, endedAt time.Time, billedMinutes int, amountPaise int64) (*InstantJob, error)
 	MarkJobPaid(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error)
