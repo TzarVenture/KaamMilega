@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -195,6 +196,141 @@ func TestBuildMessage(t *testing.T) {
 	}
 	if m.APNS.Payload.Aps.Sound != "default" {
 		t.Error("iOS sound")
+	}
+}
+
+func offerNotification(u *user.User, job string, deadline time.Time) *notification.Notification {
+	return &notification.Notification{
+		ID: primitive.NewObjectID(), UserID: u.ID, Type: "instant_job_offer", Category: notification.CategoryJobs,
+		Title: "New kaam for you", Message: "House cleaning, 1.2 km away, ₹149 an hour. Accept within 60 seconds.",
+		Link:     "/instant-milega",
+		Metadata: map[string]interface{}{"job_id": job, "skill": "house_cleaning", "offer_expires_at": deadline.Format(time.RFC3339)},
+	}
+}
+
+// With ENABLE_INSTANT_OFFER_RING off (the default, for app builds without the offer handler) an
+// offer is a normal alert, but still urgent, with the ids, and gone at the deadline
+func TestBuildMessageInstantOfferRingOff(t *testing.T) {
+	u := activeUser()
+	s, _, _ := setup(u)
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	job := primitive.NewObjectID().Hex()
+	m := s.buildMessage(offerNotification(u, job, now.Add(45*time.Second)), []string{tokA})
+	if m.Notification == nil || m.Android.Notification == nil || m.Android.Notification.ChannelID != "instant_updates" {
+		t.Fatal("ring off: the offer must be a normal alert on instant_updates")
+	}
+	if m.Data["job_id"] != job || m.Data["offer_expires_at"] == "" || m.Android.Priority != "high" {
+		t.Fatalf("data %v, priority %s", m.Data, m.Android.Priority)
+	}
+	if *m.Android.TTL != 45*time.Second || m.APNS.Payload.Aps.CustomData["interruption-level"] != "time-sensitive" {
+		t.Errorf("ttl %v, aps %+v", *m.Android.TTL, m.APNS.Payload.Aps)
+	}
+	if m.APNS.Payload.Aps.Alert != nil {
+		t.Error("ring off: iOS uses the top-level notification, no second alert")
+	}
+}
+
+func TestBuildMessageInstantOffer(t *testing.T) {
+	u := activeUser()
+	s, _, _ := setup(u)
+	s.offerRing = true
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	job := primitive.NewObjectID().Hex()
+	m := s.buildMessage(offerNotification(u, job, now.Add(45*time.Second)), []string{tokA})
+
+	// The booking id and deadline travel with the push; other metadata doesn't
+	if m.Data["job_id"] != job || m.Data["offer_expires_at"] == "" || m.Data["type"] != "instant_job_offer" {
+		t.Fatalf("data %v", m.Data)
+	}
+	if _, ok := m.Data["skill"]; ok {
+		t.Error("only the listed metadata goes into the push")
+	}
+	// Android: data only, so the app can ring full screen; the words are in data
+	if m.Notification != nil || m.Android.Notification != nil {
+		t.Error("an offer must be data-only on Android")
+	}
+	if m.Data["title"] != "New kaam for you" || !strings.HasPrefix(m.Data["body"], "House cleaning") {
+		t.Errorf("title/body in data: %v", m.Data)
+	}
+	if m.Android.Priority != "high" || m.Webpush.Headers["Urgency"] != "high" {
+		t.Error("offers are high priority")
+	}
+	// Delivery stops at the deadline
+	if *m.Android.TTL != 45*time.Second || m.Webpush.Headers["TTL"] != "45" {
+		t.Errorf("ttl android %v, web %s", *m.Android.TTL, m.Webpush.Headers["TTL"])
+	}
+	if m.APNS.Headers["apns-expiration"] != strconv.FormatInt(now.Add(45*time.Second).Unix(), 10) || m.APNS.Headers["apns-priority"] != "10" {
+		t.Errorf("apns headers %v", m.APNS.Headers)
+	}
+	// iOS still shows an alert, marked time-sensitive
+	aps := m.APNS.Payload.Aps
+	if aps.Alert == nil || aps.Alert.Title != "New kaam for you" || aps.CustomData["interruption-level"] != "time-sensitive" {
+		t.Errorf("aps %+v", aps)
+	}
+	// The website still gets its normal notification
+	if m.Webpush.Notification == nil || m.Webpush.Notification.Title != "New kaam for you" {
+		t.Error("web notification missing")
+	}
+}
+
+func TestBuildMessageInstantUpdate(t *testing.T) {
+	u := activeUser()
+	s, _, _ := setup(u)
+	job := primitive.NewObjectID().Hex()
+	n := &notification.Notification{
+		ID: primitive.NewObjectID(), UserID: u.ID, Type: "instant_job_claimed", Category: notification.CategoryJobs,
+		Title: "A worker accepted your booking", Link: "/instant-milega",
+		Metadata: map[string]interface{}{"job_id": job, "offer_expires_at": 5},
+	}
+	m := s.buildMessage(n, []string{tokA})
+	if m.Data["job_id"] != job || m.Data["offer_expires_at"] != "" {
+		t.Fatalf("data %v (only string values are copied)", m.Data)
+	}
+	if m.Notification == nil || m.Android.Notification == nil || m.Android.Notification.ChannelID != "instant_updates" {
+		t.Error("booking updates are normal alerts on the instant_updates channel")
+	}
+	if m.Android.Priority != "high" || *m.Android.TTL != pushTTL || m.Webpush.Headers["TTL"] != "86400" {
+		t.Errorf("priority %s, ttl %v, web ttl %s", m.Android.Priority, *m.Android.TTL, m.Webpush.Headers["TTL"])
+	}
+	if m.APNS.Payload.Aps.CustomData != nil {
+		t.Error("only offers are time-sensitive")
+	}
+}
+
+func TestBuildMessageOtherTypesUnchanged(t *testing.T) {
+	u := activeUser()
+	s, _, _ := setup(u)
+	n := &notification.Notification{
+		ID: primitive.NewObjectID(), UserID: u.ID, Type: "job_application", Category: notification.CategoryJobs,
+		Title: "New applicant", Metadata: map[string]interface{}{"job_id": "abc"},
+	}
+	m := s.buildMessage(n, []string{tokA})
+	if _, ok := m.Data["job_id"]; ok || len(m.Data) != 4 {
+		t.Errorf("data %v", m.Data)
+	}
+	if m.Android.Priority != "normal" || m.Android.Notification.ChannelID != "" || m.Webpush.Headers["TTL"] != "86400" {
+		t.Errorf("android %+v, web %v", m.Android, m.Webpush.Headers)
+	}
+}
+
+func TestOfferTTL(t *testing.T) {
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	cases := []struct {
+		deadline string
+		want     time.Duration
+	}{
+		{now.Add(60 * time.Second).Format(time.RFC3339), 60 * time.Second},
+		{now.Add(10 * time.Minute).Format(time.RFC3339), maxOfferTTL},
+		{now.Add(-5 * time.Second).Format(time.RFC3339), 0},
+		{"not a time", defaultOfferTTL},
+		{"", defaultOfferTTL},
+	}
+	for _, c := range cases {
+		if got := offerTTL(c.deadline, now); got != c.want {
+			t.Errorf("offerTTL(%q) = %v, want %v", c.deadline, got, c.want)
+		}
 	}
 }
 

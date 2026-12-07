@@ -196,6 +196,9 @@ func TestRoute(t *testing.T) {
 	if r.DistanceMeters != 22735 || r.DurationSeconds != 2172 || r.Minutes() != 37 || r.Km() != 22.7 {
 		t.Fatalf("got %+v (%d min, %.1f km)", r, r.Minutes(), r.Km())
 	}
+	if r.Polyline != "_p~iF~ps|U_ulLnnqC_mqNvxq`@" {
+		t.Fatalf("road line %q", r.Polyline)
+	}
 	var body map[string]any
 	json.Unmarshal([]byte(f.lastBody.Load().(string)), &body)
 	if body["travelMode"] != ModeTwoWheeler {
@@ -223,6 +226,29 @@ func TestTravelTimesMatrix(t *testing.T) {
 	}
 	if f.calls.Load() != before {
 		t.Fatal("cached travel times should not call Google")
+	}
+}
+
+// A radar refresh caches matrix travel times, which have no road line. A route asked for the
+// same trip right after must still come from Google with its line, not from that cache.
+func TestRouteAfterTravelTimesKeepsRoadLine(t *testing.T) {
+	s, f := newTest(t, 0)
+	origins := []LatLng{mumbai, {19.1, 72.9}}
+	if _, err := s.TravelTimes(context.Background(), origins, thane, ""); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Route(context.Background(), mumbai, thane, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Polyline == "" || f.routes.Load() != 1 {
+		t.Fatalf("route %+v, routes asked %d", r, f.routes.Load())
+	}
+	// And a full route is good enough for the next radar refresh: no new Google call
+	before := f.calls.Load()
+	got, err := s.TravelTimes(context.Background(), []LatLng{mumbai}, thane, "")
+	if err != nil || got[0] == nil || f.calls.Load() != before {
+		t.Fatalf("travel time from cached route: %+v, %v, calls %d→%d", got, err, before, f.calls.Load())
 	}
 }
 

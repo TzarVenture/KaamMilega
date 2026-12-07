@@ -2,7 +2,10 @@
   "routes": [
     {
       "distanceMeters": 22735,
-      "duration": "2172s"
+      "duration": "2172s",
+      "polyline": {
+        "encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+      }
     }
   ]
 }

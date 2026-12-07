@@ -65,10 +65,12 @@ type Place struct {
 // Point is where the place is
 func (p Place) Point() LatLng { return LatLng{Lat: p.Lat, Lng: p.Lng} }
 
-// Route is a road distance and travel time
+// Route is a road distance and travel time. Polyline is the road line in Google's encoded
+// polyline format (overview quality); only single routes have it, not Route Matrix answers.
 type Route struct {
-	DistanceMeters  int `json:"distance_meters"`
-	DurationSeconds int `json:"duration_seconds"`
+	DistanceMeters  int    `json:"distance_meters"`
+	DurationSeconds int    `json:"duration_seconds"`
+	Polyline        string `json:"polyline,omitempty"`
 }
 
 // Minutes is the travel time in whole minutes, rounded up (at least 1)
@@ -264,7 +266,15 @@ func (s *service) Reverse(ctx context.Context, at LatLng, lang string) (*Place, 
 	return p, nil
 }
 
-func routeKey(from, to LatLng, m string) string { return "route:" + m + ":" + from.key() + ">" + to.key() }
+func routeKey(from, to LatLng, m string) string {
+	return "route:" + m + ":" + from.key() + ">" + to.key()
+}
+
+// timeKey holds travel times from Route Matrix, which have no road line. Route never reads
+// these, so a route asked for after a radar refresh still gets its line.
+func timeKey(from, to LatLng, m string) string {
+	return "time:" + m + ":" + from.key() + ">" + to.key()
+}
 
 func (s *service) Route(ctx context.Context, from, to LatLng, m string) (*Route, error) {
 	if !from.Valid() || !to.Valid() {
@@ -307,6 +317,10 @@ func (s *service) TravelTimes(ctx context.Context, origins []LatLng, to LatLng, 
 			out[i] = r.(*Route)
 			continue
 		}
+		if r, ok := s.cache.get(timeKey(o, to, m), s.now()); ok {
+			out[i] = r.(*Route)
+			continue
+		}
 		ask = append(ask, i)
 	}
 	if len(ask) == 0 {
@@ -327,7 +341,7 @@ func (s *service) TravelTimes(ctx context.Context, origins []LatLng, to LatLng, 
 	for j, i := range ask {
 		out[i] = found[j]
 		if found[j] != nil {
-			s.cache.put(routeKey(origins[i], to, m), found[j], s.now().Add(routeTTL))
+			s.cache.put(timeKey(origins[i], to, m), found[j], s.now().Add(routeTTL))
 		}
 	}
 	return out, nil

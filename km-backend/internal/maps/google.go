@@ -32,7 +32,7 @@ const (
 	maskAutocomplete = "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat"
 	maskPlace        = "id,formattedAddress,location"
 	maskGeocode      = "results.placeId,results.location,results.formattedAddress,results.postalAddress.locality,results.postalAddress.postalCode"
-	maskRoute        = "routes.duration,routes.distanceMeters"
+	maskRoute        = "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline"
 	maskMatrix       = "originIndex,destinationIndex,duration,distanceMeters,condition"
 )
 
@@ -285,6 +285,9 @@ func (c *googleClient) route(ctx context.Context, from, to LatLng, m string) (*R
 		Routes []struct {
 			DistanceMeters int    `json:"distanceMeters"`
 			Duration       string `json:"duration"`
+			Polyline       struct {
+				EncodedPolyline string `json:"encodedPolyline"`
+			} `json:"polyline"`
 		} `json:"routes"`
 	}
 	if err := c.do(ctx, http.MethodPost, c.at.routes+"/directions/v2:computeRoutes", maskRoute, body, &res); err != nil {
@@ -297,7 +300,8 @@ func (c *googleClient) route(ctx context.Context, from, to LatLng, m string) (*R
 	if !ok {
 		return nil, ErrUnavailable
 	}
-	return &Route{DistanceMeters: res.Routes[0].DistanceMeters, DurationSeconds: secs}, nil
+	return &Route{DistanceMeters: res.Routes[0].DistanceMeters, DurationSeconds: secs,
+		Polyline: res.Routes[0].Polyline.EncodedPolyline}, nil
 }
 
 func (c *googleClient) matrix(ctx context.Context, origins []LatLng, to LatLng, m string) ([]*Route, error) {

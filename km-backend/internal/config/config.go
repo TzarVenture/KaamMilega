@@ -32,6 +32,11 @@ type Config struct {
 	// Both are read at start-up, so a change needs a backend restart.
 	VideoPostsEnabled bool
 	StoriesEnabled    bool
+	// ENABLE_INSTANT_OFFER_RING sends Instant Milega kaam offers to Android as data-only pushes,
+	// which the app rings full screen itself. Only turn it on once the app build that handles
+	// them is live: an older app shows nothing for a data-only push. Off: offers are normal
+	// alerts like the other booking updates.
+	InstantOfferRingEnabled bool
 	// Google Maps (address search, routes and arrival times) through GOOGLE_MAPS_SERVER_KEY.
 	// MAPS_ENABLED=true turns it on; MAPS_DAILY_LIMIT caps Google calls a day (a bill guard).
 	MapsEnabled         bool
@@ -93,6 +98,7 @@ func LoadConfig() (*Config, error) {
 		JobStaleEnabled:         getEnv("JOB_STALE_ENABLED", "false") == "true",
 		VideoPostsEnabled:       getEnv("ENABLE_VIDEO_POSTS", "false") == "true",
 		StoriesEnabled:          getEnv("ENABLE_STORIES", "false") == "true",
+		InstantOfferRingEnabled: getEnv("ENABLE_INSTANT_OFFER_RING", "false") == "true",
 		MapsEnabled:             getEnv("MAPS_ENABLED", "false") == "true",
 		GoogleMapsServerKey:     getEnv("GOOGLE_MAPS_SERVER_KEY", ""),
 		MapsDailyLimit:          positiveInt("MAPS_DAILY_LIMIT", 20000),

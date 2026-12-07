@@ -521,17 +521,18 @@ func (s *InstantWorkServiceImpl) GetActiveJobForCandidate(ctx context.Context, c
 	if err != nil {
 		return nil, err
 	}
-	s.addWorkerEta(ctx, job)
+	s.addWorkerTravel(ctx, job, false)
 	return job, nil
 }
 
-// GetActiveJobForRecruiter returns the hirer's open job, with the worker's ETA once accepted
+// GetActiveJobForRecruiter returns the hirer's open job, with the worker's ETA, road line and
+// position while they are on the way
 func (s *InstantWorkServiceImpl) GetActiveJobForRecruiter(ctx context.Context, recruiterID primitive.ObjectID) (*InstantJob, error) {
 	job, err := s.openJobForRecruiter(ctx, recruiterID)
 	if err != nil {
 		return nil, err
 	}
-	s.addWorkerEta(ctx, job)
+	s.addWorkerTravel(ctx, job, true)
 	withCodes(job)
 	return job, nil
 }

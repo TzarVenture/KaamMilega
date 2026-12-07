@@ -123,8 +123,9 @@ the hirer can't post another one (`409 INSTANT_OPEN_JOB_EXISTS`).
 3. After 3 workers, or when no other worker is free, the booking opens to every free worker
    nearby (push `instant_job_nearby`), except those who declined it. The first to accept gets it.
 
-The offered worker gets a push `instant_job_offer` with `metadata.job_id` and
-`metadata.offer_expires_at` (the deadline, RFC 3339). Pushes can be missed, so also show the
+The offered worker gets a notification `instant_job_offer` whose `metadata` has `job_id` and
+`offer_expires_at` (the deadline, RFC 3339) in the in-app list and WebSocket. The phone push (FCM)
+carries `job_id` and `offer_expires_at` in its data too. Pushes can be missed, so always show the
 offer from `GET /api/instant-work/candidate/status`, which now has `current_offer`:
 
 ```json
@@ -222,4 +223,10 @@ Finishing before starting: `400 INSTANT_NOT_STARTED`. Wrong code: `400 INSTANT_C
 ## Push notification types
 
 `instant_job_offer` (worker, one-at-a-time offer), `instant_job_nearby` (worker), `instant_job_claimed`, `instant_job_started`,
-`instant_job_payment_due` (hirer), `instant_job_paid` (worker). Each has `metadata.job_id`.
+`instant_job_payment_due` (hirer), `instant_job_paid` (worker). Each has `metadata.job_id` in the
+in-app list and WebSocket, and `job_id` in the phone push's data (branch `feat/instant-live-tracking`, once deployed); the
+offer push also has `offer_expires_at`. With the server switch `ENABLE_INSTANT_OFFER_RING=true`,
+offer pushes are data-only on Android (the app rings them full screen itself, with `title` and
+`body` from data); with it off (default) they are normal alerts. Either way they are high priority, and expire at the offer deadline; on
+iOS they are time-sensitive alerts. The other Instant pushes are high priority on the Android
+channel `instant_updates`. Full app guide: `instant-milega-app-guide.md`.

@@ -68,7 +68,8 @@ func TestApiAnswers(t *testing.T) {
 		t.Fatalf("bad reverse %d", code)
 	}
 	code, body = call(t, app, "POST", "/route", `{"from":{"lat":19.076,"lng":72.8777},"to":{"lat":19.2183,"lng":72.9781}}`)
-	if code != 200 || body["eta_minutes"] != 37.0 || body["distance_km"] != 22.7 || body["mode"] != ModeTwoWheeler {
+	if code != 200 || body["eta_minutes"] != 37.0 || body["distance_km"] != 22.7 || body["mode"] != ModeTwoWheeler ||
+		body["polyline"] != "_p~iF~ps|U_ulLnnqC_mqNvxq`@" {
 		t.Fatalf("route %d %v", code, body)
 	}
 	if code, _ = call(t, app, "POST", "/route", `{"from":{"lat":0,"lng":0},"to":{"lat":19.2,"lng":72.9}}`); code != 400 {

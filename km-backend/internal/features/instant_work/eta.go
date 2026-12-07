@@ -20,12 +20,23 @@ const (
 	jobEtaTTL       = time.Minute             // a travelling worker's ETA is worked out at most once a minute
 )
 
-// TravelInfo is how far the worker is by road and when they should arrive
+// TravelInfo is how far the worker is by road and when they should arrive. Polyline is the road
+// line from where the worker was at UpdatedAt to the home, in Google's encoded polyline format;
+// the app decodes it to draw the route and trims the part already ridden.
 type TravelInfo struct {
 	EtaMinutes     int       `json:"eta_minutes"`
 	RoadDistanceKm float64   `json:"road_distance_km"`
 	Mode           string    `json:"mode"`
+	Polyline       string    `json:"polyline,omitempty"`
 	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// WorkerLocation is where the worker's phone last said it was, shown to the hirer while the
+// worker is on the way (like a ride app). UpdatedAt is the time of that ping.
+type WorkerLocation struct {
+	Lat       float64   `json:"lat"`
+	Lng       float64   `json:"lng"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // jobEtas remembers each travelling job's last ETA for a minute
@@ -101,21 +112,33 @@ func (s *InstantWorkServiceImpl) addRadarEtas(ctx context.Context, to maps.LatLn
 	}
 }
 
-// addWorkerEta gives a job the worker has accepted, and is travelling to, the worker's drive
-// time from their last location ping. Nothing is shown when the ping is old.
-func (s *InstantWorkServiceImpl) addWorkerEta(ctx context.Context, job *InstantJob) {
-	if job == nil || job.Status != JobStatusAccepted || job.CandidateID == nil || s.maps == nil || !s.maps.Enabled() {
+// addWorkerTravel fills in a job the worker has accepted and is travelling to:
+//   - worker_eta: the drive time, road distance and road line from the worker's last location
+//     ping (maps on; worked out at most once a minute per job)
+//   - worker_location: for the hirer only (withLocation), where that ping was, so their map can
+//     show the worker coming
+//
+// Nothing is added once the worker has started, or when their last ping is old (phone offline
+// or location off), so the hirer never sees a stale position as if it were live.
+func (s *InstantWorkServiceImpl) addWorkerTravel(ctx context.Context, job *InstantJob, withLocation bool) {
+	if job == nil || job.Status != JobStatusAccepted || job.CandidateID == nil {
 		return
 	}
+	mapsOn := s.maps != nil && s.maps.Enabled()
 	now := time.Now()
-	if t, ok := s.etas.get(job.ID, now); ok {
-		job.WorkerEta = t
+	var cached *TravelInfo
+	haveEta := false
+	if mapsOn {
+		cached, haveEta = s.etas.get(job.ID, now)
+	}
+	if haveEta && !withLocation {
+		job.WorkerEta = cached
 		return
 	}
-	to, ok := pointOf(job.Location)
-	if !ok {
+	if !mapsOn && !withLocation {
 		return
 	}
+
 	w, err := s.repo.GetWorkerByUserID(ctx, *job.CandidateID)
 	if err != nil || w == nil || now.Sub(w.LastPingAt) > workerStaleAfter {
 		return
@@ -124,13 +147,25 @@ func (s *InstantWorkServiceImpl) addWorkerEta(ctx context.Context, job *InstantJ
 	if !ok {
 		return
 	}
+	if withLocation {
+		job.WorkerLocation = &WorkerLocation{Lat: from.Lat, Lng: from.Lng, UpdatedAt: w.LastPingAt}
+	}
+	if haveEta {
+		job.WorkerEta = cached
+		return
+	}
+	to, ok := pointOf(job.Location)
+	if !mapsOn || !ok {
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, mapsWait)
 	defer cancel()
 	r, err := s.maps.Route(ctx, from, to, maps.ModeTwoWheeler)
 	if err != nil {
 		return
 	}
-	t := &TravelInfo{EtaMinutes: r.Minutes(), RoadDistanceKm: r.Km(), Mode: maps.ModeTwoWheeler, UpdatedAt: now}
+	t := &TravelInfo{EtaMinutes: r.Minutes(), RoadDistanceKm: r.Km(), Mode: maps.ModeTwoWheeler,
+		Polyline: r.Polyline, UpdatedAt: now}
 	s.etas.put(job.ID, t)
 	job.WorkerEta = t
 }
