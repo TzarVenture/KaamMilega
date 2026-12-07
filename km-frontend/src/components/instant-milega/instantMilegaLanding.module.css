@@ -1,0 +1,157 @@
+/* The hero phone on the InstantMilega page (BookingPhone.tsx). It plays once, when it comes into
+   view (PlayWhenVisible.tsx): the
+   first sheet ("Finding a worker" or "New kaam for you") gives way to the accepted sheet, and the
+   route draws in. The page has no other motion that plays by itself. The final frame is the base
+   style, so reduced motion shows it straight away. */
+
+.phone {
+    position: relative;
+    width: 100%;
+    max-width: 320px;
+    aspect-ratio: 320 / 640;
+    border-radius: 44px;
+    background: #071A4D;
+    padding: 10px;
+    box-shadow: 0 1px 0 rgba(7, 26, 77, 0.06), 0 30px 60px -30px rgba(7, 26, 77, 0.45);
+}
+
+@media (max-width: 639px) {
+    .phone {
+        max-width: 280px;
+    }
+}
+
+.screen {
+    position: relative;
+    height: 100%;
+    border-radius: 34px;
+    overflow: hidden;
+    background: var(--km-surface);
+    display: flex;
+    flex-direction: column;
+}
+
+.map {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.map svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* Sheets sit on top of each other at the bottom of the screen */
+.sheets {
+    position: relative;
+    display: grid;
+}
+
+.sheets > * {
+    grid-area: 1 / 1;
+}
+
+.first {
+    opacity: 0;
+    visibility: hidden;
+}
+
+.route {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 0;
+}
+
+.ping {
+    opacity: 0;
+}
+
+/* With motion allowed, the sequence waits on its first frame (paused) until PlayWhenVisible adds
+   .play, so it never flashes the final frame first. */
+@media (prefers-reduced-motion: no-preference) {
+    .first {
+        animation: firstSheet 3.4s ease both paused;
+    }
+    .second {
+        animation: secondSheet 3.4s ease both paused;
+    }
+    .route {
+        animation: drawRoute 3.4s ease-out both paused;
+    }
+    .ping {
+        animation: ping 1.2s ease-out 2 both paused;
+        transform-box: fill-box;
+        transform-origin: center;
+    }
+    .timer {
+        animation: timer 2.6s linear both paused;
+    }
+    .play .first,
+    .play .second,
+    .play .route,
+    .play .ping,
+    .play .timer {
+        animation-play-state: running;
+    }
+}
+
+@keyframes firstSheet {
+    0%, 70% { opacity: 1; visibility: visible; transform: none; }
+    80%, 100% { opacity: 0; visibility: hidden; transform: translateY(12px); }
+}
+
+@keyframes secondSheet {
+    0%, 74% { opacity: 0; transform: translateY(16px); }
+    100% { opacity: 1; transform: none; }
+}
+
+@keyframes drawRoute {
+    0%, 74% { stroke-dashoffset: 100; }
+    100% { stroke-dashoffset: 0; }
+}
+
+@keyframes ping {
+    0% { opacity: 0.55; transform: scale(0.4); }
+    100% { opacity: 0; transform: scale(1.6); }
+}
+
+/* Worker offer: the 60-second ring runs down while the offer is on screen */
+@keyframes timer {
+    from { stroke-dashoffset: 0; }
+    to { stroke-dashoffset: 30; }
+}
+
+/* Rate card: dotted leader between a service and its price, like a printed price list */
+.leader {
+    flex: 1 1 auto;
+    min-width: 1.5rem;
+    margin: 0 0.75rem;
+    border-bottom: 2px dotted var(--km-border);
+    transform: translateY(-0.4em);
+}
+
+/* The phone's navy frame disappears on the dark page: give it a lighter edge there */
+:global(.dark) .phone {
+    background: #23345F;
+}
+
+/* Help chat beside the questions: the four messages arrive one after another, once */
+@media (prefers-reduced-motion: no-preference) {
+    .bubble {
+        animation: bubbleIn 0.45s ease-out both paused;
+    }
+    .b1 { animation-delay: 0.2s; }
+    .b2 { animation-delay: 1.1s; }
+    .b3 { animation-delay: 2.1s; }
+    .b4 { animation-delay: 3s; }
+    .play .bubble {
+        animation-play-state: running;
+    }
+}
+
+@keyframes bubbleIn {
+    from { opacity: 0; transform: translateY(10px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+}

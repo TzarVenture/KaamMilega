@@ -17,6 +17,7 @@ type Entry struct {
 	Mobile    string             `bson:"mobile" json:"mobile"`
 	Interest  string             `bson:"interest" json:"interest"` // "hire" or "work"
 	Trade     string             `bson:"trade,omitempty" json:"trade,omitempty"`
+	City      string             `bson:"city,omitempty" json:"city,omitempty"` // where they want Instant Milega, from the launch-area form
 	CreatedAt time.Time          `bson:"created_at" json:"created_at"`
 	UpdatedAt time.Time          `bson:"updated_at" json:"updated_at"`
 }
@@ -25,6 +26,7 @@ type JoinRequest struct {
 	Mobile   string `json:"mobile"`
 	Interest string `json:"interest"`
 	Trade    string `json:"trade"`
+	City     string `json:"city"`
 }
 
 var (
@@ -35,6 +37,7 @@ var (
 var indianMobile = regexp.MustCompile(`^[6-9][0-9]{9}$`)
 
 const maxTradeLength = 60
+const maxCityLength = 60
 
 // Normalize validates a request and returns the entry to store. Accepts "+91 98765 43210" style
 // input; stores the bare 10 digits.
@@ -59,7 +62,11 @@ func (r JoinRequest) Normalize() (*Entry, error) {
 	if len([]rune(trade)) > maxTradeLength {
 		trade = string([]rune(trade)[:maxTradeLength])
 	}
-	return &Entry{Mobile: digits, Interest: interest, Trade: trade}, nil
+	city := strings.TrimSpace(r.City)
+	if len([]rune(city)) > maxCityLength {
+		city = string([]rune(city)[:maxCityLength])
+	}
+	return &Entry{Mobile: digits, Interest: interest, Trade: trade, City: city}, nil
 }
 
 type Repository interface {

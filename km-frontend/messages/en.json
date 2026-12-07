@@ -103,139 +103,197 @@
   },
   "instantMilega": {
     "meta": {
-      "title": "InstantMilega: local help and work in minutes | KaamMilega",
-      "description": "Book a verified worker nearby or get work alerts near you, with live tracking and start and finish codes. Coming soon in the KaamMilega app for Android and iOS."
+      "title": "InstantMilega: house help at your door in minutes | KaamMilega",
+      "description": "Book house cleaning, dishwashing, laundry and kitchen help from verified workers nearby for ₹149 an hour, or earn near your home. Coming soon in the KaamMilega app."
     },
-    "iWantTo": "I want to",
-    "hire": "Hire",
-    "work": "Work",
     "hero": {
-      "titleHire": "Help at your door, <accent>in minutes</accent>",
-      "titleWork": "Work near you, <accent>in minutes</accent>",
-      "textHire": "Book a verified worker nearby, see them coming on the map, and pay in the app.",
-      "textWork": "Turn on Free now, get work alerts from customers nearby, and withdraw your earnings instantly.",
-      "imageAlt": "A customer finding verified workers nearby on the InstantMilega map"
+      "titleHire": "House help at your door, in minutes",
+      "textHire": "Cleaning, dishes, laundry and kitchen help from verified workers near you. Book in the app, watch them come on the map, and pay when the work is done.",
+      "titleWork": "Kaam near your home, in minutes",
+      "textWork": "Turn on Free now, get kaam from families nearby, and withdraw what you earn instantly.",
+      "from": "From",
+      "earn": "Earn",
+      "perHour": "an hour",
+      "photoAlt": "An InstantMilega worker in uniform checking a new booking on his phone",
+      "trust": {
+        "verified": "Verified workers",
+        "codes": "Start and finish codes",
+        "payAfter": "Pay after the work"
+      },
+      "toWork": "Looking for kaam? See how you can earn",
+      "toHire": "Need help at home? See what you can book"
+    },
+    "phone": {
+      "labelHire": "The customer's app: finding a worker, then the worker has accepted and is arriving in 9 minutes, with the start code 4821",
+      "labelWork": "The worker's app: a new kaam offer with a 60 second timer, then accepted",
+      "finding": "Finding a worker near you",
+      "service": "House cleaning, ₹149 an hour",
+      "nearestFirst": "Offered to the nearest well-rated worker first",
+      "cancel": "Cancel booking",
+      "worker": "Asha",
+      "workerMeta": "4.8, 1.2 km away",
+      "accepted": "Accepted",
+      "arriving": "Arriving in 9 min",
+      "startCode": "Your start code",
+      "call": "Call",
+      "chat": "Chat",
+      "newKaam": "New kaam for you",
+      "kaamMeta": "House cleaning, 1.2 km away",
+      "rate": "₹149 an hour",
+      "seconds": "60s",
+      "decline": "Decline",
+      "accept": "Accept",
+      "acceptedWork": "You accepted",
+      "goToCustomer": "Head to the customer",
+      "askCode": "Ask for the start code when you arrive"
+    },
+    "rates": {
+      "title": "What you can book",
+      "text": "Pick a service and pay by the hour, only for the time worked.",
+      "perHour": "/hour",
+      "services": {
+        "house_cleaning": {
+          "name": "House cleaning",
+          "text": "Sweeping, mopping, dusting and tidying"
+        },
+        "dishwashing": {
+          "name": "Dishwashing",
+          "text": "Washing and drying dishes, cleaning the sink"
+        },
+        "laundry_ironing": {
+          "name": "Laundry and ironing",
+          "text": "Washing, drying, folding and ironing clothes"
+        },
+        "kitchen_prep": {
+          "name": "Kitchen prep",
+          "text": "Cutting, chopping and meal preparation help"
+        },
+        "bathroom_cleaning": {
+          "name": "Bathroom cleaning"
+        },
+        "kitchen_cleaning": {
+          "name": "Kitchen cleaning"
+        },
+        "balcony_window": {
+          "name": "Balcony and window cleaning"
+        },
+        "fridge_cupboard": {
+          "name": "Fridge and cupboard cleaning"
+        },
+        "cooking_help": {
+          "name": "Cooking help"
+        },
+        "deep_cleaning": {
+          "name": "Deep cleaning"
+        },
+        "fan_light": {
+          "name": "Fan and light cleaning"
+        },
+        "car_wash": {
+          "name": "Car washing"
+        },
+        "plant_care": {
+          "name": "Plant care"
+        },
+        "packing_help": {
+          "name": "Packing and unpacking"
+        },
+        "party_help": {
+          "name": "Party help"
+        }
+      },
+      "billing": "You pay for at least 1 hour, then in 15-minute steps.",
+      "example": "For example, 1 hour 35 minutes of laundry costs ₹225.75.",
+      "noFee": "No KaamMilega fee at launch: the full amount goes to the worker.",
+      "minimum": "1 hour minimum",
+      "allTitle": "All services in the app",
+      "allText": "Book any of these by the hour in the app."
     },
     "how": {
-      "titleHire": "How booking works",
-      "titleWork": "How you get work",
-      "textHire": "Four steps from request to finished job.",
-      "textWork": "Four steps from sign-up to money in your bank.",
-      "toWork": "Looking for work instead?",
-      "toHire": "Want to hire instead?",
-      "step": "Step {n}"
-    },
-    "steps": {
-      "hire": {
-        "choose": {
-          "title": "Choose a service",
-          "text": "Pick what you need and share your location."
-        },
-        "match": {
-          "title": "Get matched",
-          "text": "Choose a worker yourself, or let the app send it to the best-rated worker nearby."
-        },
-        "start": {
-          "title": "Start code on arrival",
-          "text": "Track them on the map. When they arrive, share your start code."
-        },
-        "finish": {
-          "title": "Finish code and pay",
-          "text": "When the work is done, share your finish code and pay in the app. You get a bill."
-        }
-      },
-      "work": {
-        "verify": {
-          "title": "Get verified",
-          "text": "Add Aadhaar, PAN and bank details. Our team checks them the same day."
-        },
-        "free": {
-          "title": "Go Free now",
-          "text": "Turn on Free now when you are ready, and get alerts for work near you."
+      "title": "How a booking works",
+      "text": "From booking to a clean home in four steps.",
+      "steps": {
+        "book": {
+          "title": "Book a service",
+          "text": "Choose what you need and your address. Keep one hour's charge in your KaamMilega wallet."
         },
         "accept": {
-          "title": "Accept in 120 seconds",
-          "text": "See the work, the place and the pay. Accept it and head to the customer."
+          "title": "A worker accepts",
+          "text": "We offer it to the nearest well-rated worker first. If they don't accept in 60 seconds, the next worker gets it."
         },
-        "paid": {
-          "title": "Get paid",
-          "text": "The finish code closes the job. Your money lands in your wallet; withdraw it instantly."
+        "start": {
+          "title": "Share the start code",
+          "text": "Watch them come on the live map. When they arrive, share your start code; the time starts then."
+        },
+        "finish": {
+          "title": "Finish and pay",
+          "text": "When the work is done, share your finish code. You pay from your wallet, get a bill and rate the worker."
         }
       }
     },
-    "pair": {
-      "alert": {
-        "title": "120 seconds to respond",
-        "text": "Each request goes to one worker at a time. If they do not accept in 120 seconds, it moves to the next."
-      },
-      "codes": {
-        "title": "Start and finish codes",
-        "text": "Work starts only with the customer’s start code and closes only with their finish code."
-      }
-    },
-    "map": {
-      "title": "Know where they are",
-      "live": {
-        "title": "Live map",
-        "text": "Follow the worker on the way to you, like a cab ride."
-      },
-      "eta": {
-        "title": "Arrival time",
-        "text": "See when they will reach, for example \"Arriving in 10 min\"."
-      },
-      "call": {
-        "title": "Chat and call",
-        "text": "Talk in the app, or call their number once the booking is confirmed."
-      },
-      "alerts": {
-        "title": "Instant alerts",
-        "text": "Workers hear about new work nearby even when the app is closed."
-      }
-    },
-    "services": {
-      "title": "Launching with",
-      "text": "More services will follow after launch.",
-      "plumber": "Plumber",
-      "warehouse": "Warehouse worker",
-      "loader": "Loader and unloader",
-      "officeBoy": "Office boy",
-      "retail": "Retail executive",
-      "airport": "Airport assistant",
-      "mall": "Mall assistant"
-    },
-    "trust": {
+    "safety": {
       "title": "Safe for both sides",
       "verified": {
         "title": "Verified workers",
         "text": "Aadhaar, PAN and bank checked by our team, with at least 2 years of experience."
       },
+      "codes": {
+        "title": "Start and finish codes",
+        "text": "Work starts only with your start code and closes only with your finish code."
+      },
+      "map": {
+        "title": "Live map",
+        "text": "Follow the worker on the way to you and see when they will arrive."
+      },
+      "call": {
+        "title": "Chat and call",
+        "text": "Talk in the app, or call their number once the booking is confirmed."
+      },
       "rating": {
         "title": "Better rated first",
-        "text": "Higher-rated workers get your request first, even if a little farther away."
-      },
-      "paid": {
-        "title": "Paid in the app",
-        "text": "Online payment only, with a bill for every job."
+        "text": "Higher-rated workers get your booking first, even if a little farther away."
       },
       "support": {
         "title": "Help when you need it",
         "text": "Support by in-app chat, phone and WhatsApp."
       }
     },
-    "pass": {
-      "title": "One pass for all of KaamMilega",
-      "text": "The same pass for customers and workers. No commission on the service itself.",
-      "limit": "10 bookings or kaam, or 90 days, whichever comes first",
-      "covers": "Covers InstantMilega, chats and 10 mentors",
-      "counts": "Every booking counts, even a cancelled one; unused ones lapse",
-      "refund": "Full refund within 24 hours if you have not used it"
+    "kaam": {
+      "title": "Earn ₹119 to ₹199 an hour, near your home",
+      "text": "Do cleaning, dishes, laundry and kitchen work for families nearby. Choose when you work, and keep the full amount at launch.",
+      "steps": {
+        "verify": {
+          "title": "Get verified",
+          "text": "Add Aadhaar, PAN and bank details. Our team checks them the same day."
+        },
+        "pass": {
+          "title": "Buy the ₹99 InstantPass",
+          "text": "It lets you take 10 kaam. Pay from your wallet or online."
+        },
+        "free": {
+          "title": "Turn on Free now",
+          "text": "When kaam comes in, you have 60 seconds to accept or decline. Then it goes to the next worker."
+        },
+        "paid": {
+          "title": "Get paid",
+          "text": "The customer's finish code closes the kaam. Your money lands in your earnings; withdraw it instantly."
+        }
+      },
+      "passTitle": "InstantPass",
+      "pass": {
+        "limit": "10 kaam or 90 days, whichever comes first",
+        "covers": "Covers InstantMilega, chats and 10 mentors",
+        "lapse": "Kaam you don't use lapse when the pass ends",
+        "refund": "Full refund within 24 hours if you have not used it"
+      }
     },
     "screens": {
-      "title": "A look inside the app"
-    },
-    "languages": {
-      "title": "In your language, across India",
-      "text": "Use the app in any of these languages."
+      "title": "A look inside the app",
+      "text": "Booking, tracking and paying, all in one app.",
+      "book": "Pick a service",
+      "track": "Track the worker",
+      "code": "Share your start code",
+      "pay": "Pay from your wallet"
     },
     "faq": {
       "title": "Questions",
@@ -249,15 +307,19 @@
       },
       "cost": {
         "q": "What does it cost?",
-        "a": "Creating a profile, looking around and your first 3 chats are free. Booking or taking work needs the ₹99 pass. KaamMilega takes no commission on the service itself; if a small platform fee applies, you see it before you confirm."
+        "a": "Each service has its own hourly rate, from ₹119 to ₹199, for at least 1 hour and then in 15-minute steps. There is no KaamMilega fee at launch. Workers need the ₹99 InstantPass to take kaam. Creating a profile, looking around and your first 3 chats are free."
+      },
+      "pay": {
+        "q": "How do I pay?",
+        "a": "Add money to your KaamMilega wallet. One hour's charge must be in it before you book. When the work is finished, the amount is paid from your wallet and you get a bill."
       },
       "noAccept": {
         "q": "What if no worker accepts?",
-        "a": "Each worker gets 120 seconds, then the request moves on. If nobody is free, you can pick another time or offer a higher rate."
+        "a": "Your booking goes to up to 3 nearby workers, one at a time, with 60 seconds each. Then every free worker nearby can take it. If nobody accepts within 8 minutes, the booking ends and you pay nothing."
       },
       "cancel": {
         "q": "Can I cancel?",
-        "a": "Before a worker accepts, you get a full refund. Once they are on the way, a small fee goes to the worker; after they arrive, a visit fee. Cancelled bookings count towards your pass."
+        "a": "Yes, for free, while we are still finding a worker. Once a worker has accepted, contact support from the app."
       },
       "parts": {
         "q": "Who pays for extra parts?",
@@ -279,11 +341,11 @@
         "arrived": "Arrived"
       },
       "alert": {
-        "label": "A new work alert near the worker with a 120 second timer, accepted by the worker",
-        "newWork": "New work nearby",
-        "job": "Loader and unloader",
+        "label": "A new kaam offer near the worker with a 60 second timer, accepted by the worker",
+        "newWork": "New kaam nearby",
+        "job": "House cleaning",
         "distance": "1.2 km away",
-        "seconds": "120s",
+        "seconds": "60s",
         "decline": "Decline",
         "accept": "Accept",
         "accepted": "Accepted"
@@ -295,6 +357,18 @@
         "started": "Started",
         "done": "Done"
       }
+    },
+    "launch": {
+      "title": "Starting in Mumbai and Pune",
+      "text": "Instant Milega opens in these two cities first. More cities follow.",
+      "mumbai": "Mumbai",
+      "pune": "Pune",
+      "otherTitle": "Somewhere else?",
+      "otherText": "Tell us your city and we will message you when Instant Milega reaches it.",
+      "cityLabel": "Your city",
+      "cityPlaceholder": "For example, Nagpur",
+      "notifyLabel": "Your mobile number",
+      "mapLabel": "Map of Mumbai and Pune, where Instant Milega starts"
     }
   },
   "common": {

@@ -70,8 +70,8 @@ func setup(t *testing.T) *env {
 	svc := NewInstantWorkService(repo, stubUsers{}, walletSvc, &config.Config{}, nil, fake, tx, coupons, nil).(*InstantWorkServiceImpl)
 	// Each test starts from empty tables, so the rate card the migration adds is put back
 	if err := pg.DB.Exec(`INSERT INTO instant_services (code, name, hourly_rate_paise, sort_order) VALUES
-		('house_cleaning', 'House cleaning', 14900, 1), ('dishwashing', 'Dishwashing', 14900, 2),
-		('laundry_ironing', 'Laundry and ironing', 14900, 3), ('kitchen_prep', 'Kitchen prep', 14900, 4)`).Error; err != nil {
+		('house_cleaning', 'House cleaning', 14900, 1), ('dishwashing', 'Dishwashing', 11900, 2),
+		('laundry_ironing', 'Laundry and ironing', 12900, 3), ('kitchen_prep', 'Kitchen prep', 16900, 4)`).Error; err != nil {
 		t.Fatal(err)
 	}
 	return &env{ctx: ctx, pg: pg, repo: repo, svc: svc, wallet: walletSvc, walletDB: walletRepo, coupons: coupons, fake: fake}
@@ -508,7 +508,7 @@ func TestGigPaidLaterWhenWalletShort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job.Skill != "dishwashing" || job.PayRate != 149 {
+	if job.Skill != "dishwashing" || job.PayRate != 119 {
 		t.Fatalf("rate card by name: %+v", job)
 	}
 	if _, err := e.svc.ClaimSpotGig(e.ctx, worker, job.ID); err != nil {
@@ -525,7 +525,7 @@ func TestGigPaidLaterWhenWalletShort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ended.Status != JobStatusCompleted || ended.Amount != 298 || ended.PaidAt != nil {
+	if ended.Status != JobStatusCompleted || ended.Amount != 238 || ended.PaidAt != nil {
 		t.Fatalf("short wallet: %s ₹%.2f paid=%v", ended.Status, ended.Amount, ended.PaidAt)
 	}
 	if active, _ := e.svc.GetActiveJobForCandidate(e.ctx, worker); active != nil {
@@ -549,7 +549,7 @@ func TestGigPaidLaterWhenWalletShort(t *testing.T) {
 	}
 	ww, _ := e.wallet.GetWalletSummary(e.ctx, worker.Hex())
 	hw, _ := e.wallet.GetWalletSummary(e.ctx, hirer.Hex())
-	if closed.Status != JobStatusClosed || ww.EarningsBalance != 298 || hw.MainBalance != 12 {
+	if closed.Status != JobStatusClosed || ww.EarningsBalance != 238 || hw.MainBalance != 72 {
 		t.Fatalf("after paying: %s worker ₹%.2f hirer ₹%.2f", closed.Status, ww.EarningsBalance, hw.MainBalance)
 	}
 
