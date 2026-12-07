@@ -131,3 +131,27 @@
     border-bottom: 2px dotted var(--km-border);
     transform: translateY(-0.4em);
 }
+
+/* The phone's navy frame disappears on the dark page: give it a lighter edge there */
+:global(.dark) .phone {
+    background: #23345F;
+}
+
+/* Help chat beside the questions: the four messages arrive one after another, once */
+@media (prefers-reduced-motion: no-preference) {
+    .bubble {
+        animation: bubbleIn 0.45s ease-out both paused;
+    }
+    .b1 { animation-delay: 0.2s; }
+    .b2 { animation-delay: 1.1s; }
+    .b3 { animation-delay: 2.1s; }
+    .b4 { animation-delay: 3s; }
+    .play .bubble {
+        animation-play-state: running;
+    }
+}
+
+@keyframes bubbleIn {
+    from { opacity: 0; transform: translateY(10px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+}

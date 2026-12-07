@@ -167,12 +167,47 @@
         "kitchen_prep": {
           "name": "Kitchen prep",
           "text": "Cutting, chopping and meal preparation help"
+        },
+        "bathroom_cleaning": {
+          "name": "Bathroom cleaning"
+        },
+        "kitchen_cleaning": {
+          "name": "Kitchen cleaning"
+        },
+        "balcony_window": {
+          "name": "Balcony and window cleaning"
+        },
+        "fridge_cupboard": {
+          "name": "Fridge and cupboard cleaning"
+        },
+        "cooking_help": {
+          "name": "Cooking help"
+        },
+        "deep_cleaning": {
+          "name": "Deep cleaning"
+        },
+        "fan_light": {
+          "name": "Fan and light cleaning"
+        },
+        "car_wash": {
+          "name": "Car washing"
+        },
+        "plant_care": {
+          "name": "Plant care"
+        },
+        "packing_help": {
+          "name": "Packing and unpacking"
+        },
+        "party_help": {
+          "name": "Party help"
         }
       },
       "billing": "You pay for at least 1 hour, then in 15-minute steps.",
       "example": "For example, 1 hour 35 minutes of laundry costs ₹225.75.",
       "noFee": "No KaamMilega fee at launch: the full amount goes to the worker.",
-      "minimum": "1 hour minimum"
+      "minimum": "1 hour minimum",
+      "allTitle": "All services in the app",
+      "allText": "Book any of these by the hour in the app."
     },
     "how": {
       "title": "How a booking works",
@@ -224,7 +259,7 @@
       }
     },
     "kaam": {
-      "title": "Earn ₹119 to ₹169 an hour, near your home",
+      "title": "Earn ₹119 to ₹199 an hour, near your home",
       "text": "Do cleaning, dishes, laundry and kitchen work for families nearby. Choose when you work, and keep the full amount at launch.",
       "steps": {
         "verify": {
@@ -253,7 +288,12 @@
       }
     },
     "screens": {
-      "title": "A look inside the app"
+      "title": "A look inside the app",
+      "text": "Booking, tracking and paying, all in one app.",
+      "book": "Pick a service",
+      "track": "Track the worker",
+      "code": "Share your start code",
+      "pay": "Pay from your wallet"
     },
     "faq": {
       "title": "Questions",
@@ -267,7 +307,7 @@
       },
       "cost": {
         "q": "What does it cost?",
-        "a": "Rates depend on the service: dishwashing ₹119, laundry and ironing ₹129, house cleaning ₹149 and kitchen prep ₹169 an hour, for at least 1 hour and then in 15-minute steps. There is no KaamMilega fee at launch. Workers need the ₹99 InstantPass to take kaam. Creating a profile, looking around and your first 3 chats are free."
+        "a": "Each service has its own hourly rate, from ₹119 to ₹199, for at least 1 hour and then in 15-minute steps. There is no KaamMilega fee at launch. Workers need the ₹99 InstantPass to take kaam. Creating a profile, looking around and your first 3 chats are free."
       },
       "pay": {
         "q": "How do I pay?",
@@ -317,6 +357,18 @@
         "started": "Started",
         "done": "Done"
       }
+    },
+    "launch": {
+      "title": "Starting in Mumbai and Pune",
+      "text": "Instant Milega opens in these two cities first. More cities follow.",
+      "mumbai": "Mumbai",
+      "pune": "Pune",
+      "otherTitle": "Somewhere else?",
+      "otherText": "Tell us your city and we will message you when Instant Milega reaches it.",
+      "cityLabel": "Your city",
+      "cityPlaceholder": "For example, Nagpur",
+      "notifyLabel": "Your mobile number",
+      "mapLabel": "Map of Mumbai and Pune, where Instant Milega starts"
     }
   },
   "common": {

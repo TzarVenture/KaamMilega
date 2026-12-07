@@ -38,10 +38,14 @@ Hirer books a service ──► offered to one worker at a time (60 s each) ─�
     { "code": "house_cleaning", "name": "House cleaning", "description": "Sweeping, mopping, dusting and tidying", "hourly_rate": 149, "active": true },
     { "code": "dishwashing", "name": "Dishwashing", "description": "Washing and drying dishes, cleaning the sink", "hourly_rate": 119, "active": true },
     { "code": "laundry_ironing", "name": "Laundry and ironing", "description": "Washing, drying, folding and ironing clothes", "hourly_rate": 129, "active": true },
-    { "code": "kitchen_prep", "name": "Kitchen prep", "description": "Cutting, chopping and meal preparation help", "hourly_rate": 169, "active": true }
+    { "code": "kitchen_prep", "name": "Kitchen prep", "description": "Cutting, chopping and meal preparation help", "hourly_rate": 169, "active": true },
+    { "code": "bathroom_cleaning", "name": "Bathroom cleaning", "description": "Toilet, basin, tiles, mirror and floor", "hourly_rate": 169, "active": true }
   ]
 }
 ```
+
+(Shortened. There are 15 services from migration 20261207000001: the full list with prices is in
+`instant-milega-app-guide.md`, section 1.)
 
 KaamMilega sets the prices, so neither side types a rate. Use `code` everywhere a skill is sent
 (booking, going free now, radar and feed filters) and show `name` to people. Load the list from

@@ -27,11 +27,14 @@ interface NotifyFormProps {
     /** `onDark` for navy sections */
     tone?: 'onLight' | 'onDark';
     id?: string;
+    /** Also ask which city the visitor is in (Instant Milega launch-area form); labels come from the page */
+    city?: { label: string; placeholder: string; notifyLabel: string };
 }
 
-export function AppNotifyForm({ interest, trade, tone = 'onLight', id = 'app-notify-mobile' }: NotifyFormProps) {
+export function AppNotifyForm({ interest, trade, tone = 'onLight', id = 'app-notify-mobile', city }: NotifyFormProps) {
     const t = useTranslations('appDownload');
     const [mobile, setMobile] = useState('');
+    const [cityName, setCityName] = useState('');
     const [saving, setSaving] = useState(false);
     const [savedFor, setSavedFor] = useState('');
 
@@ -41,7 +44,7 @@ export function AppNotifyForm({ interest, trade, tone = 'onLight', id = 'app-not
         if (own) setMobile((m) => m || own);
     }, []);
 
-    const valid = /^[6-9]\d{9}$/.test(mobile);
+    const valid = /^[6-9]\d{9}$/.test(mobile) && (!city || cityName.trim().length >= 2);
     const onDark = tone === 'onDark';
 
     const submit = async (e: React.FormEvent) => {
@@ -49,7 +52,7 @@ export function AppNotifyForm({ interest, trade, tone = 'onLight', id = 'app-not
         if (!valid || saving) return;
         setSaving(true);
         try {
-            await api.post('/app-waitlist', { mobile, interest, trade: trade || undefined });
+            await api.post('/app-waitlist', { mobile, interest, trade: trade || undefined, city: city ? cityName.trim() : undefined });
             setSavedFor(mobile);
         } catch (err) {
             notify.error(err, t('saveError'));
@@ -72,8 +75,25 @@ export function AppNotifyForm({ interest, trade, tone = 'onLight', id = 'app-not
 
     return (
         <form onSubmit={submit} className="w-full max-w-md" noValidate>
+            {city && (
+                <div className="mb-4">
+                    <label htmlFor={`${id}-city`} className="block text-sm font-medium mb-2 text-km-text-secondary">
+                        {city.label}
+                    </label>
+                    <input
+                        id={`${id}-city`}
+                        type="text"
+                        autoComplete="address-level2"
+                        maxLength={60}
+                        value={cityName}
+                        onChange={(e) => setCityName(e.target.value)}
+                        placeholder={city.placeholder}
+                        className="w-full h-12 rounded-xl px-3.5 border bg-km-surface-card border-km-border focus:border-km-link focus:outline-none text-sm text-km-text-primary placeholder:text-km-text-muted"
+                    />
+                </div>
+            )}
             <label htmlFor={id} className={`block text-sm font-medium mb-2 ${onDark ? 'text-white/85' : 'text-km-text-secondary'}`}>
-                {t('notifyLabel')}
+                {city ? city.notifyLabel : t('notifyLabel')}
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
                 <div

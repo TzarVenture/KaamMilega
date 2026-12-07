@@ -29,6 +29,9 @@ func (r *mongoRepository) Upsert(ctx context.Context, e *Entry) error {
 	if e.Trade != "" {
 		set["trade"] = e.Trade
 	}
+	if e.City != "" {
+		set["city"] = e.City
+	}
 	_, err := r.coll.UpdateOne(ctx,
 		bson.M{"mobile": e.Mobile},
 		bson.M{"$set": set, "$setOnInsert": bson.M{"mobile": e.Mobile, "created_at": now}},

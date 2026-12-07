@@ -37,6 +37,10 @@ func TestJoin(t *testing.T) {
 	if len(repo.saved) != 1 || repo.saved[0].Mobile != "9876543210" || repo.saved[0].Trade != "Electrician" {
 		t.Fatalf("saved %+v", repo.saved)
 	}
+	if got := post(`{"mobile":"9123456780","interest":"hire","city":"  Nagpur "}`); got != 200 || repo.saved[1].City != "Nagpur" {
+		t.Fatalf("city sign-up: status %d, saved %+v", got, repo.saved)
+	}
+	repo.saved = repo.saved[:1]
 	if got := post(`{"mobile":"12345","interest":"work"}`); got != 400 {
 		t.Fatalf("bad mobile: status %d, want 400", got)
 	}

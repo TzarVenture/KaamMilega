@@ -8,33 +8,58 @@ import s from './instantMilegaLanding.module.css';
 // screen (a 60-second offer, then accepted). It plays once on load (instantMilegaLanding.module.css).
 // The screen is a light island (km-on-light) so it looks like the app in both site themes.
 
-const BLOCKS: [number, number, number, number][] = [
-    [12, 12, 112, 92], [140, 12, 148, 92],
-    [12, 120, 112, 96], [140, 120, 70, 96], [226, 120, 62, 96],
-    [12, 232, 112, 96], [140, 232, 148, 96],
+// A city map in the style of the app's map: beige blocks with buildings, white streets, a park
+// and a lake, and the worker's route drawn over it. Fixed colours: the screen is a light island.
+const STREETS_H = [58, 150, 262];
+const STREETS_V = [70, 178, 252];
+const BUILDINGS: [number, number, number, number][] = [
+    [8, 8, 26, 20], [40, 8, 20, 34], [8, 34, 52, 16], [84, 8, 40, 22], [130, 8, 36, 40], [84, 36, 40, 14],
+    [190, 8, 50, 18], [190, 32, 24, 18], [222, 32, 18, 18], [264, 8, 30, 42],
+    [84, 72, 38, 30], [128, 72, 38, 26], [84, 110, 82, 30], [264, 72, 30, 30], [264, 110, 30, 30],
+    [8, 166, 52, 38], [8, 212, 52, 40], [84, 166, 34, 86], [124, 166, 42, 40], [124, 212, 42, 40],
+    [190, 166, 50, 26], [190, 198, 24, 54], [220, 198, 20, 54], [264, 166, 30, 86],
+    [8, 276, 52, 56], [84, 276, 82, 26], [84, 308, 82, 26], [190, 276, 50, 56], [264, 276, 30, 56],
 ];
+const TREES: [number, number][] = [[200, 82], [222, 96], [208, 120], [234, 126], [196, 106]];
 
 function MapView() {
     return (
         <svg viewBox="0 0 300 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-            <rect width="300" height="340" fill="var(--km-surface)" />
-            {BLOCKS.map(([x, y, w, h]) => (
-                <rect key={`${x}-${y}`} x={x} y={y} width={w} height={h} rx="10" fill="var(--km-surface-card)" stroke="var(--km-border-subtle)" />
+            <rect width="300" height="340" fill="#EEE8DD" />
+            {/* Lake and park */}
+            <path d="M0 70 H60 V140 C40 150 18 132 0 140 Z" fill="#BFDDF2" />
+            <rect x="188" y="70" width="54" height="70" rx="6" fill="#CFE8C9" />
+            {TREES.map(([x, y]) => (
+                <circle key={`${x}-${y}`} cx={x} cy={y} r="7" fill="#A6D49B" />
             ))}
-            <rect x="12" y="120" width="112" height="96" rx="10" fill="var(--km-skills)" opacity="0.12" />
-            {/* Route from the worker (bottom left) to the customer's home */}
-            <path className={s.route} d="M68 324 V224 H218 V112" pathLength={100} fill="none" stroke="var(--km-instant)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+            {BUILDINGS.map(([x, y, w, h]) => (
+                <rect key={`${x}-${y}`} x={x} y={y} width={w} height={h} rx="3" fill="#E2DACB" stroke="#D6CCBA" strokeWidth="1" />
+            ))}
+            {/* Streets: a main road and side streets */}
+            {STREETS_H.map((y) => (
+                <rect key={y} x="0" y={y} width="300" height={y === 150 ? 14 : 9} fill="#FFFFFF" />
+            ))}
+            {STREETS_V.map((x) => (
+                <rect key={x} x={x} y="0" width={x === 178 ? 12 : 9} height="340" fill="#FFFFFF" />
+            ))}
+            <rect x="0" y="155" width="300" height="2" fill="#F4C26B" />
+            {/* Route from the worker (bottom left) to the customer's home, with a white casing */}
+            <path d="M74 320 V266 H184 V154 H256 V96" fill="none" stroke="#FFFFFF" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+            <path className={s.route} d="M74 320 V266 H184 V154 H256 V96" pathLength={100} fill="none" stroke="var(--km-instant)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
             {/* Home pin, with a ping while the booking looks for a worker */}
-            <g transform="translate(218 112)">
+            <g transform="translate(256 96)">
                 <circle className={s.ping} r="34" fill="var(--km-instant)" />
-                <path d="M0 0 C-4 -10 -17 -17 -17 -31 A17 17 0 0 1 17 -31 C17 -17 4 -10 0 0 Z" fill="var(--km-instant)" />
+                <ellipse cx="0" cy="1" rx="6" ry="2.5" fill="#000000" opacity="0.18" />
+                <path d="M0 0 C-4 -10 -17 -17 -17 -31 A17 17 0 0 1 17 -31 C17 -17 4 -10 0 0 Z" fill="var(--km-instant)" stroke="#FFFFFF" strokeWidth="2" />
                 <path d="M-7 -29 L0 -36 L7 -29 V-22 H-7 Z" fill="#FFFFFF" />
             </g>
-            {/* Worker */}
-            <g transform="translate(68 300)">
-                <circle r="14" fill="#0B5ED7" stroke="#FFFFFF" strokeWidth="3" />
-                <circle cy="-3.5" r="3.5" fill="#FFFFFF" />
-                <path d="M-6 7 A6 5 0 0 1 6 7 Z" fill="#FFFFFF" />
+            {/* Worker on a scooter */}
+            <g transform="translate(74 300)">
+                <circle r="16" fill="#0B5ED7" stroke="#FFFFFF" strokeWidth="3" />
+                <circle cx="-6" cy="5" r="3" fill="#FFFFFF" />
+                <circle cx="6" cy="5" r="3" fill="#FFFFFF" />
+                <path d="M-6 5 L-2 -2 H4 L6 5" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinejoin="round" />
+                <circle cx="0" cy="-7" r="3" fill="#FFFFFF" />
             </g>
         </svg>
     );
