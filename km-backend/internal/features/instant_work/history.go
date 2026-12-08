@@ -28,8 +28,9 @@ const (
 // Hirer: finished (paid or payment due), cancelled and expired bookings
 var hirerHistoryStatuses = []JobStatus{JobStatusCompleted, JobStatusClosed, JobStatusCancelled, JobStatusExpired}
 
-// Worker: kaam they finished (paid, or waiting for the hirer's payment)
-var workerHistoryStatuses = []JobStatus{JobStatusCompleted, JobStatusClosed}
+// Worker: kaam they finished (paid, or waiting for the hirer's payment), and bookings the hirer
+// cancelled after they accepted (history filters on candidate_id, so no other cancel shows)
+var workerHistoryStatuses = []JobStatus{JobStatusCompleted, JobStatusClosed, JobStatusCancelled}
 
 // HistoryItem is one past booking. It never carries phone numbers or the start and end codes.
 type HistoryItem struct {
@@ -46,7 +47,7 @@ type HistoryItem struct {
 	StartedAt     *time.Time         `json:"started_at,omitempty"`
 	EndedAt       *time.Time         `json:"ended_at,omitempty"`
 	BilledMinutes int                `json:"billed_minutes,omitempty"`
-	Amount        float64            `json:"amount,omitempty"` // rupees billed; the worker gets all of it
+	Amount        float64            `json:"amount,omitempty"` // rupees billed (or the cancellation fee); the worker gets all of it
 	PaidAt        *time.Time         `json:"paid_at,omitempty"`
 	Rating        int                `json:"rating,omitempty"` // stars the hirer gave
 	RatingComment string             `json:"rating_comment,omitempty"`

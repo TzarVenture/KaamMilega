@@ -369,9 +369,7 @@ func TestJobLifecycle(t *testing.T) {
 	if _, err := e.svc.ClaimSpotGig(e.ctx, worker, job.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CancelSpotJob(e.ctx, job.RecruiterID, job.ID); !errors.Is(err, ErrJobWrongState) {
-		t.Fatalf("cancelling an accepted job: %v", err)
-	}
+	// Cancelling after the accept is covered in cancel_fee_test.go
 	if _, err := e.svc.CloseSpotJob(e.ctx, job.RecruiterID, job.ID); !errors.Is(err, ErrJobNotCompleted) {
 		t.Fatalf("closing before completion: %v", err)
 	}

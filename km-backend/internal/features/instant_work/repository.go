@@ -41,6 +41,7 @@ type InstantWorkRepository interface {
 	RefundUnusedPass(ctx context.Context, passID primitive.ObjectID, checkWindow bool) (*InstantPass, error)
 	UseCredit(ctx context.Context, userID primitive.ObjectID) (*InstantPass, error)
 	SyncWorkerPass(ctx context.Context, userID primitive.ObjectID, quota int, expiresAt time.Time) error
+	ReturnCredit(ctx context.Context, userID primitive.ObjectID) (*InstantPass, error)
 
 	// Jobs
 	CreateJob(ctx context.Context, job *InstantJob) error
@@ -53,6 +54,7 @@ type InstantWorkRepository interface {
 	CompleteJob(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error)
 	CloseJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error)
 	CancelJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error)
+	CancelAcceptedJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, feePaise int64) (*InstantJob, error)
 	ListJobHistory(ctx context.Context, side historySide, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]InstantJob, error)
 
 	// Gig flow (gig_repository.go)
@@ -443,6 +445,17 @@ func (r *InstantWorkRepositoryImpl) UseCredit(ctx context.Context, userID primit
 	return pass, nil
 }
 
+// ReturnCredit gives a worker back the credit a booking the hirer cancelled took, on their current
+// pass if a credit is missing from it. The pass also counts as used from then on: it unlocked a
+// booking, so it can no longer be refunded as unused. A full pass is never touched: a new pass
+// bought after the accept used its last credit stays refundable. nil when no pass took the credit.
+func (r *InstantWorkRepositoryImpl) ReturnCredit(ctx context.Context, userID primitive.ObjectID) (*InstantPass, error) {
+	return r.passQuery(ctx, `UPDATE instant_passes SET quota_remaining = quota_remaining + 1,
+		benefit_used_at = coalesce(benefit_used_at, now())
+		WHERE user_id = ? AND has_active_pass AND expires_at > now() AND quota_remaining < quota_total
+		RETURNING `+passColumns, userID.Hex())
+}
+
 // ---------------------------------------------------------------------------------------------
 // Jobs
 // ---------------------------------------------------------------------------------------------
@@ -682,4 +695,13 @@ func (r *InstantWorkRepositoryImpl) CancelJob(ctx context.Context, jobID, recrui
 			WHERE job_id = ? AND outcome = 'pending'`, jobID.Hex()).Error
 	}
 	return job, err
+}
+
+// CancelAcceptedJob is the hirer calling off a booking a worker accepted but hasn't started, with
+// the fee the hirer pays for it (0 for none). Only one of a cancel and a start can win.
+func (r *InstantWorkRepositoryImpl) CancelAcceptedJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, feePaise int64) (*InstantJob, error) {
+	return r.moveJob(ctx, `status = ?, cancelled_at = now(), amount_paise = NULLIF(?::bigint, 0),
+		paid_at = CASE WHEN ?::bigint > 0 THEN now() END`,
+		`id = ? AND recruiter_id = ? AND status = ?`, ErrJobWrongState,
+		string(JobStatusCancelled), feePaise, feePaise, jobID.Hex(), recruiterID.Hex(), string(JobStatusAccepted))
 }

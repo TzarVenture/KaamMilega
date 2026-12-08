@@ -99,9 +99,11 @@ type InstantJob struct {
 	ExpiresAt       time.Time           `bson:"expires_at" json:"expires_at"` // the booking ends unaccepted at this time (8 minutes)
 	DistanceMeters  float64             `bson:"distance_meters,omitempty" json:"distance_meters,omitempty"`
 	DistanceKm      float64             `bson:"-" json:"distance_km,omitempty"`
-	WorkerEta       *TravelInfo         `bson:"-" json:"worker_eta,omitempty"`      // accepted job: the worker's drive time and road line (maps on)
-	WorkerLocation  *WorkerLocation     `bson:"-" json:"worker_location,omitempty"` // accepted job, hirer only: the worker's last fresh position
-	WorkerProfile   *WorkerProfile      `bson:"-" json:"worker_profile,omitempty"`  // hirer only, once a worker accepted: photo, rating, badges
+	WorkerEta       *TravelInfo         `bson:"-" json:"worker_eta,omitempty"`        // accepted job: the worker's drive time and road line (maps on)
+	WorkerLocation  *WorkerLocation     `bson:"-" json:"worker_location,omitempty"`   // accepted job, hirer only: the worker's last fresh position
+	WorkerProfile   *WorkerProfile      `bson:"-" json:"worker_profile,omitempty"`    // hirer only, once a worker accepted: photo, rating, badges
+	CancelFee       float64             `bson:"-" json:"cancel_fee,omitempty"`        // hirer only, worker on the way: rupees cancelling costs after free_cancel_until
+	FreeCancelUntil *time.Time          `bson:"-" json:"free_cancel_until,omitempty"` // hirer only, worker on the way: cancelling is free until then
 
 	// One-at-a-time offers (offer_queue.go): "queue" while offered to one worker at a time,
 	// "open" once any nearby free worker can accept

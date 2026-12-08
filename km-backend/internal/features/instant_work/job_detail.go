@@ -51,5 +51,6 @@ func (s *InstantWorkServiceImpl) GetJob(ctx context.Context, userID, jobID primi
 func (s *InstantWorkServiceImpl) addHirerExtras(ctx context.Context, job *InstantJob) {
 	s.addWorkerTravel(ctx, job, true)
 	withCodes(job)
+	withCancelTerms(job)
 	s.addWorkerProfile(ctx, job)
 }
