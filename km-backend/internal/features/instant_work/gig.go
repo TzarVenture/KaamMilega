@@ -232,6 +232,46 @@ func (s *InstantWorkServiceImpl) endGig(ctx context.Context, job *InstantJob) (*
 	return ended, nil
 }
 
+// workerPay is one payment from a booking's hirer to its worker. refPrefix goes before "pay" and
+// "earn" in the ledger references ("" for the booking itself), so each payment on a job is fixed
+// and can't be made twice.
+type workerPay struct {
+	paise             int64
+	refPrefix         string
+	payDesc, earnDesc string
+	meta              map[string]interface{}
+}
+
+// payWorker moves p from the hirer's main balance to the worker's earnings. Run it in a
+// transaction. Main balance only: bonus credit (cashback, coupons, referral rewards) pays
+// KaamMilega, never another member, or it would become withdrawable cash.
+func (s *InstantWorkServiceImpl) payWorker(ctx context.Context, job *InstantJob, p workerPay) error {
+	ref := "gig:" + job.ID.Hex() + ":" + p.refPrefix
+	if _, _, err := s.walletService.RecordTransaction(ctx, wallet.RecordTransactionInput{
+		UserID:        job.RecruiterID,
+		Type:          wallet.TypeDebit,
+		TargetBalance: wallet.BalanceMain,
+		Category:      wallet.CategoryGigPayment,
+		Amount:        money.ToRupees(p.paise),
+		ReferenceID:   ref + "pay",
+		Description:   p.payDesc,
+		Metadata:      p.meta,
+	}); err != nil {
+		return err
+	}
+	_, _, err := s.walletService.RecordTransaction(ctx, wallet.RecordTransactionInput{
+		UserID:        *job.CandidateID,
+		Type:          wallet.TypeCredit,
+		TargetBalance: wallet.BalanceEarnings,
+		Category:      wallet.CategoryGigPayout,
+		Amount:        money.ToRupees(p.paise),
+		ReferenceID:   ref + "earn",
+		Description:   p.earnDesc,
+		Metadata:      p.meta,
+	})
+	return err
+}
+
 // settle pays a finished gig: the hirer's main wallet balance to the worker's earnings,
 // all in one transaction with closing the job. Paying twice is impossible: only one close wins,
 // and the ledger references are fixed per job.
@@ -243,30 +283,12 @@ func (s *InstantWorkServiceImpl) settle(ctx context.Context, job *InstantJob) (*
 			return err
 		}
 		if job.AmountPaise > 0 && job.CandidateID != nil {
-			meta := map[string]interface{}{"job_id": job.ID.Hex(), "skill": job.Skill, "billed_minutes": job.BilledMinutes}
-			// Main balance only: bonus credit (cashback, coupons, referral rewards) pays KaamMilega,
-			// never another member, or it would become withdrawable cash
-			if _, _, err := s.walletService.RecordTransaction(ctx, wallet.RecordTransactionInput{
-				UserID:        job.RecruiterID,
-				Type:          wallet.TypeDebit,
-				TargetBalance: wallet.BalanceMain,
-				Category:      wallet.CategoryGigPayment,
-				Amount:        money.ToRupees(job.AmountPaise),
-				ReferenceID:   "gig:" + job.ID.Hex() + ":pay",
-				Description:   fmt.Sprintf("Instant Milega booking: %s", s.skillLabel(ctx, job.Skill)),
-				Metadata:      meta,
-			}); err != nil {
-				return err
-			}
-			if _, _, err := s.walletService.RecordTransaction(ctx, wallet.RecordTransactionInput{
-				UserID:        *job.CandidateID,
-				Type:          wallet.TypeCredit,
-				TargetBalance: wallet.BalanceEarnings,
-				Category:      wallet.CategoryGigPayout,
-				Amount:        money.ToRupees(job.AmountPaise),
-				ReferenceID:   "gig:" + job.ID.Hex() + ":earn",
-				Description:   fmt.Sprintf("Earnings from %s kaam", s.skillLabel(ctx, job.Skill)),
-				Metadata:      meta,
+			label := s.skillLabel(ctx, job.Skill)
+			if err := s.payWorker(ctx, job, workerPay{
+				paise:    job.AmountPaise,
+				payDesc:  fmt.Sprintf("Instant Milega booking: %s", label),
+				earnDesc: fmt.Sprintf("Earnings from %s kaam", label),
+				meta:     map[string]interface{}{"job_id": job.ID.Hex(), "skill": job.Skill, "billed_minutes": job.BilledMinutes},
 			}); err != nil {
 				return err
 			}

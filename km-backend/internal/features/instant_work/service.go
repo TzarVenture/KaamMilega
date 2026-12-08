@@ -547,10 +547,21 @@ func (s *InstantWorkServiceImpl) openJobForRecruiter(ctx context.Context, recrui
 	return s.repo.GetActiveJobForRecruiter(ctx, recruiterID)
 }
 
-// CancelSpotJob is the hirer withdrawing a job no worker has accepted yet
+// CancelSpotJob is the hirer calling off a booking: free while finding a worker, and after a worker
+// accepts (before the start code) with the fee in cancel_fee.go
 func (s *InstantWorkServiceImpl) CancelSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error) {
-	if err := s.requireJob(ctx, jobID, func(j *InstantJob) bool { return j.RecruiterID == recruiterID }); err != nil {
+	job, err := s.repo.GetJobByID(ctx, jobID)
+	if err != nil {
 		return nil, err
+	}
+	if job == nil {
+		return nil, ErrJobNotFound
+	}
+	if job.RecruiterID != recruiterID {
+		return nil, ErrUnauthorizedJob
+	}
+	if job.Status == JobStatusAccepted {
+		return s.cancelAccepted(ctx, job)
 	}
 	return s.repo.CancelJob(ctx, jobID, recruiterID)
 }
