@@ -73,6 +73,7 @@ type InstantWorkService interface {
 	GetActiveJobForRecruiter(ctx context.Context, recruiterID primitive.ObjectID) (*InstantJob, error)
 	RecruiterHistory(ctx context.Context, recruiterID primitive.ObjectID, before *primitive.ObjectID, limit int) (*HistoryPage, error)
 	CandidateHistory(ctx context.Context, candidateID primitive.ObjectID, before *primitive.ObjectID, limit int) (*HistoryPage, error)
+	GetJob(ctx context.Context, userID, jobID primitive.ObjectID) (*InstantJob, error)
 	CompleteSpotJob(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID, code string) (*InstantJob, error)
 	StartGig(ctx context.Context, candidateID, jobID primitive.ObjectID, code string) (*InstantJob, error)
 	FinishSpotJob(ctx context.Context, recruiterID, jobID primitive.ObjectID) (*InstantJob, error)
@@ -534,8 +535,7 @@ func (s *InstantWorkServiceImpl) GetActiveJobForRecruiter(ctx context.Context, r
 	if err != nil {
 		return nil, err
 	}
-	s.addWorkerTravel(ctx, job, true)
-	withCodes(job)
+	s.addHirerExtras(ctx, job)
 	return job, nil
 }
 
