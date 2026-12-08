@@ -101,6 +101,7 @@ type InstantJob struct {
 	DistanceKm      float64             `bson:"-" json:"distance_km,omitempty"`
 	WorkerEta       *TravelInfo         `bson:"-" json:"worker_eta,omitempty"`      // accepted job: the worker's drive time and road line (maps on)
 	WorkerLocation  *WorkerLocation     `bson:"-" json:"worker_location,omitempty"` // accepted job, hirer only: the worker's last fresh position
+	WorkerProfile   *WorkerProfile      `bson:"-" json:"worker_profile,omitempty"`  // hirer only, once a worker accepted: photo, rating, badges
 
 	// One-at-a-time offers (offer_queue.go): "queue" while offered to one worker at a time,
 	// "open" once any nearby free worker can accept

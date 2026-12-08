@@ -365,6 +365,23 @@ func (ctrl *InstantWorkController) GetRecruiterActiveJob(c *fiber.Ctx) error {
 	return c.Status(fiber.StatusOK).JSON(job)
 }
 
+// GetJob is one booking by its id, any status, for its hirer or its worker; 404 for anyone else
+func (ctrl *InstantWorkController) GetJob(c *fiber.Ctx) error {
+	userID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	jobID, err := jobIDParam(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	job, err := ctrl.service.GetJob(c.Context(), userID, jobID)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(job)
+}
+
 // GetRecruiterHistory lists the hirer's past bookings, newest first (?limit=, ?before=)
 func (ctrl *InstantWorkController) GetRecruiterHistory(c *fiber.Ctx) error {
 	return ctrl.historyPage(c, ctrl.service.RecruiterHistory)

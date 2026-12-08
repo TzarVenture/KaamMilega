@@ -29,6 +29,9 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Get("/services", api.controller.ListServices)
 	group.Get("/areas", api.controller.CheckArea)
 
+	// One booking by its id, for the hirer or the worker on it
+	group.Get("/jobs/:id", api.controller.GetJob)
+
 	// Candidate endpoints
 	group.Get("/candidate/status", api.controller.GetCandidateStatus)
 	group.Post("/availability", api.controller.ToggleAvailability)
