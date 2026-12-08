@@ -123,6 +123,15 @@
       "toWork": "Looking for kaam? See how you can earn",
       "toHire": "Need help at home? See what you can book"
     },
+    "video": {
+      "title": "A booking in 20 seconds",
+      "text": "Pick a service, book it, and watch the worker come to your door. Turn the sound on for music.",
+      "label": "Instant Milega film: booking a service and tracking the worker to your home",
+      "play": "Play the film",
+      "pause": "Pause the film",
+      "soundOn": "Turn the sound on",
+      "soundOff": "Turn the sound off"
+    },
     "phone": {
       "labelHire": "The customer's app: finding a worker, then the worker has accepted and is arriving in 9 minutes, with the start code 4821",
       "labelWork": "The worker's app: a new kaam offer with a 60 second timer, then accepted",
