@@ -558,3 +558,83 @@ func TestGigPaidLaterWhenWalletShort(t *testing.T) {
 		t.Fatalf("worker using the hirer's finish: %v", err)
 	}
 }
+
+// History lists only the caller's ended bookings, newest first, a page at a time
+func TestBookingHistory(t *testing.T) {
+	e := setup(t)
+	worker := primitive.NewObjectID()
+	e.passWithCredits(t, worker, passQuota)
+
+	// A paid booking
+	job := e.openJob(t)
+	hirer := job.RecruiterID
+	if _, err := e.svc.ClaimSpotGig(e.ctx, worker, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	hired, _ := e.svc.GetActiveJobForRecruiter(e.ctx, hirer)
+	if _, err := e.svc.StartGig(e.ctx, worker, job.ID, hired.Codes.StartCode); err != nil {
+		t.Fatal(err)
+	}
+	hired, _ = e.svc.GetActiveJobForRecruiter(e.ctx, hirer)
+	if _, err := e.svc.CompleteSpotJob(e.ctx, worker, job.ID, hired.Codes.EndCode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.RateGig(e.ctx, hirer, job.ID, 5, "Clean work"); err != nil {
+		t.Fatal(err)
+	}
+
+	// A cancelled booking, one nobody accepted, then one still open (not history yet)
+	book := func() *InstantJob {
+		j, err := e.svc.CreateSpotJob(e.ctx, hirer, CreateInstantJobRequest{Skill: "dishwashing", Lat: 19.07, Lng: 72.87, Address: "Andheri East"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+	cancelled := book()
+	if _, err := e.svc.CancelSpotJob(e.ctx, hirer, cancelled.ID); err != nil {
+		t.Fatal(err)
+	}
+	expired := book()
+	e.exec(t, `UPDATE instant_jobs SET expires_at = now() - interval '1 minute' WHERE id = ?`, expired.ID.Hex())
+	open := book()
+	e.exec(t, `UPDATE instant_jobs SET expires_at = now() + interval '1 hour' WHERE id = ?`, open.ID.Hex())
+	// Someone else's booking never shows
+	e.openJob(t)
+
+	page, err := e.svc.RecruiterHistory(e.ctx, hirer, nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 2 || page.Items[0].ID != expired.ID || page.Items[0].Status != JobStatusExpired ||
+		page.Items[1].ID != cancelled.ID || page.NextBefore != cancelled.ID.Hex() {
+		t.Fatalf("hirer page 1: %+v", page)
+	}
+	before := cancelled.ID
+	page, err = e.svc.RecruiterHistory(e.ctx, hirer, &before, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.NextBefore != "" {
+		t.Fatalf("hirer page 2: %+v", page)
+	}
+	paid := page.Items[0]
+	if paid.ID != job.ID || paid.Status != JobStatusClosed || paid.WorkerName != "Ramesh" || paid.ServiceName != "House cleaning" ||
+		paid.Amount != 149 || paid.BilledMinutes != 60 || paid.PaidAt == nil || paid.Rating != 5 || paid.Address != "Andheri East" {
+		t.Fatalf("paid booking: %+v", paid)
+	}
+
+	mine, err := e.svc.CandidateHistory(e.ctx, worker, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mine.Items) != 1 || mine.Items[0].ID != job.ID || mine.Items[0].HirerName != "Ramesh" || mine.Items[0].Address != "" || mine.Items[0].Amount != 149 {
+		t.Fatalf("worker history: %+v", mine)
+	}
+
+	// An unknown cursor gives an empty page, not an error
+	unknown := primitive.NewObjectID()
+	if page, err = e.svc.RecruiterHistory(e.ctx, hirer, &unknown, 20); err != nil || len(page.Items) != 0 {
+		t.Fatalf("unknown cursor: %v %+v", err, page)
+	}
+}
