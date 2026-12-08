@@ -37,6 +37,7 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Post("/claim", api.controller.ClaimGig)
 	group.Put("/jobs/:id/decline", api.controller.DeclineOffer)
 	group.Get("/candidate/active-job", api.controller.GetCandidateActiveJob)
+	group.Get("/candidate/history", api.controller.GetCandidateHistory)
 	group.Put("/jobs/:id/start", api.controller.StartJob)
 	group.Put("/jobs/:id/complete", api.controller.CompleteJob)
 
@@ -49,6 +50,7 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Get("/recruiter/radar", api.controller.GetNearbyCandidates)
 	group.Post("/dispatch", api.controller.CreateSpotJob)
 	group.Get("/recruiter/active-job", api.controller.GetRecruiterActiveJob)
+	group.Get("/recruiter/history", api.controller.GetRecruiterHistory)
 	group.Put("/jobs/:id/finish", api.controller.FinishJob)
 	group.Put("/jobs/:id/close", api.controller.CloseJob)
 	group.Put("/jobs/:id/rate", api.controller.RateJob)

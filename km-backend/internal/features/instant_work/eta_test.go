@@ -29,8 +29,10 @@ func (f *fakeMaps) Autocomplete(context.Context, string, string, string, *maps.L
 func (f *fakeMaps) Place(context.Context, string, string, string) (*maps.Place, error) {
 	return f.place, f.err
 }
-func (f *fakeMaps) Geocode(context.Context, string, string) (*maps.Place, error)     { return nil, nil }
-func (f *fakeMaps) Reverse(context.Context, maps.LatLng, string) (*maps.Place, error) { return nil, nil }
+func (f *fakeMaps) Geocode(context.Context, string, string) (*maps.Place, error) { return nil, nil }
+func (f *fakeMaps) Reverse(context.Context, maps.LatLng, string) (*maps.Place, error) {
+	return nil, nil
+}
 func (f *fakeMaps) Route(_ context.Context, from, to maps.LatLng, _ string) (*maps.Route, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

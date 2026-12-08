@@ -365,6 +365,40 @@ func (ctrl *InstantWorkController) GetRecruiterActiveJob(c *fiber.Ctx) error {
 	return c.Status(fiber.StatusOK).JSON(job)
 }
 
+// GetRecruiterHistory lists the hirer's past bookings, newest first (?limit=, ?before=)
+func (ctrl *InstantWorkController) GetRecruiterHistory(c *fiber.Ctx) error {
+	return ctrl.historyPage(c, ctrl.service.RecruiterHistory)
+}
+
+// GetCandidateHistory lists the worker's past kaam, newest first (?limit=, ?before=)
+func (ctrl *InstantWorkController) GetCandidateHistory(c *fiber.Ctx) error {
+	return ctrl.historyPage(c, ctrl.service.CandidateHistory)
+}
+
+type historyFunc func(ctx context.Context, userID primitive.ObjectID, before *primitive.ObjectID, limit int) (*HistoryPage, error)
+
+// historyPage reads the paging query (limit 1-50, default 20; before = next_before of the last page)
+func (ctrl *InstantWorkController) historyPage(c *fiber.Ctx, list historyFunc) error {
+	userID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	var before *primitive.ObjectID
+	if raw := c.Query("before"); raw != "" {
+		id, err := primitive.ObjectIDFromHex(raw)
+		if err != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "before must be the next_before value of the last page"})
+		}
+		before = &id
+	}
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	page, err := list(c.Context(), userID, before, limit)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.Status(fiber.StatusOK).JSON(page)
+}
+
 // CompleteJob marks gig as completed by candidate
 func (ctrl *InstantWorkController) CompleteJob(c *fiber.Ctx) error {
 	candidateID, err := parseUserID(c)

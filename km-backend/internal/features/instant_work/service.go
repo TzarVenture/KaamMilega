@@ -71,6 +71,8 @@ type InstantWorkService interface {
 	ClaimSpotGig(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
 	GetActiveJobForCandidate(ctx context.Context, candidateID primitive.ObjectID) (*InstantJob, error)
 	GetActiveJobForRecruiter(ctx context.Context, recruiterID primitive.ObjectID) (*InstantJob, error)
+	RecruiterHistory(ctx context.Context, recruiterID primitive.ObjectID, before *primitive.ObjectID, limit int) (*HistoryPage, error)
+	CandidateHistory(ctx context.Context, candidateID primitive.ObjectID, before *primitive.ObjectID, limit int) (*HistoryPage, error)
 	CompleteSpotJob(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID, code string) (*InstantJob, error)
 	StartGig(ctx context.Context, candidateID, jobID primitive.ObjectID, code string) (*InstantJob, error)
 	FinishSpotJob(ctx context.Context, recruiterID, jobID primitive.ObjectID) (*InstantJob, error)

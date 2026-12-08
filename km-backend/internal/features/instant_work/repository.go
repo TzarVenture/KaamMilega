@@ -53,6 +53,7 @@ type InstantWorkRepository interface {
 	CompleteJob(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error)
 	CloseJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error)
 	CancelJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error)
+	ListJobHistory(ctx context.Context, side historySide, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]InstantJob, error)
 
 	// Gig flow (gig_repository.go)
 	ListServices(ctx context.Context, activeOnly bool) ([]InstantService, error)
