@@ -20,6 +20,7 @@ import { anekFamily } from '@/app/(common)/instant-milega/fonts';
 import { HelpChatArt, LaunchMapArt, SafetyArt, WorkerRideArt } from './RichArt';
 import BookingPhone from './BookingPhone';
 import PlayWhenVisible from './PlayWhenVisible';
+import PromoVideo from './PromoVideo';
 import landing from './instantMilegaLanding.module.css';
 
 // InstantMilega runs in the KaamMilega mobile app only (it needs live location and tracking). This
@@ -259,6 +260,16 @@ export default function InstantMilegaLandingShowcase({ initialMode, trade }: Pro
                     </div>
                     <div className="lg:col-span-6">
                         <HeroVisual />
+                    </div>
+                </div>
+            </section>
+
+            {/* ─── The film ─── */}
+            <section aria-labelledby="video-title" className={section}>
+                <div className={container}>
+                    <SectionHead id="video-title" title={t('video.title')} text={t('video.text')} />
+                    <div className="mt-10">
+                        <PromoVideo />
                     </div>
                 </div>
             </section>
