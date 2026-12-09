@@ -60,4 +60,5 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Put("/jobs/:id/close", api.controller.CloseJob)
 	group.Put("/jobs/:id/rate", api.controller.RateJob)
 	group.Put("/jobs/:id/cancel", api.controller.CancelJob)
+	group.Post("/jobs/:id/book-again", api.controller.BookAgain)
 }

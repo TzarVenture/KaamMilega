@@ -61,7 +61,17 @@ func (r *InstantWorkRepositoryImpl) LockQueuedJob(ctx context.Context, jobID pri
 		FOR UPDATE SKIP LOCKED`, jobID.Hex(), string(JobStatusDispatching), offerModeQueue)
 }
 
-// NextOfferWorker picks who gets the booking next: a free worker with a pass and credits, seen in
+// preferredHex is the worker a Book again booking asks first, or nil (no one is preferred)
+func preferredHex(job *InstantJob) *string {
+	if job.PreferredWorkerID == nil {
+		return nil
+	}
+	hex := job.PreferredWorkerID.Hex()
+	return &hex
+}
+
+// NextOfferWorker picks who gets the booking next. A Book again booking asks the worker of the old
+// booking first, when they pass the same checks; otherwise: a free worker with a pass and credits, seen in
 // the last 5 minutes, with the service, inside the hirer's radius, not offered this booking
 // before and not holding another live offer. Nearest first; workers rated below 3 go last.
 // Unrated (new) workers count as good, so they get work too.
@@ -76,10 +86,10 @@ func (r *InstantWorkRepositoryImpl) NextOfferWorker(ctx context.Context, job *In
 		  AND NOT EXISTS (SELECT 1 FROM instant_job_offers o WHERE o.job_id = ? AND o.worker_id = w.user_id)
 		  AND NOT EXISTS (SELECT 1 FROM instant_jobs j WHERE j.offered_to = w.user_id AND j.status = ?
 		                  AND j.offer_expires_at > now() AND j.id <> ?)
-		ORDER BY (w.rating > 0 AND w.rating < 3), distance_meters, w.id
+		ORDER BY coalesce(w.user_id = ?, false) DESC, (w.rating > 0 AND w.rating < 3), distance_meters, w.id
 		LIMIT 1`,
 		lng, lat, time.Now().Add(-workerStaleAfter), lng, lat, radiusMetres(job.SearchRadiusM),
-		job.Skill, job.RecruiterID.Hex(), job.ID.Hex(), string(JobStatusDispatching), job.ID.Hex()).Scan(&rows).Error
+		job.Skill, job.RecruiterID.Hex(), job.ID.Hex(), string(JobStatusDispatching), job.ID.Hex(), preferredHex(job)).Scan(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}

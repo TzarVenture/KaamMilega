@@ -501,6 +501,7 @@ type jobRow struct {
 	RatingComment   string
 	RatedAt         *time.Time
 	ArrivedAt       *time.Time
+	PreferredWorker *string
 	OfferMode       string
 	OfferedTo       *string
 	OfferExpiresAt  *time.Time
@@ -513,7 +514,7 @@ const jobColumns = `id, recruiter_id, recruiter_name, recruiter_mobile, company_
 	required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, matched_at, completed_at, closed_at,
 	cancelled_at, expires_at, created_at, updated_at, start_code, end_code, started_at, ended_at, billed_minutes,
 	amount_paise, paid_at, rating, rating_comment, rated_at, offer_mode, offered_to, offer_expires_at, offers_made,
-	search_radius_m, arrived_at`
+	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker`
 
 func (j jobRow) toDomain() *InstantJob {
 	out := &InstantJob{
@@ -549,6 +550,10 @@ func (j jobRow) toDomain() *InstantJob {
 	out.StartCode, out.EndCode = deref(j.StartCode), deref(j.EndCode)
 	out.StartedAt, out.EndedAt, out.PaidAt, out.RatedAt = j.StartedAt, j.EndedAt, j.PaidAt, j.RatedAt
 	out.ArrivedAt = j.ArrivedAt
+	if j.PreferredWorker != nil {
+		id := database.OID(*j.PreferredWorker)
+		out.PreferredWorkerID = &id
+	}
 	if j.BilledMinutes != nil {
 		out.BilledMinutes = *j.BilledMinutes
 	}
@@ -587,20 +592,24 @@ func (r *InstantWorkRepositoryImpl) CreateJob(ctx context.Context, job *InstantJ
 	now := time.Now()
 	job.CreatedAt, job.UpdatedAt = now, now
 	lng, lat := pointArgs(job.Location)
-	var candidate *string
+	var candidate, preferred *string
 	if job.CandidateID != nil {
 		hex := job.CandidateID.Hex()
 		candidate = &hex
 	}
+	if job.PreferredWorkerID != nil {
+		hex := job.PreferredWorkerID.Hex()
+		preferred = &hex
+	}
 	return r.conn(ctx).Exec(`INSERT INTO instant_jobs
 		(id, recruiter_id, recruiter_name, recruiter_mobile, company_name, skill, location, address, pay_rate_paise, rate_type,
 		 duration_hours, required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, expires_at,
-		 created_at, updated_at, offer_mode, search_radius_m)
-		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 created_at, updated_at, offer_mode, search_radius_m, preferred_worker_id)
+		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		job.ID.Hex(), job.RecruiterID.Hex(), job.RecruiterName, nullable(job.RecruiterMobile), job.CompanyName, job.Skill,
 		lng, lat, job.Address, money.ToPaise(job.PayRate), job.RateType, job.DurationHours, job.RequiredWorkers, job.Notes,
 		string(job.Status), candidate, nullable(job.CandidateName), nullable(job.CandidateMobile), job.ExpiresAt, now, now,
-		offerModeOrOpen(job.OfferMode), radiusMetres(job.SearchRadiusM)).Error
+		offerModeOrOpen(job.OfferMode), radiusMetres(job.SearchRadiusM), preferred).Error
 }
 
 func (r *InstantWorkRepositoryImpl) GetJobByID(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error) {

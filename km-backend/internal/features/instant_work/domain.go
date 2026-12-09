@@ -107,16 +107,17 @@ type InstantJob struct {
 
 	// One-at-a-time offers (offer_queue.go): "queue" while offered to one worker at a time,
 	// "open" once any nearby free worker can accept
-	OfferMode      string              `bson:"-" json:"offer_mode,omitempty"`
-	OfferedTo      *primitive.ObjectID `bson:"-" json:"-"`
-	OfferExpiresAt *time.Time          `bson:"-" json:"offer_expires_at,omitempty"` // the live offer's 60-second deadline
-	OffersMade     int                 `bson:"-" json:"offers_made"`                // workers offered so far, for the hirer's "finding a worker" screen
-	SearchRadiusM  int                 `bson:"-" json:"-"`
+	OfferMode         string              `bson:"-" json:"offer_mode,omitempty"`
+	OfferedTo         *primitive.ObjectID `bson:"-" json:"-"`
+	OfferExpiresAt    *time.Time          `bson:"-" json:"offer_expires_at,omitempty"`    // the live offer's 60-second deadline
+	PreferredWorkerID *primitive.ObjectID `bson:"-" json:"preferred_worker_id,omitempty"` // Book again (G9): offered this booking first
+	OffersMade        int                 `bson:"-" json:"offers_made"`                   // workers offered so far, for the hirer's "finding a worker" screen
+	SearchRadiusM     int                 `bson:"-" json:"-"`
 
 	// The gig: codes the hirer gives the worker, billed time, payment and rating
 	StartCode     string     `bson:"-" json:"-"` // never sent to the worker; the hirer sees it in Codes
 	EndCode       string     `bson:"-" json:"-"`
-	Codes         *JobCodes  `bson:"-" json:"codes,omitempty"` // hirer's active job only
+	Codes         *JobCodes  `bson:"-" json:"codes,omitempty"`      // hirer's active job only
 	ArrivedAt     *time.Time `bson:"-" json:"arrived_at,omitempty"` // worker tapped "I've arrived" (G11)
 	StartedAt     *time.Time `bson:"-" json:"started_at,omitempty"`
 	EndedAt       *time.Time `bson:"-" json:"ended_at,omitempty"`
