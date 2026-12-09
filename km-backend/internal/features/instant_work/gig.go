@@ -111,7 +111,8 @@ func (s *InstantWorkServiceImpl) priceJob(ctx context.Context, recruiterID primi
 	if req.DurationHours == 0 {
 		req.DurationHours = 1 // the hirer's estimate; billing uses the real time
 	}
-	if s.walletService == nil {
+	// Cash is paid by hand at the end, so only wallet bookings need money for the first hour
+	if s.walletService == nil || req.PaymentMethod == PaymentCash {
 		return req, nil
 	}
 	sum, err := s.walletService.GetWalletSummary(ctx, recruiterID.Hex())
@@ -282,7 +283,8 @@ func (s *InstantWorkServiceImpl) settle(ctx context.Context, job *InstantJob) (*
 		if closed, err = s.repo.MarkJobPaid(ctx, job.ID); err != nil {
 			return err
 		}
-		if job.AmountPaise > 0 && job.CandidateID != nil {
+		// A cash booking is paid by hand: closing it is all there is to do
+		if job.AmountPaise > 0 && job.CandidateID != nil && job.PaymentMethod != PaymentCash {
 			label := s.skillLabel(ctx, job.Skill)
 			if err := s.payWorker(ctx, job, workerPay{
 				paise:    job.AmountPaise,
@@ -306,6 +308,24 @@ func (s *InstantWorkServiceImpl) settle(ctx context.Context, job *InstantJob) (*
 
 func (s *InstantWorkServiceImpl) notifyGigPaid(ctx context.Context, job *InstantJob) {
 	if job.CandidateID == nil {
+		return
+	}
+	if job.PaymentMethod == PaymentCash {
+		label := s.skillLabel(ctx, job.Skill)
+		s.notify(notification.CreateNotificationRequest{
+			UserID: *job.CandidateID, Type: "instant_job_cash_due", Category: notification.CategoryJobs,
+			Title:    "Collect cash",
+			Message:  fmt.Sprintf("Collect %s in cash from the customer for your %s kaam.", money.INR(job.AmountPaise), label),
+			Link:     "/instant-milega",
+			Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
+		})
+		s.notify(notification.CreateNotificationRequest{
+			UserID: job.RecruiterID, Type: "instant_job_cash_due", Category: notification.CategoryJobs,
+			Title:    "Pay in cash",
+			Message:  fmt.Sprintf("Your %s booking is done. Pay %s in cash to %s.", label, money.INR(job.AmountPaise), firstName(job.CandidateName)),
+			Link:     "/instant-milega",
+			Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
+		})
 		return
 	}
 	s.notify(notification.CreateNotificationRequest{

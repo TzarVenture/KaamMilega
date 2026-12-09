@@ -39,9 +39,9 @@ type InstantWorkRepository interface {
 	GetPassByOrderID(ctx context.Context, orderID string) (*InstantPass, error)
 	RetireFinishedPasses(ctx context.Context, userID primitive.ObjectID) error
 	RefundUnusedPass(ctx context.Context, passID primitive.ObjectID, checkWindow bool) (*InstantPass, error)
-	UseCredit(ctx context.Context, userID primitive.ObjectID) (*InstantPass, error)
+	UseCredit(ctx context.Context, userID primitive.ObjectID, n int) (*InstantPass, error)
 	SyncWorkerPass(ctx context.Context, userID primitive.ObjectID, quota int, expiresAt time.Time) error
-	ReturnCredit(ctx context.Context, userID primitive.ObjectID) (*InstantPass, error)
+	ReturnCredit(ctx context.Context, userID primitive.ObjectID, n int) (*InstantPass, error)
 
 	// Jobs
 	CreateJob(ctx context.Context, job *InstantJob) error
@@ -433,16 +433,23 @@ func (r *InstantWorkRepositoryImpl) RefundUnusedPass(ctx context.Context, passID
 	return nil, ErrPassUsed
 }
 
-// UseCredit takes one credit from the current, unexpired pass. ErrPassQuotaExhausted if there's none.
+// UseCredit takes n credits from the current, unexpired pass. ErrPassQuotaExhausted when it has none
+// left, ErrCashNeedsCredits when it has some but fewer than n.
 // Run it in the same transaction as the claim, so a failed claim gives the credit back. The row
 // lock it takes also makes a worker's claims run one at a time.
-func (r *InstantWorkRepositoryImpl) UseCredit(ctx context.Context, userID primitive.ObjectID) (*InstantPass, error) {
-	pass, err := r.passQuery(ctx, `UPDATE instant_passes SET quota_remaining = quota_remaining - 1
-		WHERE user_id = ? AND has_active_pass AND quota_remaining > 0 AND expires_at > now() RETURNING `+passColumns, userID.Hex())
+func (r *InstantWorkRepositoryImpl) UseCredit(ctx context.Context, userID primitive.ObjectID, n int) (*InstantPass, error) {
+	pass, err := r.passQuery(ctx, `UPDATE instant_passes SET quota_remaining = quota_remaining - ?
+		WHERE user_id = ? AND has_active_pass AND quota_remaining >= ? AND expires_at > now() RETURNING `+passColumns,
+		n, userID.Hex(), n)
 	if err != nil {
 		return nil, err
 	}
 	if pass == nil {
+		if n > 1 {
+			if cur, err := r.GetActivePassByUserID(ctx, userID); err == nil && cur != nil && cur.QuotaRemaining > 0 {
+				return nil, ErrCashNeedsCredits
+			}
+		}
 		return nil, ErrPassQuotaExhausted
 	}
 	return pass, nil
@@ -452,11 +459,19 @@ func (r *InstantWorkRepositoryImpl) UseCredit(ctx context.Context, userID primit
 // pass if a credit is missing from it. The pass also counts as used from then on: it unlocked a
 // booking, so it can no longer be refunded as unused. A full pass is never touched: a new pass
 // bought after the accept used its last credit stays refundable. nil when no pass took the credit.
-func (r *InstantWorkRepositoryImpl) ReturnCredit(ctx context.Context, userID primitive.ObjectID) (*InstantPass, error) {
-	return r.passQuery(ctx, `UPDATE instant_passes SET quota_remaining = quota_remaining + 1,
+func (r *InstantWorkRepositoryImpl) ReturnCredit(ctx context.Context, userID primitive.ObjectID, n int) (*InstantPass, error) {
+	return r.passQuery(ctx, `UPDATE instant_passes SET quota_remaining = least(quota_remaining + ?, quota_total),
 		benefit_used_at = coalesce(benefit_used_at, now())
 		WHERE user_id = ? AND has_active_pass AND expires_at > now() AND quota_remaining < quota_total
-		RETURNING `+passColumns, userID.Hex())
+		RETURNING `+passColumns, n, userID.Hex())
+}
+
+// methodOrWallet stores wallet for anything but cash
+func methodOrWallet(m string) string {
+	if m == PaymentCash {
+		return PaymentCash
+	}
+	return PaymentWallet
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -502,6 +517,7 @@ type jobRow struct {
 	RatedAt         *time.Time
 	ArrivedAt       *time.Time
 	PreferredWorker *string
+	PaymentMethod   string
 	OfferMode       string
 	OfferedTo       *string
 	OfferExpiresAt  *time.Time
@@ -514,7 +530,7 @@ const jobColumns = `id, recruiter_id, recruiter_name, recruiter_mobile, company_
 	required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, matched_at, completed_at, closed_at,
 	cancelled_at, expires_at, created_at, updated_at, start_code, end_code, started_at, ended_at, billed_minutes,
 	amount_paise, paid_at, rating, rating_comment, rated_at, offer_mode, offered_to, offer_expires_at, offers_made,
-	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker`
+	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker, payment_method`
 
 func (j jobRow) toDomain() *InstantJob {
 	out := &InstantJob{
@@ -550,6 +566,11 @@ func (j jobRow) toDomain() *InstantJob {
 	out.StartCode, out.EndCode = deref(j.StartCode), deref(j.EndCode)
 	out.StartedAt, out.EndedAt, out.PaidAt, out.RatedAt = j.StartedAt, j.EndedAt, j.PaidAt, j.RatedAt
 	out.ArrivedAt = j.ArrivedAt
+	out.PaymentMethod = j.PaymentMethod
+	if out.PaymentMethod == "" {
+		out.PaymentMethod = PaymentWallet
+	}
+	out.CreditCost = creditCost(out.PaymentMethod)
 	if j.PreferredWorker != nil {
 		id := database.OID(*j.PreferredWorker)
 		out.PreferredWorkerID = &id
@@ -604,12 +625,12 @@ func (r *InstantWorkRepositoryImpl) CreateJob(ctx context.Context, job *InstantJ
 	return r.conn(ctx).Exec(`INSERT INTO instant_jobs
 		(id, recruiter_id, recruiter_name, recruiter_mobile, company_name, skill, location, address, pay_rate_paise, rate_type,
 		 duration_hours, required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, expires_at,
-		 created_at, updated_at, offer_mode, search_radius_m, preferred_worker_id)
-		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 created_at, updated_at, offer_mode, search_radius_m, preferred_worker_id, payment_method)
+		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		job.ID.Hex(), job.RecruiterID.Hex(), job.RecruiterName, nullable(job.RecruiterMobile), job.CompanyName, job.Skill,
 		lng, lat, job.Address, money.ToPaise(job.PayRate), job.RateType, job.DurationHours, job.RequiredWorkers, job.Notes,
 		string(job.Status), candidate, nullable(job.CandidateName), nullable(job.CandidateMobile), job.ExpiresAt, now, now,
-		offerModeOrOpen(job.OfferMode), radiusMetres(job.SearchRadiusM), preferred).Error
+		offerModeOrOpen(job.OfferMode), radiusMetres(job.SearchRadiusM), preferred, methodOrWallet(job.PaymentMethod)).Error
 }
 
 func (r *InstantWorkRepositoryImpl) GetJobByID(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error) {
@@ -623,8 +644,9 @@ func (r *InstantWorkRepositoryImpl) FindNearbyJobsForWorker(ctx context.Context,
 	q := `SELECT ` + jobColumns + `, ST_Distance(location, ` + point + `) AS distance_meters
 		FROM instant_jobs
 		WHERE status = ? AND expires_at > now() AND recruiter_id <> ? AND ST_DWithin(location, ` + point + `, ?)
-		  AND ` + offerVisibleTo
-	args := []interface{}{lng, lat, string(JobStatusDispatching), workerID.Hex(), lng, lat, radiusMeters, workerID.Hex()}
+		  AND ` + offerVisibleTo + `
+		  AND (payment_method <> 'cash' OR coalesce((SELECT quota_remaining FROM instant_workers WHERE user_id = ?), 0) >= ?)`
+	args := []interface{}{lng, lat, string(JobStatusDispatching), workerID.Hex(), lng, lat, radiusMeters, workerID.Hex(), workerID.Hex(), cashCreditCost}
 	if skill != "" && skill != "all" {
 		q += ` AND lower(skill) = lower(?)`
 		args = append(args, skill)

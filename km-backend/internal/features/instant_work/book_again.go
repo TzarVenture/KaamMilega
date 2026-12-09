@@ -7,7 +7,7 @@ import (
 )
 
 // Book again (G9): the hirer repeats a past booking in one tap. The new booking copies the
-// service, address, hours, notes and search radius; the price comes from today's rate card. When
+// service, address, hours, notes, search radius and payment method (wallet or cash); the price comes from today's rate card. When
 // a worker did the old booking, they are offered the new one first (if free and nearby); if they
 // say no or let it run out, it goes to the other workers as usual.
 
@@ -27,6 +27,7 @@ func (s *InstantWorkServiceImpl) BookAgain(ctx context.Context, recruiterID, old
 		DurationHours:   old.DurationHours,
 		RequiredWorkers: 1,
 		Notes:           old.Notes,
+		PaymentMethod:   old.PaymentMethod,
 	}
 	if c := old.Location.Coordinates; len(c) == 2 {
 		req.Lng, req.Lat = c[0], c[1]

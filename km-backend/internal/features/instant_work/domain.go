@@ -110,6 +110,8 @@ type InstantJob struct {
 	OfferMode         string              `bson:"-" json:"offer_mode,omitempty"`
 	OfferedTo         *primitive.ObjectID `bson:"-" json:"-"`
 	OfferExpiresAt    *time.Time          `bson:"-" json:"offer_expires_at,omitempty"`    // the live offer's 60-second deadline
+	PaymentMethod     string              `bson:"-" json:"payment_method"`                // wallet or cash (G7)
+	CreditCost        int                 `bson:"-" json:"credit_cost"`                   // pass credits a worker spends to accept: 1, or 3 for cash
 	PreferredWorkerID *primitive.ObjectID `bson:"-" json:"preferred_worker_id,omitempty"` // Book again (G9): offered this booking first
 	OffersMade        int                 `bson:"-" json:"offers_made"`                   // workers offered so far, for the hirer's "finding a worker" screen
 	SearchRadiusM     int                 `bson:"-" json:"-"`
@@ -176,6 +178,7 @@ type CreateInstantJobRequest struct {
 	DurationHours   int     `json:"duration_hours"`
 	RequiredWorkers int     `json:"required_workers"` // only 1 is supported for now
 	Notes           string  `json:"notes"`
+	PaymentMethod   string  `json:"payment_method,omitempty"` // "wallet" (default) or "cash" (G7)
 	// PlaceID is the address picked in the address search (/api/maps/autocomplete). When set
 	// and maps are on, the server takes the pin from it; lat and lng are then only a fallback.
 	PlaceID      string `json:"place_id,omitempty"`
