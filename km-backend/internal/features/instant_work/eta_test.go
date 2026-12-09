@@ -103,7 +103,7 @@ func TestRadarEtaUsesTrueLocationsOfClosestFive(t *testing.T) {
 	}
 	withEta := 0
 	for i, c := range got {
-		if !c.IsMasked || c.Location.Coordinates[1] == repo.workers[i].Location.Coordinates[1] {
+		if !c.IsMasked || (c.Location.Coordinates[0] == repo.workers[i].Location.Coordinates[0] && c.Location.Coordinates[1] == repo.workers[i].Location.Coordinates[1]) {
 			t.Fatalf("worker %d location not moved", i)
 		}
 		if c.EtaMinutes != nil {

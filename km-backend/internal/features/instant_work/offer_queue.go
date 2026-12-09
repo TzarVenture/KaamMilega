@@ -109,6 +109,9 @@ func (s *InstantWorkServiceImpl) sendOffer(ctx context.Context, job *InstantJob,
 // AdvanceOffers moves on every booking whose offer ran out, or that has no offer yet. The
 // background worker calls it every few seconds; it returns how many bookings it looked at.
 func (s *InstantWorkServiceImpl) AdvanceOffers(ctx context.Context) (int, error) {
+	if err := s.startScheduled(ctx); err != nil {
+		log.Printf("instant work: starting scheduled bookings: %v", err)
+	}
 	ids, err := s.repo.DueQueuedJobs(ctx, offerSweepBatch)
 	if err != nil {
 		return 0, err

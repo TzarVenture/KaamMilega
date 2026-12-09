@@ -88,6 +88,7 @@ type InstantWorkService interface {
 	// One-at-a-time offers (offer_queue.go)
 	DeclineOffer(ctx context.Context, workerID, jobID primitive.ObjectID) error
 	AdvanceOffers(ctx context.Context) (int, error)
+	ScheduledBookings(ctx context.Context, recruiterID primitive.ObjectID) ([]InstantJob, error)
 }
 
 type InstantWorkServiceImpl struct {
@@ -409,12 +410,25 @@ func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID prim
 	if err != nil {
 		return nil, err
 	}
-	open, err := s.openJobForRecruiter(ctx, recruiterID)
-	if err != nil {
-		return nil, err
-	}
-	if open != nil {
-		return nil, ErrOpenJobExists
+	now := time.Now()
+	if req.ScheduledAt != nil {
+		// A booking for later waits beside whatever the hirer books now, 3 at most
+		if err := checkScheduleTime(*req.ScheduledAt, now); err != nil {
+			return nil, err
+		}
+		if n, err := s.repo.CountScheduledJobs(ctx, recruiterID); err != nil {
+			return nil, err
+		} else if n >= maxScheduled {
+			return nil, ErrTooManyScheduled
+		}
+	} else {
+		open, err := s.openJobForRecruiter(ctx, recruiterID)
+		if err != nil {
+			return nil, err
+		}
+		if open != nil {
+			return nil, ErrOpenJobExists
+		}
 	}
 
 	u, err := s.userRepo.FindUserByID(ctx, recruiterID.Hex())
@@ -428,7 +442,6 @@ func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID prim
 		recruiterMobile = u.Mobile
 	}
 
-	now := time.Now()
 	job := &InstantJob{
 		RecruiterID:       recruiterID,
 		RecruiterName:     displayName(u, "Hirer"),
@@ -449,8 +462,15 @@ func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID prim
 		PreferredWorkerID: preferred,
 		PaymentMethod:     method,
 	}
+	if req.ScheduledAt != nil {
+		at := req.ScheduledAt.UTC()
+		job.Status, job.ScheduledAt, job.ExpiresAt = JobStatusScheduled, &at, at
+	}
 	if err := s.repo.CreateJob(ctx, job); err != nil {
 		return nil, err
+	}
+	if job.Status == JobStatusScheduled {
+		return job, nil // the background worker starts its search scheduleLead before its time
 	}
 	// Offer it to the first worker now; if this fails, the background worker does it within seconds
 	if err := s.offerNext(ctx, job.ID); err != nil {

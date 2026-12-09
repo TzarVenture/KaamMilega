@@ -54,6 +54,10 @@ type InstantWorkRepository interface {
 	CompleteJob(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error)
 	CloseJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error)
 	CancelJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error)
+	CountScheduledJobs(ctx context.Context, recruiterID primitive.ObjectID) (int, error)
+	ListScheduledJobs(ctx context.Context, recruiterID primitive.ObjectID) ([]InstantJob, error)
+	StartDueScheduledJobs(ctx context.Context, lead time.Duration, limit int) ([]InstantJob, error)
+	ExpireScheduledSearches(ctx context.Context, limit int) ([]InstantJob, error)
 	CancelAcceptedJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, feePaise int64) (*InstantJob, error)
 	ListJobHistory(ctx context.Context, side historySide, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]InstantJob, error)
 
@@ -518,6 +522,7 @@ type jobRow struct {
 	ArrivedAt       *time.Time
 	PreferredWorker *string
 	PaymentMethod   string
+	ScheduledAt     *time.Time
 	OfferMode       string
 	OfferedTo       *string
 	OfferExpiresAt  *time.Time
@@ -530,7 +535,7 @@ const jobColumns = `id, recruiter_id, recruiter_name, recruiter_mobile, company_
 	required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, matched_at, completed_at, closed_at,
 	cancelled_at, expires_at, created_at, updated_at, start_code, end_code, started_at, ended_at, billed_minutes,
 	amount_paise, paid_at, rating, rating_comment, rated_at, offer_mode, offered_to, offer_expires_at, offers_made,
-	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker, payment_method`
+	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker, payment_method, scheduled_at`
 
 func (j jobRow) toDomain() *InstantJob {
 	out := &InstantJob{
@@ -566,6 +571,7 @@ func (j jobRow) toDomain() *InstantJob {
 	out.StartCode, out.EndCode = deref(j.StartCode), deref(j.EndCode)
 	out.StartedAt, out.EndedAt, out.PaidAt, out.RatedAt = j.StartedAt, j.EndedAt, j.PaidAt, j.RatedAt
 	out.ArrivedAt = j.ArrivedAt
+	out.ScheduledAt = j.ScheduledAt
 	out.PaymentMethod = j.PaymentMethod
 	if out.PaymentMethod == "" {
 		out.PaymentMethod = PaymentWallet
@@ -625,12 +631,12 @@ func (r *InstantWorkRepositoryImpl) CreateJob(ctx context.Context, job *InstantJ
 	return r.conn(ctx).Exec(`INSERT INTO instant_jobs
 		(id, recruiter_id, recruiter_name, recruiter_mobile, company_name, skill, location, address, pay_rate_paise, rate_type,
 		 duration_hours, required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, expires_at,
-		 created_at, updated_at, offer_mode, search_radius_m, preferred_worker_id, payment_method)
-		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 created_at, updated_at, offer_mode, search_radius_m, preferred_worker_id, payment_method, scheduled_at)
+		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		job.ID.Hex(), job.RecruiterID.Hex(), job.RecruiterName, nullable(job.RecruiterMobile), job.CompanyName, job.Skill,
 		lng, lat, job.Address, money.ToPaise(job.PayRate), job.RateType, job.DurationHours, job.RequiredWorkers, job.Notes,
 		string(job.Status), candidate, nullable(job.CandidateName), nullable(job.CandidateMobile), job.ExpiresAt, now, now,
-		offerModeOrOpen(job.OfferMode), radiusMetres(job.SearchRadiusM), preferred, methodOrWallet(job.PaymentMethod)).Error
+		offerModeOrOpen(job.OfferMode), radiusMetres(job.SearchRadiusM), preferred, methodOrWallet(job.PaymentMethod), job.ScheduledAt).Error
 }
 
 func (r *InstantWorkRepositoryImpl) GetJobByID(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error) {
@@ -724,8 +730,8 @@ func (r *InstantWorkRepositoryImpl) CloseJob(ctx context.Context, jobID, recruit
 // CancelJob is the hirer withdrawing a job before any worker accepts it
 func (r *InstantWorkRepositoryImpl) CancelJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error) {
 	job, err := r.moveJob(ctx, `status = ?, cancelled_at = now(), offered_to = NULL, offer_expires_at = NULL`,
-		`id = ? AND recruiter_id = ? AND status = ?`, ErrJobWrongState,
-		string(JobStatusCancelled), jobID.Hex(), recruiterID.Hex(), string(JobStatusDispatching))
+		`id = ? AND recruiter_id = ? AND status IN ?`, ErrJobWrongState,
+		string(JobStatusCancelled), jobID.Hex(), recruiterID.Hex(), statusList([]JobStatus{JobStatusDispatching, JobStatusScheduled}))
 	if err == nil {
 		err = r.conn(ctx).Exec(`UPDATE instant_job_offers SET outcome = 'withdrawn', decided_at = now()
 			WHERE job_id = ? AND outcome = 'pending'`, jobID.Hex()).Error
