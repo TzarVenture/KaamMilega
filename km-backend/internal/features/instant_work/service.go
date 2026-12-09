@@ -78,6 +78,7 @@ type InstantWorkService interface {
 	StartGig(ctx context.Context, candidateID, jobID primitive.ObjectID, code string) (*InstantJob, error)
 	FinishSpotJob(ctx context.Context, recruiterID, jobID primitive.ObjectID) (*InstantJob, error)
 	RateGig(ctx context.Context, recruiterID, jobID primitive.ObjectID, rating int, comment string) (*InstantJob, error)
+	CandidateRatings(ctx context.Context, candidateID primitive.ObjectID, before *primitive.ObjectID, limit int) (*RatingsPage, error)
 	ListServices(ctx context.Context) ([]InstantService, error)
 	CheckArea(ctx context.Context, lat, lng *float64) (*AreaCheck, error)
 	CloseSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
