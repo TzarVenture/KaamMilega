@@ -21,7 +21,7 @@ const (
 // withCancelTerms tells the hirer, while the worker is on the way, what cancelling costs and
 // until when it is free
 func withCancelTerms(job *InstantJob) {
-	if job.Status != JobStatusAccepted || job.MatchedAt == nil {
+	if job == nil || job.Status != JobStatusAccepted || job.MatchedAt == nil {
 		return
 	}
 	freeUntil := job.MatchedAt.Add(freeCancelWindow)

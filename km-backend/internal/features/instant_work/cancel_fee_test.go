@@ -262,3 +262,28 @@ func TestCancelLeavesANewerPassAlone(t *testing.T) {
 		t.Fatalf("new pass no longer refundable: %v", err)
 	}
 }
+
+// A hirer with no open booking (a new hirer, or one whose booking is over) gets no booking and
+// no error from the active-job read; the cancel terms must not trip over the missing booking
+func TestHirerWithNoOpenBooking(t *testing.T) {
+	e := setup(t)
+	for name, hirer := range map[string]primitive.ObjectID{
+		"never booked": primitive.NewObjectID(),
+		"booking over": e.closedBookingHirer(t),
+	} {
+		got, err := e.svc.GetActiveJobForRecruiter(e.ctx, hirer)
+		if err != nil || got != nil {
+			t.Fatalf("%s: got %+v, err %v", name, got, err)
+		}
+	}
+}
+
+// closedBookingHirer is a hirer whose only booking was cancelled before anyone accepted
+func (e *env) closedBookingHirer(t *testing.T) primitive.ObjectID {
+	t.Helper()
+	job := e.openJob(t)
+	if _, err := e.svc.CancelSpotJob(e.ctx, job.RecruiterID, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	return job.RecruiterID
+}

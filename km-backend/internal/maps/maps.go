@@ -156,12 +156,14 @@ const (
 // NewService gives the maps service. Without MAPS_ENABLED=true and a server key it is switched off.
 func NewService(cfg *config.Config) Service {
 	if !cfg.MapsEnabled {
+		log.Printf("maps: off (MAPS_ENABLED is not \"true\")")
 		return &service{now: time.Now}
 	}
 	if strings.TrimSpace(cfg.GoogleMapsServerKey) == "" {
 		log.Printf("maps: MAPS_ENABLED is true but GOOGLE_MAPS_SERVER_KEY is empty; maps stay off")
 		return &service{now: time.Now}
 	}
+	log.Printf("maps: on, up to %d Google calls a day", cfg.MapsDailyLimit)
 	return newService(newGoogleClient(cfg.GoogleMapsServerKey, defaultEndpoints), cfg.MapsDailyLimit)
 }
 
