@@ -384,18 +384,23 @@ func (ctrl *InstantWorkController) GetJob(c *fiber.Ctx) error {
 
 // GetRecruiterHistory lists the hirer's past bookings, newest first (?limit=, ?before=)
 func (ctrl *InstantWorkController) GetRecruiterHistory(c *fiber.Ctx) error {
-	return ctrl.historyPage(c, ctrl.service.RecruiterHistory)
+	return listPage(c, ctrl.service.RecruiterHistory)
 }
 
 // GetCandidateHistory lists the worker's past kaam, newest first (?limit=, ?before=)
 func (ctrl *InstantWorkController) GetCandidateHistory(c *fiber.Ctx) error {
-	return ctrl.historyPage(c, ctrl.service.CandidateHistory)
+	return listPage(c, ctrl.service.CandidateHistory)
 }
 
-type historyFunc func(ctx context.Context, userID primitive.ObjectID, before *primitive.ObjectID, limit int) (*HistoryPage, error)
+// GetCandidateRatings lists the worker's own reviews, newest rating first, with their average,
+// count and star counts (?limit=, ?before=)
+func (ctrl *InstantWorkController) GetCandidateRatings(c *fiber.Ctx) error {
+	return listPage(c, ctrl.service.CandidateRatings)
+}
 
-// historyPage reads the paging query (limit 1-50, default 20; before = next_before of the last page)
-func (ctrl *InstantWorkController) historyPage(c *fiber.Ctx, list historyFunc) error {
+// listPage reads the paging query (limit 1-50, default 20; before = next_before of the last page)
+// and answers with one page from list
+func listPage[T any](c *fiber.Ctx, list func(ctx context.Context, userID primitive.ObjectID, before *primitive.ObjectID, limit int) (T, error)) error {
 	userID, err := parseUserID(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))

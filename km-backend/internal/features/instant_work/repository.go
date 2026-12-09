@@ -66,6 +66,8 @@ type InstantWorkRepository interface {
 	MarkJobPaid(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error)
 	RateJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, rating int, comment string) (*InstantJob, error)
 	RefreshWorkerRating(ctx context.Context, userID primitive.ObjectID) error
+	WorkerRatingSummary(ctx context.Context, userID primitive.ObjectID) (*RatingSummary, error)
+	ListWorkerRatings(ctx context.Context, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]InstantJob, error)
 
 	// One-at-a-time offers (offer_repository.go)
 	DueQueuedJobs(ctx context.Context, limit int) ([]primitive.ObjectID, error)

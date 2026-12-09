@@ -134,15 +134,7 @@ func (s *InstantWorkServiceImpl) history(ctx context.Context, side historySide, 
 		jobs = jobs[:limit]
 		page.NextBefore = jobs[limit-1].ID.Hex()
 	}
-	names := map[string]string{}
-	if len(jobs) > 0 {
-		// Service names from the rate card, all at once; a lookup failure only costs the names
-		if services, err := s.repo.ListServices(ctx, false); err == nil {
-			for _, svc := range services {
-				names[svc.Code] = svc.Name
-			}
-		}
-	}
+	names := s.serviceNames(ctx, len(jobs) > 0)
 	for i := range jobs {
 		page.Items = append(page.Items, toHistoryItem(&jobs[i], side, names))
 	}
