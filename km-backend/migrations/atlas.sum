@@ -1,4 +1,4 @@
-h1:z3Jlk4V0A4lzCXWIWXqJ/deqw+ddNOson1PUruCON9s=
+h1:zNfuAkzYICcBbAw/wOXZMwTD3GXrxNixoCPYsNTIdJY=
 20261116000001_money_and_purchases.sql h1:GNRihfxX28ShXy0SAyIOWI624XdGsLCl/Q9ibTdcgo4=
 20261117000001_events_soft_delete.sql h1:LzFYVkGUn7k7Q4j4dsPOdDJJfayTC3ehPxANanLosb4=
 20261117000002_mentorships_soft_delete.sql h1:pzZ8fi6J1wus0Y1GicxPfuIffM9jB2VX4wB3kI5jrkg=
@@ -21,3 +21,4 @@ h1:z3Jlk4V0A4lzCXWIWXqJ/deqw+ddNOson1PUruCON9s=
 20261209000001_instant_mumbai_vasai_virar.sql h1:iicsfwHrmk+JVRM4DbddOQ2Aw42whb6NzKb3k6YcmRY=
 20261209000002_instant_job_arrived_at.sql h1:KSdycgE6j1mc6QYD8VDbkqIE2Wm2IwFtUC3n/etoOE0=
 20261209000003_instant_job_preferred_worker.sql h1:BUBALmxApa7sdxFd6COewAhzoZrYGkd+nRz7rr2IfQ4=
+20261209000004_instant_job_payment_method.sql h1:45t6udHCPNj3AF/HhxEQiUaDy9CmhCSe6OmwzqY1Qwc=

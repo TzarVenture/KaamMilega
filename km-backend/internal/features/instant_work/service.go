@@ -385,8 +385,13 @@ func (s *InstantWorkServiceImpl) CreateSpotJob(ctx context.Context, recruiterID 
 // createJob makes a booking and offers it to the first worker. preferred (Book again) is asked
 // first when they are free and nearby.
 func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID primitive.ObjectID, req CreateInstantJobRequest, preferred *primitive.ObjectID) (*InstantJob, error) {
+	method, err := paymentMethod(req.PaymentMethod)
+	if err != nil {
+		return nil, err
+	}
+	req.PaymentMethod = method
 	req.PlaceID = strings.TrimSpace(req.PlaceID)
-	req, err := s.placeForJob(ctx, req)
+	req, err = s.placeForJob(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -442,6 +447,7 @@ func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID prim
 		OfferMode:         offerModeQueue,
 		SearchRadiusM:     int(radiusOrDefault(req.RadiusKm) * 1000),
 		PreferredWorkerID: preferred,
+		PaymentMethod:     method,
 	}
 	if err := s.repo.CreateJob(ctx, job); err != nil {
 		return nil, err
@@ -491,7 +497,7 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 
 	var claimed *InstantJob
 	err = s.tx.Run(ctx, func(ctx context.Context) error {
-		pass, err := s.repo.UseCredit(ctx, candidateID)
+		pass, err := s.repo.UseCredit(ctx, candidateID, job.CreditCost)
 		if err != nil {
 			return err
 		}

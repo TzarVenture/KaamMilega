@@ -72,7 +72,7 @@ func (s *InstantWorkServiceImpl) cancelAcceptedFor(ctx context.Context, job *Ins
 				return err
 			}
 		}
-		pass, err := s.repo.ReturnCredit(ctx, *cancelled.CandidateID)
+		pass, err := s.repo.ReturnCredit(ctx, *cancelled.CandidateID, creditCost(cancelled.PaymentMethod))
 		if err != nil || pass == nil {
 			return err
 		}

@@ -80,7 +80,7 @@ func (r *InstantWorkRepositoryImpl) NextOfferWorker(ctx context.Context, job *In
 	var rows []workerRow
 	err := r.conn(ctx).Raw(`SELECT `+workerColumns+`, ST_Distance(w.location, `+point+`) AS distance_meters
 		FROM instant_workers w
-		WHERE w.is_free_now AND w.quota_remaining > 0 AND w.pass_expires_at > now() AND w.last_ping_at >= ?
+		WHERE w.is_free_now AND w.quota_remaining >= ? AND w.pass_expires_at > now() AND w.last_ping_at >= ?
 		  AND w.location IS NOT NULL AND ST_DWithin(w.location, `+point+`, ?)
 		  AND lower(w.active_skill) = lower(?) AND w.user_id <> ?
 		  AND NOT EXISTS (SELECT 1 FROM instant_job_offers o WHERE o.job_id = ? AND o.worker_id = w.user_id)
@@ -88,7 +88,7 @@ func (r *InstantWorkRepositoryImpl) NextOfferWorker(ctx context.Context, job *In
 		                  AND j.offer_expires_at > now() AND j.id <> ?)
 		ORDER BY coalesce(w.user_id = ?, false) DESC, (w.rating > 0 AND w.rating < 3), distance_meters, w.id
 		LIMIT 1`,
-		lng, lat, time.Now().Add(-workerStaleAfter), lng, lat, radiusMetres(job.SearchRadiusM),
+		lng, lat, creditCost(job.PaymentMethod), time.Now().Add(-workerStaleAfter), lng, lat, radiusMetres(job.SearchRadiusM),
 		job.Skill, job.RecruiterID.Hex(), job.ID.Hex(), string(JobStatusDispatching), job.ID.Hex(), preferredHex(job)).Scan(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return nil, err

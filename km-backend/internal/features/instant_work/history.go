@@ -42,6 +42,7 @@ type HistoryItem struct {
 	WorkerName    string             `json:"worker_name,omitempty"` // hirer only: the worker's first name
 	HirerName     string             `json:"hirer_name,omitempty"`  // worker only: the hirer's first name
 	PayRate       float64            `json:"pay_rate"`              // rupees per hour
+	PaymentMethod string             `json:"payment_method"`        // wallet or cash (cash: amount was paid by hand)
 	DurationHours int                `json:"duration_hours"`        // hours booked (an estimate; billing follows the time worked)
 	CreatedAt     time.Time          `json:"created_at"`
 	StartedAt     *time.Time         `json:"started_at,omitempty"`
@@ -86,6 +87,7 @@ func toHistoryItem(j *InstantJob, side historySide, names map[string]string) His
 		Skill:         j.Skill,
 		ServiceName:   j.Skill,
 		PayRate:       j.PayRate,
+		PaymentMethod: j.PaymentMethod,
 		DurationHours: j.DurationHours,
 		CreatedAt:     j.CreatedAt,
 		StartedAt:     j.StartedAt,
