@@ -555,6 +555,24 @@ func (ctrl *InstantWorkController) StartJob(c *fiber.Ctx) error {
 	return c.JSON(job)
 }
 
+// BookAgain is the hirer repeating a past booking (no body). The worker of the old booking is
+// offered it first; answers like POST /dispatch.
+func (ctrl *InstantWorkController) BookAgain(c *fiber.Ctx) error {
+	recruiterID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	jobID, err := jobIDParam(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	job, err := ctrl.service.BookAgain(c.Context(), recruiterID, jobID)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.Status(fiber.StatusCreated).JSON(job)
+}
+
 // MarkArrived is the worker tapping "I've arrived" at the address (no body). The booking stays
 // ACCEPTED; a second tap returns it unchanged.
 func (ctrl *InstantWorkController) MarkArrived(c *fiber.Ctx) error {

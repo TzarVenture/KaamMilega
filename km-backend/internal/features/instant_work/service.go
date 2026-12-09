@@ -79,6 +79,7 @@ type InstantWorkService interface {
 	MarkArrived(ctx context.Context, candidateID, jobID primitive.ObjectID) (*InstantJob, error)
 	FinishSpotJob(ctx context.Context, recruiterID, jobID primitive.ObjectID) (*InstantJob, error)
 	RateGig(ctx context.Context, recruiterID, jobID primitive.ObjectID, rating int, comment string) (*InstantJob, error)
+	BookAgain(ctx context.Context, recruiterID, oldJobID primitive.ObjectID) (*InstantJob, error)
 	CandidateRatings(ctx context.Context, candidateID primitive.ObjectID, before *primitive.ObjectID, limit int) (*RatingsPage, error)
 	ListServices(ctx context.Context) ([]InstantService, error)
 	CheckArea(ctx context.Context, lat, lng *float64) (*AreaCheck, error)
@@ -378,6 +379,12 @@ func normaliseJob(req CreateInstantJobRequest) (CreateInstantJobRequest, error) 
 
 // CreateSpotJob posts a job and opens the 3-minute window for nearby workers to accept it
 func (s *InstantWorkServiceImpl) CreateSpotJob(ctx context.Context, recruiterID primitive.ObjectID, req CreateInstantJobRequest) (*InstantJob, error) {
+	return s.createJob(ctx, recruiterID, req, nil)
+}
+
+// createJob makes a booking and offers it to the first worker. preferred (Book again) is asked
+// first when they are free and nearby.
+func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID primitive.ObjectID, req CreateInstantJobRequest, preferred *primitive.ObjectID) (*InstantJob, error) {
 	req.PlaceID = strings.TrimSpace(req.PlaceID)
 	req, err := s.placeForJob(ctx, req)
 	if err != nil {
@@ -418,22 +425,23 @@ func (s *InstantWorkServiceImpl) CreateSpotJob(ctx context.Context, recruiterID 
 
 	now := time.Now()
 	job := &InstantJob{
-		RecruiterID:     recruiterID,
-		RecruiterName:   displayName(u, "Hirer"),
-		RecruiterMobile: recruiterMobile,
-		CompanyName:     companyName,
-		Skill:           req.Skill,
-		Location:        GeoJSONPoint{Type: "Point", Coordinates: []float64{req.Lng, req.Lat}},
-		Address:         req.Address,
-		PayRate:         req.PayRate,
-		RateType:        req.RateType,
-		DurationHours:   req.DurationHours,
-		RequiredWorkers: req.RequiredWorkers,
-		Notes:           req.Notes,
-		Status:          JobStatusDispatching,
-		ExpiresAt:       now.Add(bookingWindow),
-		OfferMode:       offerModeQueue,
-		SearchRadiusM:   int(radiusOrDefault(req.RadiusKm) * 1000),
+		RecruiterID:       recruiterID,
+		RecruiterName:     displayName(u, "Hirer"),
+		RecruiterMobile:   recruiterMobile,
+		CompanyName:       companyName,
+		Skill:             req.Skill,
+		Location:          GeoJSONPoint{Type: "Point", Coordinates: []float64{req.Lng, req.Lat}},
+		Address:           req.Address,
+		PayRate:           req.PayRate,
+		RateType:          req.RateType,
+		DurationHours:     req.DurationHours,
+		RequiredWorkers:   req.RequiredWorkers,
+		Notes:             req.Notes,
+		Status:            JobStatusDispatching,
+		ExpiresAt:         now.Add(bookingWindow),
+		OfferMode:         offerModeQueue,
+		SearchRadiusM:     int(radiusOrDefault(req.RadiusKm) * 1000),
+		PreferredWorkerID: preferred,
 	}
 	if err := s.repo.CreateJob(ctx, job); err != nil {
 		return nil, err
