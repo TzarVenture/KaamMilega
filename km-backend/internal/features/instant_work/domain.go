@@ -16,6 +16,7 @@ type GeoJSONPoint struct {
 type JobStatus string
 
 const (
+	JobStatusScheduled   JobStatus = "SCHEDULED"   // Booked for later; the search starts 30 minutes before scheduled_at (G8)
 	JobStatusDispatching JobStatus = "DISPATCHING" // Broadcasted to nearby candidates, awaiting first claim
 	JobStatusAccepted    JobStatus = "ACCEPTED"    // Claimed by a candidate via atomic CAS lock
 	JobStatusInProgress  JobStatus = "IN_PROGRESS" // Worker is on-site / work initiated
@@ -96,7 +97,8 @@ type InstantJob struct {
 	CompletedAt     *time.Time          `bson:"completed_at,omitempty" json:"completed_at,omitempty"`
 	ClosedAt        *time.Time          `bson:"closed_at,omitempty" json:"closed_at,omitempty"`
 	CancelledAt     *time.Time          `bson:"cancelled_at,omitempty" json:"cancelled_at,omitempty"`
-	ExpiresAt       time.Time           `bson:"expires_at" json:"expires_at"` // the booking ends unaccepted at this time (8 minutes)
+	ExpiresAt       time.Time           `bson:"expires_at" json:"expires_at"`    // the booking ends unaccepted at this time (8 minutes; a scheduled booking: its scheduled_at)
+	ScheduledAt     *time.Time          `bson:"-" json:"scheduled_at,omitempty"` // the start time a booking for later was made for (G8)
 	DistanceMeters  float64             `bson:"distance_meters,omitempty" json:"distance_meters,omitempty"`
 	DistanceKm      float64             `bson:"-" json:"distance_km,omitempty"`
 	WorkerEta       *TravelInfo         `bson:"-" json:"worker_eta,omitempty"`        // accepted job: the worker's drive time and road line (maps on)
@@ -168,17 +170,18 @@ type LocationPingRequest struct {
 }
 
 type CreateInstantJobRequest struct {
-	Skill           string  `json:"skill"`
-	Lat             float64 `json:"lat"`
-	Lng             float64 `json:"lng"`
-	Address         string  `json:"address"`
-	RadiusKm        float64 `json:"radius_km"` // default 5.0 km
-	PayRate         float64 `json:"pay_rate"`
-	RateType        string  `json:"rate_type"` // "hourly" or "flat"
-	DurationHours   int     `json:"duration_hours"`
-	RequiredWorkers int     `json:"required_workers"` // only 1 is supported for now
-	Notes           string  `json:"notes"`
-	PaymentMethod   string  `json:"payment_method,omitempty"` // "wallet" (default) or "cash" (G7)
+	Skill           string     `json:"skill"`
+	Lat             float64    `json:"lat"`
+	Lng             float64    `json:"lng"`
+	Address         string     `json:"address"`
+	RadiusKm        float64    `json:"radius_km"` // default 5.0 km
+	PayRate         float64    `json:"pay_rate"`
+	RateType        string     `json:"rate_type"` // "hourly" or "flat"
+	DurationHours   int        `json:"duration_hours"`
+	RequiredWorkers int        `json:"required_workers"` // only 1 is supported for now
+	Notes           string     `json:"notes"`
+	ScheduledAt     *time.Time `json:"scheduled_at,omitempty"`   // book for later (G8): a 30-minute start time, 8 am to 8 pm India time, 1 hour to 3 days ahead
+	PaymentMethod   string     `json:"payment_method,omitempty"` // "wallet" (default) or "cash" (G7)
 	// PlaceID is the address picked in the address search (/api/maps/autocomplete). When set
 	// and maps are on, the server takes the pin from it; lat and lng are then only a fallback.
 	PlaceID      string `json:"place_id,omitempty"`
