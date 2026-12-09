@@ -66,6 +66,7 @@ type InstantWorkRepository interface {
 	MarkJobPaid(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error)
 	RateJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, rating int, comment string) (*InstantJob, error)
 	RefreshWorkerRating(ctx context.Context, userID primitive.ObjectID) error
+	MarkJobArrived(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error)
 	WorkerRatingSummary(ctx context.Context, userID primitive.ObjectID) (*RatingSummary, error)
 	ListWorkerRatings(ctx context.Context, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]InstantJob, error)
 
@@ -499,6 +500,7 @@ type jobRow struct {
 	Rating          *int
 	RatingComment   string
 	RatedAt         *time.Time
+	ArrivedAt       *time.Time
 	OfferMode       string
 	OfferedTo       *string
 	OfferExpiresAt  *time.Time
@@ -511,7 +513,7 @@ const jobColumns = `id, recruiter_id, recruiter_name, recruiter_mobile, company_
 	required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, matched_at, completed_at, closed_at,
 	cancelled_at, expires_at, created_at, updated_at, start_code, end_code, started_at, ended_at, billed_minutes,
 	amount_paise, paid_at, rating, rating_comment, rated_at, offer_mode, offered_to, offer_expires_at, offers_made,
-	search_radius_m`
+	search_radius_m, arrived_at`
 
 func (j jobRow) toDomain() *InstantJob {
 	out := &InstantJob{
@@ -546,6 +548,7 @@ func (j jobRow) toDomain() *InstantJob {
 	}
 	out.StartCode, out.EndCode = deref(j.StartCode), deref(j.EndCode)
 	out.StartedAt, out.EndedAt, out.PaidAt, out.RatedAt = j.StartedAt, j.EndedAt, j.PaidAt, j.RatedAt
+	out.ArrivedAt = j.ArrivedAt
 	if j.BilledMinutes != nil {
 		out.BilledMinutes = *j.BilledMinutes
 	}

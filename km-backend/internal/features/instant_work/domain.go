@@ -117,6 +117,7 @@ type InstantJob struct {
 	StartCode     string     `bson:"-" json:"-"` // never sent to the worker; the hirer sees it in Codes
 	EndCode       string     `bson:"-" json:"-"`
 	Codes         *JobCodes  `bson:"-" json:"codes,omitempty"` // hirer's active job only
+	ArrivedAt     *time.Time `bson:"-" json:"arrived_at,omitempty"` // worker tapped "I've arrived" (G11)
 	StartedAt     *time.Time `bson:"-" json:"started_at,omitempty"`
 	EndedAt       *time.Time `bson:"-" json:"ended_at,omitempty"`
 	BilledMinutes int        `bson:"-" json:"billed_minutes,omitempty"`

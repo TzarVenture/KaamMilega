@@ -42,6 +42,7 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Get("/candidate/active-job", api.controller.GetCandidateActiveJob)
 	group.Get("/candidate/history", api.controller.GetCandidateHistory)
 	group.Get("/candidate/ratings", api.controller.GetCandidateRatings)
+	group.Put("/jobs/:id/arrived", api.controller.MarkArrived)
 	group.Put("/jobs/:id/start", api.controller.StartJob)
 	group.Put("/jobs/:id/complete", api.controller.CompleteJob)
 
