@@ -104,6 +104,8 @@ type InstantWorkServiceImpl struct {
 	promo         promo.Service
 	maps          maps.Service
 	etas          jobEtas
+	radarEtas     radarEtas
+	cards         ttlCache[cardKey, *WorkerProfile] // worker card per job, workerCardTTL
 }
 
 func NewInstantWorkService(

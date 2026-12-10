@@ -1,6 +1,9 @@
 package instant_work
 
 import (
+	"log"
+	"time"
+
 	common_api "km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
@@ -23,7 +26,7 @@ func NewInstantWorkApi(controller *InstantWorkController, config *config.Config)
 func (api *InstantWorkApi) Setup(app *fiber.App) {
 	jwtAuth := middleware.AuthMiddleware(api.config.JWTSecret)
 
-	group := app.Group("/api/instant-work", jwtAuth)
+	group := app.Group("/api/instant-work", jwtAuth, logSlowRequests)
 
 	// The rate card: services and hourly prices
 	group.Get("/services", api.controller.ListServices)
@@ -62,4 +65,18 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Put("/jobs/:id/rate", api.controller.RateJob)
 	group.Put("/jobs/:id/cancel", api.controller.CancelJob)
 	group.Post("/jobs/:id/book-again", api.controller.BookAgain)
+}
+
+// slowRequest is how long an Instant Milega call may take before it is logged
+const slowRequest = time.Second
+
+// logSlowRequests logs Instant Milega calls slower than slowRequest, by route pattern (no ids or
+// user data), so slow screens show up in the server logs
+func logSlowRequests(c *fiber.Ctx) error {
+	start := time.Now()
+	err := c.Next()
+	if took := time.Since(start); took > slowRequest {
+		log.Printf("instant work: slow request %s %s took %s (status %d)", c.Method(), c.Route().Path, took.Round(time.Millisecond), c.Response().StatusCode())
+	}
+	return err
 }

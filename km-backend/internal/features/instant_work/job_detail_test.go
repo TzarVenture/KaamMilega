@@ -156,6 +156,7 @@ func TestWorkerCardTopRatedFromInstantRatings(t *testing.T) {
 			to_jsonb(j) || jsonb_build_object('id', ?::text, 'status', 'CLOSED', 'rating', 5))).* FROM instant_jobs j WHERE j.id = ?`,
 			primitive.NewObjectID().Hex(), job.ID.Hex())
 	}
+	e.svc.cards = ttlCache[cardKey, *WorkerProfile]{} // the card is reused for 30 s
 	if b := card(); !user.HasBadge(b, user.BadgeTopRated) {
 		t.Fatalf("badges %v: want top_rated from %d Instant 5-star ratings", b, user.TopRatedMinReviews)
 	}
