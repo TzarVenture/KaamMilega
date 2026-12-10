@@ -35,7 +35,14 @@ func (s *InstantWorkServiceImpl) addWorkerProfile(ctx context.Context, job *Inst
 		if u.ProfileImage != "" {
 			profile.Avatar = u.ProfileImage
 		}
-		profile.Badges = user.BadgesOf(u, time.Now())
+		// Top rated means rated well for Instant Milega kaam, so it uses the Instant ratings, not
+		// the general profile rating (no badge when they can't be read)
+		card := *u
+		card.RatingAverage, card.RatingCount = 0, 0
+		if sum, err := s.repo.WorkerRatingSummary(ctx, *job.CandidateID); err == nil && sum != nil {
+			card.RatingAverage, card.RatingCount = sum.Average, sum.Count
+		}
+		profile.Badges = user.BadgesOf(&card, time.Now())
 		known = true
 	}
 	if known {

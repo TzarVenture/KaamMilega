@@ -123,6 +123,44 @@ func (checkedUsers) FindUserByID(ctx context.Context, id string) (*user.User, er
 	}, nil
 }
 
+// A member rated 5 stars on their general profile
+type profileStarUsers struct{ user.UserRepository }
+
+func (profileStarUsers) FindUserByID(ctx context.Context, id string) (*user.User, error) {
+	return &user.User{Name: "Sunita Devi", VerificationStatus: "verified", RatingAverage: 5, RatingCount: 100}, nil
+}
+
+// Top rated on the worker card comes from Instant Milega ratings, not the general profile rating
+func TestWorkerCardTopRatedFromInstantRatings(t *testing.T) {
+	e := setup(t)
+	e.svc.userRepo = profileStarUsers{}
+	worker := primitive.NewObjectID()
+	e.passWithCredits(t, worker, passQuota)
+	job := e.openJob(t)
+	if _, err := e.svc.ClaimSpotGig(e.ctx, worker, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	card := func() []string {
+		got, err := e.svc.GetJob(e.ctx, job.RecruiterID, job.ID)
+		if err != nil || got.WorkerProfile == nil {
+			t.Fatalf("card: %v", err)
+		}
+		return got.WorkerProfile.Badges
+	}
+	if b := card(); user.HasBadge(b, user.BadgeTopRated) {
+		t.Fatalf("badges %v: top_rated from the profile rating", b)
+	}
+	// Past Instant kaam, all rated 5 (copies of this booking, closed)
+	for i := 0; i < user.TopRatedMinReviews; i++ {
+		e.exec(t, `INSERT INTO instant_jobs SELECT (jsonb_populate_record(NULL::instant_jobs,
+			to_jsonb(j) || jsonb_build_object('id', ?::text, 'status', 'CLOSED', 'rating', 5))).* FROM instant_jobs j WHERE j.id = ?`,
+			primitive.NewObjectID().Hex(), job.ID.Hex())
+	}
+	if b := card(); !user.HasBadge(b, user.BadgeTopRated) {
+		t.Fatalf("badges %v: want top_rated from %d Instant 5-star ratings", b, user.TopRatedMinReviews)
+	}
+}
+
 // Gap G3: once a worker accepts, the hirer sees who is coming: photo, Instant rating, kaam done
 // and the police-checked badge. The worker's own view and an unaccepted booking have no card.
 func TestHirerSeesWorkerCard(t *testing.T) {
