@@ -35,6 +35,7 @@ var (
 	ErrJobWrongState      = apperr.New("INSTANT_JOB_WRONG_STATE", "this can't be changed at its current stage")
 	ErrSelfClaim          = apperr.New("INSTANT_JOB_SELF_CLAIM", "you can't accept a job you posted")
 	ErrGigUnavailable     = apperr.New("GIG_UNAVAILABLE", "this kaam has already been taken by another worker or has expired")
+	ErrClaimNotEligible   = apperr.New("INSTANT_CLAIM_NOT_ELIGIBLE", "this kaam is for another service or too far from you")
 	ErrAlreadyOnGig       = apperr.New("INSTANT_ALREADY_ON_GIG", "finish your current kaam before taking another one")
 	ErrOpenJobExists      = apperr.New("INSTANT_OPEN_JOB_EXISTS", "you already have an open spot job. Close or cancel it first")
 	ErrInvalidLocation    = apperr.New("INSTANT_LOCATION_INVALID", "share a valid location")
@@ -503,6 +504,12 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 	}
 	if job.RecruiterID == candidateID {
 		return nil, ErrSelfClaim
+	}
+	// Only a worker offering this service, last seen inside the booking's search radius
+	if fits, err := s.repo.WorkerFitsJob(ctx, job, candidateID); err != nil {
+		return nil, err
+	} else if !fits {
+		return nil, ErrClaimNotEligible
 	}
 
 	u, err := s.userRepo.FindUserByID(ctx, candidateID.Hex())

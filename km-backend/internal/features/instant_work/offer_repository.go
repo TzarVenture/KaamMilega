@@ -107,6 +107,18 @@ func (r *InstantWorkRepositoryImpl) NextOfferWorker(ctx context.Context, job *In
 	}, nil
 }
 
+// WorkerFitsJob says whether the worker offers the booking's service and was last seen inside its
+// search radius
+func (r *InstantWorkRepositoryImpl) WorkerFitsJob(ctx context.Context, job *InstantJob, workerID primitive.ObjectID) (bool, error) {
+	lng, lat := pointArgs(job.Location)
+	var n int64
+	err := r.conn(ctx).Raw(`SELECT count(*) FROM instant_workers w
+		WHERE w.user_id = ? AND lower(w.active_skill) = lower(?)
+		  AND w.location IS NOT NULL AND ST_DWithin(w.location, `+point+`, ?)`,
+		workerID.Hex(), job.Skill, lng, lat, radiusMetres(job.SearchRadiusM)).Scan(&n).Error
+	return n > 0, err
+}
+
 // MakeOffer offers a locked booking to one worker until expiresAt
 func (r *InstantWorkRepositoryImpl) MakeOffer(ctx context.Context, jobID, workerID primitive.ObjectID, expiresAt time.Time) (*InstantJob, error) {
 	if err := r.conn(ctx).Exec(`INSERT INTO instant_job_offers (job_id, worker_id, expires_at) VALUES (?, ?, ?)`,
