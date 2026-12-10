@@ -62,6 +62,7 @@ type InstantWorkRepository interface {
 	MarkWorkerCancelled(ctx context.Context, jobID, workerID primitive.ObjectID) error
 	CountWorkerMiss(ctx context.Context, userID primitive.ObjectID, column string) error
 	CancelNoShowJobs(ctx context.Context, cancelAfter time.Duration, limit int) ([]InstantJob, error)
+	WorkerFitsJob(ctx context.Context, job *InstantJob, workerID primitive.ObjectID) (bool, error)
 	CancelAcceptedJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, feePaise int64) (*InstantJob, error)
 	ListJobHistory(ctx context.Context, side historySide, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]InstantJob, error)
 

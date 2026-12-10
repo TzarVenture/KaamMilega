@@ -18,6 +18,58 @@ func (e *env) freeWorker(t *testing.T, lat, lng float64) primitive.ObjectID {
 	return w
 }
 
+// A worker without KYC can't go online; going offline still works
+func TestGoingOnlineNeedsVerification(t *testing.T) {
+	e := setup(t)
+	w := primitive.NewObjectID()
+	e.passWithCredits(t, w, passQuota)
+	unverifiedUsers.Store(w.Hex(), true)
+	t.Cleanup(func() { unverifiedUsers.Delete(w.Hex()) })
+
+	_, err := e.svc.ToggleAvailability(e.ctx, w, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "house_cleaning", Lat: 19.07, Lng: 72.87})
+	if !errors.Is(err, ErrVerificationRequired) {
+		t.Fatalf("unverified going online: %v", err)
+	}
+	if _, err := e.svc.ToggleAvailability(e.ctx, w, ToggleAvailabilityRequest{IsFreeNow: false}); err != nil {
+		t.Fatalf("going offline: %v", err)
+	}
+	unverifiedUsers.Delete(w.Hex())
+	if _, err := e.svc.ToggleAvailability(e.ctx, w, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "house_cleaning", Lat: 19.07, Lng: 72.87}); err != nil {
+		t.Fatalf("verified going online: %v", err)
+	}
+}
+
+// An open booking can only be taken by a worker with its service, inside its search radius
+func TestClaimChecksServiceAndDistance(t *testing.T) {
+	e := setup(t)
+	job := e.openJob(t)
+	e.exec(t, `UPDATE instant_jobs SET offer_mode = 'open', offered_to = NULL WHERE id = ?`, job.ID.Hex())
+
+	other := primitive.NewObjectID()
+	e.passWithCredits(t, other, passQuota)
+	e.exec(t, `UPDATE instant_workers SET active_skill = 'laundry_ironing' WHERE user_id = ?`, other.Hex())
+	far := primitive.NewObjectID()
+	e.passWithCredits(t, far, passQuota)
+	e.exec(t, `UPDATE instant_workers SET location = ST_SetSRID(ST_MakePoint(73.85, 18.52), 4326)::geography WHERE user_id = ?`, far.Hex())
+	stranger := primitive.NewObjectID() // no worker profile at all
+	e.fund(t, stranger, 99)
+	if _, _, _, err := e.svc.PurchasePassWithWallet(e.ctx, stranger, ""); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `DELETE FROM instant_workers WHERE user_id = ?`, stranger.Hex())
+
+	for name, w := range map[string]primitive.ObjectID{"other service": other, "far away": far, "no profile": stranger} {
+		if _, err := e.svc.ClaimSpotGig(e.ctx, w, job.ID); !errors.Is(err, ErrClaimNotEligible) {
+			t.Errorf("%s: got %v, want ErrClaimNotEligible", name, err)
+		}
+	}
+	near := primitive.NewObjectID()
+	e.passWithCredits(t, near, passQuota)
+	if _, err := e.svc.ClaimSpotGig(e.ctx, near, job.ID); err != nil {
+		t.Fatalf("a nearby worker with the service: %v", err)
+	}
+}
+
 func (e *env) job(t *testing.T, id primitive.ObjectID) *InstantJob {
 	t.Helper()
 	j, err := e.repo.GetJobByID(e.ctx, id)
