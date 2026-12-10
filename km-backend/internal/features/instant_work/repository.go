@@ -58,6 +58,9 @@ type InstantWorkRepository interface {
 	ListScheduledJobs(ctx context.Context, recruiterID primitive.ObjectID) ([]InstantJob, error)
 	StartDueScheduledJobs(ctx context.Context, lead time.Duration, limit int) ([]InstantJob, error)
 	ExpireUnacceptedJobs(ctx context.Context, limit int) ([]InstantJob, error)
+	MarkLongKaamReminded(ctx context.Context, remindAfter time.Duration, limit int) ([]InstantJob, error)
+	KaamToAutoEnd(ctx context.Context, endAfter time.Duration, limit int) ([]kaamDue, error)
+	MarkAutoEnded(ctx context.Context, jobID primitive.ObjectID) error
 	WorkerFitsJob(ctx context.Context, job *InstantJob, workerID primitive.ObjectID) (bool, error)
 	CancelAcceptedJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, feePaise int64) (*InstantJob, error)
 	ListJobHistory(ctx context.Context, side historySide, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]InstantJob, error)
