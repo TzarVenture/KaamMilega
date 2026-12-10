@@ -58,6 +58,10 @@ type InstantWorkRepository interface {
 	ListScheduledJobs(ctx context.Context, recruiterID primitive.ObjectID) ([]InstantJob, error)
 	StartDueScheduledJobs(ctx context.Context, lead time.Duration, limit int) ([]InstantJob, error)
 	ExpireUnacceptedJobs(ctx context.Context, limit int) ([]InstantJob, error)
+	ReturnJobToSearch(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error)
+	MarkWorkerCancelled(ctx context.Context, jobID, workerID primitive.ObjectID) error
+	CountWorkerMiss(ctx context.Context, userID primitive.ObjectID, column string) error
+	CancelNoShowJobs(ctx context.Context, cancelAfter time.Duration, limit int) ([]InstantJob, error)
 	CancelAcceptedJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, feePaise int64) (*InstantJob, error)
 	ListJobHistory(ctx context.Context, side historySide, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]InstantJob, error)
 
@@ -709,10 +713,11 @@ func (r *InstantWorkRepositoryImpl) ClaimJobAtomic(ctx context.Context, jobID pr
 	return r.moveJob(ctx,
 		`status = ?, candidate_id = ?, candidate_name = ?, candidate_mobile = ?, matched_at = now(), start_code = ?,
 		 offered_to = NULL, offer_expires_at = NULL`,
-		`id = ? AND status = ? AND expires_at > now() AND recruiter_id <> ? AND `+offerVisibleTo,
+		`id = ? AND status = ? AND expires_at > now() AND recruiter_id <> ? AND `+offerVisibleTo+`
+		 AND NOT EXISTS (SELECT 1 FROM instant_job_offers o WHERE o.job_id = instant_jobs.id AND o.worker_id = ? AND o.outcome = 'worker_cancelled')`,
 		ErrGigUnavailable,
 		string(JobStatusAccepted), candidateID.Hex(), nullable(candidateName), nullable(candidateMobile), newGigCode(),
-		jobID.Hex(), string(JobStatusDispatching), candidateID.Hex(), candidateID.Hex())
+		jobID.Hex(), string(JobStatusDispatching), candidateID.Hex(), candidateID.Hex(), candidateID.Hex())
 }
 
 // CompleteJob is the worker marking their accepted job as done

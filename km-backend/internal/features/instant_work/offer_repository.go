@@ -153,11 +153,11 @@ func (r *InstantWorkRepositoryImpl) LiveOfferForWorker(ctx context.Context, work
 		ORDER BY offer_expires_at LIMIT 1`, workerID.Hex(), string(JobStatusDispatching), offerModeQueue)
 }
 
-// DeclinedWorkers are the workers who turned this booking down, so the alert to everyone nearby
-// leaves them out
+// DeclinedWorkers are the workers who turned this booking down or cancelled it, so the alert to
+// everyone nearby leaves them out
 func (r *InstantWorkRepositoryImpl) DeclinedWorkers(ctx context.Context, jobID primitive.ObjectID) (map[primitive.ObjectID]bool, error) {
 	var ids []string
-	if err := r.conn(ctx).Raw(`SELECT worker_id FROM instant_job_offers WHERE job_id = ? AND outcome = 'declined'`,
+	if err := r.conn(ctx).Raw(`SELECT worker_id FROM instant_job_offers WHERE job_id = ? AND outcome IN ('declined', 'worker_cancelled')`,
 		jobID.Hex()).Scan(&ids).Error; err != nil {
 		return nil, err
 	}

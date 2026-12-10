@@ -591,6 +591,24 @@ func (ctrl *InstantWorkController) MarkArrived(c *fiber.Ctx) error {
 	return c.JSON(job)
 }
 
+// WithdrawJob is the worker cancelling a booking they accepted, before the start code (no body).
+// The booking goes back into the search; the worker's pass credit isn't returned.
+func (ctrl *InstantWorkController) WithdrawJob(c *fiber.Ctx) error {
+	candidateID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	jobID, err := jobIDParam(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	job, err := ctrl.service.WithdrawJob(c.Context(), candidateID, jobID)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(job)
+}
+
 // FinishJob is the hirer ending a started gig from their side; it bills and pays like the end code
 func (ctrl *InstantWorkController) FinishJob(c *fiber.Ctx) error {
 	recruiterID, err := parseUserID(c)
