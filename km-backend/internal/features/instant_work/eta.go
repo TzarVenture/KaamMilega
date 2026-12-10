@@ -3,8 +3,9 @@ package instant_work
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
-	"sync"
+	"strings"
 	"time"
 
 	"km-backend/internal/maps"
@@ -18,6 +19,7 @@ const (
 	radarEtaWorkers = 5                       // only the closest few get a drive time (each costs)
 	mapsWait        = 2500 * time.Millisecond // a radar refresh never waits longer for Google
 	jobEtaTTL       = time.Minute             // a travelling worker's ETA is worked out at most once a minute
+	radarEtaTTL     = 30 * time.Second        // the same workers' drive times to the same point
 )
 
 // TravelInfo is how far the worker is by road and when they should arrive. Polyline is the road
@@ -39,29 +41,22 @@ type WorkerLocation struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// jobEtas remembers each travelling job's last ETA for a minute
-type jobEtas struct {
-	mu   sync.Mutex
-	byID map[primitive.ObjectID]*TravelInfo
-}
+// jobEtas remembers each travelling job's last ETA for jobEtaTTL; nil means Google failed, so the
+// next polls don't wait on it again
+type jobEtas = ttlCache[primitive.ObjectID, *TravelInfo]
 
-func (e *jobEtas) get(id primitive.ObjectID, now time.Time) (*TravelInfo, bool) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	t, ok := e.byID[id]
-	if !ok || now.Sub(t.UpdatedAt) >= jobEtaTTL {
-		return nil, false
-	}
-	return t, true
-}
+// radarEtas remembers drive times for the same workers to the same point for radarEtaTTL; nil
+// means Google failed
+type radarEtas = ttlCache[string, []*maps.Route]
 
-func (e *jobEtas) put(id primitive.ObjectID, t *TravelInfo) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.byID == nil || len(e.byID) > 5000 {
-		e.byID = make(map[primitive.ObjectID]*TravelInfo)
+// radarKey is the hirer's point and the workers' points, rounded to about 10 m
+func radarKey(to maps.LatLng, origins []maps.LatLng) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%.4f,%.4f", to.Lat, to.Lng)
+	for _, o := range origins {
+		fmt.Fprintf(&b, "|%.4f,%.4f", o.Lat, o.Lng)
 	}
-	e.byID[id] = t
+	return b.String()
 }
 
 func pointOf(g GeoJSONPoint) (maps.LatLng, bool) {
@@ -97,11 +92,19 @@ func (s *InstantWorkServiceImpl) addRadarEtas(ctx context.Context, to maps.LatLn
 	for j, i := range idx {
 		origins[j], _ = pointOf(candidates[i].Location)
 	}
-	ctx, cancel := context.WithTimeout(ctx, mapsWait)
-	defer cancel()
-	routes, err := s.maps.TravelTimes(ctx, origins, to, maps.ModeTwoWheeler)
-	if err != nil {
-		return // straight-line distance only
+	key, now := radarKey(to, origins), time.Now()
+	routes, ok := s.radarEtas.get(key, now, radarEtaTTL)
+	if !ok {
+		ctx, cancel := context.WithTimeout(ctx, mapsWait)
+		defer cancel()
+		var err error
+		if routes, err = s.maps.TravelTimes(ctx, origins, to, maps.ModeTwoWheeler); err != nil {
+			routes = nil
+		}
+		s.radarEtas.put(key, routes, now)
+	}
+	if len(routes) != len(idx) {
+		return // Google failed: straight-line distance only
 	}
 	for j, i := range idx {
 		if r := routes[j]; r != nil {
@@ -129,7 +132,7 @@ func (s *InstantWorkServiceImpl) addWorkerTravel(ctx context.Context, job *Insta
 	var cached *TravelInfo
 	haveEta := false
 	if mapsOn {
-		cached, haveEta = s.etas.get(job.ID, now)
+		cached, haveEta = s.etas.get(job.ID, now, jobEtaTTL)
 	}
 	if haveEta && !withLocation {
 		job.WorkerEta = cached
@@ -162,11 +165,12 @@ func (s *InstantWorkServiceImpl) addWorkerTravel(ctx context.Context, job *Insta
 	defer cancel()
 	r, err := s.maps.Route(ctx, from, to, maps.ModeTwoWheeler)
 	if err != nil {
+		s.etas.put(job.ID, nil, now) // don't make every poll wait on Google again for a minute
 		return
 	}
 	t := &TravelInfo{EtaMinutes: r.Minutes(), RoadDistanceKm: r.Km(), Mode: maps.ModeTwoWheeler,
 		Polyline: r.Polyline, UpdatedAt: now}
-	s.etas.put(job.ID, t)
+	s.etas.put(job.ID, t, now)
 	job.WorkerEta = t
 }
 
