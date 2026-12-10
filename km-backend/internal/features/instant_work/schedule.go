@@ -53,7 +53,7 @@ func (s *InstantWorkServiceImpl) ScheduledBookings(ctx context.Context, recruite
 }
 
 // startScheduled turns the bookings whose search is due into normal bookings and makes the first
-// offer, then ends the scheduled searches that reached their time with nobody
+// offer. Their search ends like any other booking's, in expireSearches.
 func (s *InstantWorkServiceImpl) startScheduled(ctx context.Context) error {
 	started, err := s.repo.StartDueScheduledJobs(ctx, scheduleLead, offerSweepBatch)
 	if err != nil {
@@ -67,13 +67,33 @@ func (s *InstantWorkServiceImpl) startScheduled(ctx context.Context) error {
 		s.notifyScheduled(ctx, job, "instant_job_search_started", "Finding your worker",
 			"We're finding a worker for your %s booking at %s.")
 	}
-	expired, err := s.repo.ExpireScheduledSearches(ctx, offerSweepBatch)
+	return nil
+}
+
+// expireSearches ends the bookings that reached the end of their search with nobody, booked now or
+// for later, and tells each hirer. The hirer's app also expires its own bookings when it loads
+// (ExpireStaleJobs); a booking it got to first gets no push, as the hirer is looking at it.
+func (s *InstantWorkServiceImpl) expireSearches(ctx context.Context) error {
+	expired, err := s.repo.ExpireUnacceptedJobs(ctx, offerSweepBatch)
 	if err != nil {
 		return err
 	}
 	for i := range expired {
-		s.notifyScheduled(ctx, &expired[i], "instant_job_expired", "No worker found",
-			"Nobody was free for your %s booking at %s. Book again to try now.")
+		job := &expired[i]
+		if job.ScheduledAt != nil {
+			s.notifyScheduled(ctx, job, "instant_job_expired", "No worker found",
+				"Nobody was free for your %s booking at %s. Book again to try now.")
+			continue
+		}
+		s.notify(notification.CreateNotificationRequest{
+			UserID:   job.RecruiterID,
+			Type:     "instant_job_expired",
+			Category: notification.CategoryJobs,
+			Title:    "No worker found",
+			Message:  fmt.Sprintf("Nobody was free for your %s booking. Book again to try now.", s.skillLabel(ctx, job.Skill)),
+			Link:     "/instant-milega?mode=hire",
+			Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
+		})
 	}
 	return nil
 }
@@ -139,12 +159,12 @@ func (r *InstantWorkRepositoryImpl) StartDueScheduledJobs(ctx context.Context, l
 		string(JobStatusScheduled), interval(lead), limit)
 }
 
-// ExpireScheduledSearches ends the searches of bookings for later that reached their time with
-// nobody, and closes any offer still out
-func (r *InstantWorkRepositoryImpl) ExpireScheduledSearches(ctx context.Context, limit int) ([]InstantJob, error) {
+// ExpireUnacceptedJobs ends the searches that reached their end with nobody (bookings now and for
+// later), and closes any offer still out. Rows another server is moving are skipped.
+func (r *InstantWorkRepositoryImpl) ExpireUnacceptedJobs(ctx context.Context, limit int) ([]InstantJob, error) {
 	jobs, err := r.jobsQuery(ctx, `UPDATE instant_jobs SET status = ?, offered_to = NULL, offer_expires_at = NULL, updated_at = now()
-		WHERE id IN (SELECT id FROM instant_jobs WHERE status = ? AND scheduled_at IS NOT NULL AND expires_at <= now()
-			LIMIT ? FOR UPDATE SKIP LOCKED)
+		WHERE id IN (SELECT id FROM instant_jobs WHERE status = ? AND expires_at <= now()
+			ORDER BY expires_at LIMIT ? FOR UPDATE SKIP LOCKED)
 		RETURNING `+jobColumns, string(JobStatusExpired), string(JobStatusDispatching), limit)
 	if err != nil || len(jobs) == 0 {
 		return jobs, err

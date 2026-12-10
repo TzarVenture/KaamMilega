@@ -1,11 +1,13 @@
 package instant_work
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"km-backend/internal/common/apperr"
+	"km-backend/internal/features/notification"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -96,6 +98,70 @@ func TestScheduledBookingNobodyAccepts(t *testing.T) {
 	}
 	if got := e.job(t, job.ID); got.Status != JobStatusExpired {
 		t.Fatalf("after the chosen time with nobody: %s", got.Status)
+	}
+}
+
+// sentPushes records the pushes the service sends (it sends them in the background)
+type sentPushes struct {
+	notification.NotificationService
+	ch chan notification.CreateNotificationRequest
+}
+
+func (p *sentPushes) CreateNotification(_ context.Context, req notification.CreateNotificationRequest) (*notification.Notification, error) {
+	p.ch <- req
+	return &notification.Notification{}, nil
+}
+
+// next is the next push of this type, waiting up to 2 seconds for it
+func (p *sentPushes) next(t *testing.T, kind string) notification.CreateNotificationRequest {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case req := <-p.ch:
+			if req.Type == kind {
+				return req
+			}
+		case <-deadline:
+			t.Fatalf("no %s push sent", kind)
+		}
+	}
+}
+
+// A booked-now search that runs out with nobody ends in the background, closes the offer still out
+// and tells the hirer, without them opening the app. One still searching is left alone.
+func TestBookingNobodyAcceptsExpiresWithPush(t *testing.T) {
+	e := setup(t)
+	pushes := &sentPushes{ch: make(chan notification.CreateNotificationRequest, 50)}
+	e.svc.notifService = pushes
+	worker := e.freeWorker(t, 19.071, 72.871)
+
+	job := e.openJob(t)
+	if offeredTo(job) != worker {
+		t.Fatalf("first offer went to %v", job.OfferedTo)
+	}
+	still := e.openJob(t)
+
+	e.exec(t, `UPDATE instant_jobs SET expires_at = now() - interval '1 second' WHERE id = ?`, job.ID.Hex())
+	if _, err := e.svc.AdvanceOffers(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := e.job(t, job.ID)
+	if got.Status != JobStatusExpired || got.OfferedTo != nil {
+		t.Fatalf("after the search ran out: status %s offered to %v", got.Status, got.OfferedTo)
+	}
+	if out := e.offerOutcome(t, job.ID, worker); out != "expired" {
+		t.Fatalf("offer still out: %q", out)
+	}
+	push := pushes.next(t, "instant_job_expired")
+	if push.UserID != job.RecruiterID || push.Metadata["job_id"] != job.ID.Hex() || push.Link != "/instant-milega?mode=hire" {
+		t.Fatalf("push: %+v", push)
+	}
+	if want := "Nobody was free for your House cleaning booking. Book again to try now."; push.Message != want {
+		t.Fatalf("push message %q, want %q", push.Message, want)
+	}
+	if s := e.job(t, still.ID).Status; s != JobStatusDispatching {
+		t.Fatalf("a booking still searching became %s", s)
 	}
 }
 
