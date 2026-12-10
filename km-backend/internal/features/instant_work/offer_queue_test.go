@@ -18,6 +18,27 @@ func (e *env) freeWorker(t *testing.T, lat, lng float64) primitive.ObjectID {
 	return w
 }
 
+// A worker without KYC can't go online; going offline still works
+func TestGoingOnlineNeedsVerification(t *testing.T) {
+	e := setup(t)
+	w := primitive.NewObjectID()
+	e.passWithCredits(t, w, passQuota)
+	unverifiedUsers.Store(w.Hex(), true)
+	t.Cleanup(func() { unverifiedUsers.Delete(w.Hex()) })
+
+	_, err := e.svc.ToggleAvailability(e.ctx, w, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "house_cleaning", Lat: 19.07, Lng: 72.87})
+	if !errors.Is(err, ErrVerificationRequired) {
+		t.Fatalf("unverified going online: %v", err)
+	}
+	if _, err := e.svc.ToggleAvailability(e.ctx, w, ToggleAvailabilityRequest{IsFreeNow: false}); err != nil {
+		t.Fatalf("going offline: %v", err)
+	}
+	unverifiedUsers.Delete(w.Hex())
+	if _, err := e.svc.ToggleAvailability(e.ctx, w, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "house_cleaning", Lat: 19.07, Lng: 72.87}); err != nil {
+		t.Fatalf("verified going online: %v", err)
+	}
+}
+
 // An open booking can only be taken by a worker with its service, inside its search radius
 func TestClaimChecksServiceAndDistance(t *testing.T) {
 	e := setup(t)

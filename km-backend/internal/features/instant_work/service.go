@@ -25,21 +25,22 @@ import (
 )
 
 var (
-	ErrPassRequired       = apperr.New("PASS_REQUIRED", "an active InstantPass (₹99) is required to go Free Now and receive dispatches")
-	ErrPassQuotaExhausted = apperr.New("PASS_QUOTA_EXHAUSTED", "your InstantPass has no kaam credits left. Buy a new pass to accept more kaam")
-	ErrPassUsed           = apperr.New("PASS_USED", "this InstantPass has been used, so it can't be refunded")
-	ErrPassRefundTooLate  = apperr.New("PASS_REFUND_WINDOW_CLOSED", "an InstantPass can only be refunded within 24 hours of buying it")
-	ErrJobNotFound        = apperr.New("INSTANT_JOB_NOT_FOUND", "instant job not found")
-	ErrUnauthorizedJob    = apperr.New("INSTANT_JOB_FORBIDDEN", "unauthorized access to this instant job")
-	ErrJobNotCompleted    = apperr.New("INSTANT_JOB_NOT_COMPLETED", "this booking must be finished before it can be closed")
-	ErrJobWrongState      = apperr.New("INSTANT_JOB_WRONG_STATE", "this can't be changed at its current stage")
-	ErrSelfClaim          = apperr.New("INSTANT_JOB_SELF_CLAIM", "you can't accept a job you posted")
-	ErrGigUnavailable     = apperr.New("GIG_UNAVAILABLE", "this kaam has already been taken by another worker or has expired")
-	ErrClaimNotEligible   = apperr.New("INSTANT_CLAIM_NOT_ELIGIBLE", "this kaam is for another service or too far from you")
-	ErrAlreadyOnGig       = apperr.New("INSTANT_ALREADY_ON_GIG", "finish your current kaam before taking another one")
-	ErrOpenJobExists      = apperr.New("INSTANT_OPEN_JOB_EXISTS", "you already have an open spot job. Close or cancel it first")
-	ErrInvalidLocation    = apperr.New("INSTANT_LOCATION_INVALID", "share a valid location")
-	ErrSkillRequired      = apperr.New("INSTANT_SKILL_REQUIRED", "choose a skill")
+	ErrPassRequired         = apperr.New("PASS_REQUIRED", "an active InstantPass (₹99) is required to go Free Now and receive dispatches")
+	ErrPassQuotaExhausted   = apperr.New("PASS_QUOTA_EXHAUSTED", "your InstantPass has no kaam credits left. Buy a new pass to accept more kaam")
+	ErrPassUsed             = apperr.New("PASS_USED", "this InstantPass has been used, so it can't be refunded")
+	ErrPassRefundTooLate    = apperr.New("PASS_REFUND_WINDOW_CLOSED", "an InstantPass can only be refunded within 24 hours of buying it")
+	ErrJobNotFound          = apperr.New("INSTANT_JOB_NOT_FOUND", "instant job not found")
+	ErrUnauthorizedJob      = apperr.New("INSTANT_JOB_FORBIDDEN", "unauthorized access to this instant job")
+	ErrJobNotCompleted      = apperr.New("INSTANT_JOB_NOT_COMPLETED", "this booking must be finished before it can be closed")
+	ErrJobWrongState        = apperr.New("INSTANT_JOB_WRONG_STATE", "this can't be changed at its current stage")
+	ErrSelfClaim            = apperr.New("INSTANT_JOB_SELF_CLAIM", "you can't accept a job you posted")
+	ErrGigUnavailable       = apperr.New("GIG_UNAVAILABLE", "this kaam has already been taken by another worker or has expired")
+	ErrClaimNotEligible     = apperr.New("INSTANT_CLAIM_NOT_ELIGIBLE", "this kaam is for another service or too far from you")
+	ErrVerificationRequired = apperr.New("INSTANT_VERIFICATION_REQUIRED", "verify your account (KYC) before going online for kaam")
+	ErrAlreadyOnGig         = apperr.New("INSTANT_ALREADY_ON_GIG", "finish your current kaam before taking another one")
+	ErrOpenJobExists        = apperr.New("INSTANT_OPEN_JOB_EXISTS", "you already have an open spot job. Close or cancel it first")
+	ErrInvalidLocation      = apperr.New("INSTANT_LOCATION_INVALID", "share a valid location")
+	ErrSkillRequired        = apperr.New("INSTANT_SKILL_REQUIRED", "choose a skill")
 )
 
 // Limits on what a hirer or worker can enter
@@ -271,6 +272,10 @@ func (s *InstantWorkServiceImpl) ToggleAvailability(ctx context.Context, userID 
 	u, err := s.userRepo.FindUserByID(ctx, userID.Hex())
 	if err != nil {
 		return nil, err
+	}
+	// Workers go into people's homes: only a verified account (KYC) goes online
+	if u == nil || !(u.VerificationStatus == "verified" || u.ExpertApprovalStatus == user.ExpertStatusApproved) {
+		return nil, ErrVerificationRequired
 	}
 	worker := &InstantWorker{
 		UserID:         userID,
