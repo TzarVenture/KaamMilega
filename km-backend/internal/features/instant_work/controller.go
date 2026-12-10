@@ -555,6 +555,32 @@ func (ctrl *InstantWorkController) StartJob(c *fiber.Ctx) error {
 	return c.JSON(job)
 }
 
+// cashConfirmRequest is the worker's answer after a cash kaam: {"received": true} or false
+type cashConfirmRequest struct {
+	Received *bool `json:"received"`
+}
+
+// ConfirmCash is the worker saying whether they got the cash for a finished cash kaam
+func (ctrl *InstantWorkController) ConfirmCash(c *fiber.Ctx) error {
+	candidateID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	jobID, err := jobIDParam(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	var body cashConfirmRequest
+	if err := c.BodyParser(&body); err != nil || body.Received == nil {
+		return fail(c, invalid("send received: true or false"))
+	}
+	job, err := ctrl.service.ConfirmCash(c.Context(), candidateID, jobID, *body.Received)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(job)
+}
+
 // BookAgain is the hirer repeating a past booking (no body). The worker of the old booking is
 // offered it first; answers like POST /dispatch.
 func (ctrl *InstantWorkController) BookAgain(c *fiber.Ctx) error {
