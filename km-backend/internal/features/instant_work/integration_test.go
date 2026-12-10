@@ -32,8 +32,15 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Run(m)) }
 
 type stubUsers struct{ user.UserRepository }
 
+// unverifiedUsers are the test users without KYC; everyone else is verified
+var unverifiedUsers sync.Map
+
 func (stubUsers) FindUserByID(ctx context.Context, id string) (*user.User, error) {
-	return &user.User{Name: "Ramesh Kumar", Mobile: "9000000000"}, nil
+	u := &user.User{Name: "Ramesh Kumar", Mobile: "9000000000", VerificationStatus: "verified"}
+	if _, ok := unverifiedUsers.Load(id); ok {
+		u.VerificationStatus = "pending"
+	}
+	return u, nil
 }
 
 type env struct {
