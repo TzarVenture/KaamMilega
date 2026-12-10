@@ -102,6 +102,8 @@ func (e *env) passWithCredits(t *testing.T, userID primitive.ObjectID, credits i
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.workerProfile(t, userID, "house_cleaning")
+
 	if credits != passQuota {
 		if err := e.pg.DB.Exec(`UPDATE instant_passes SET quota_remaining = ? WHERE id = ?`, credits, pass.ID.Hex()).Error; err != nil {
 			t.Fatal(err)
@@ -321,6 +323,7 @@ func TestOnlinePassRefundNeedsUnusedPass(t *testing.T) {
 	if err := e.svc.tx.Run(e.ctx, func(ctx context.Context) error { return e.svc.fulfillPass(ctx, order) }); err != nil {
 		t.Fatal(err)
 	}
+	e.workerProfile(t, buyer, "house_cleaning")
 	if _, err := e.svc.ClaimSpotGig(e.ctx, buyer, e.openJob(t).ID); err != nil {
 		t.Fatal(err)
 	}
@@ -506,6 +509,7 @@ func TestGigPaidLaterWhenWalletShort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.workerProfile(t, worker, "dishwashing")
 	if job.Skill != "dishwashing" || job.PayRate != 119 {
 		t.Fatalf("rate card by name: %+v", job)
 	}
@@ -635,4 +639,13 @@ func TestBookingHistory(t *testing.T) {
 	if page, err = e.svc.RecruiterHistory(e.ctx, hirer, &unknown, 20); err != nil || len(page.Items) != 0 {
 		t.Fatalf("unknown cursor: %v %+v", err, page)
 	}
+}
+
+// workerProfile gives the worker a profile for skill near the test bookings, not online: claims
+// need the service and a location inside the booking's radius (going online overwrites it)
+func (e *env) workerProfile(t *testing.T, userID primitive.ObjectID, skill string) {
+	t.Helper()
+	e.exec(t, `INSERT INTO instant_workers (id, user_id, active_skill, location)
+		VALUES (?, ?, ?, ST_SetSRID(ST_MakePoint(72.871, 19.071), 4326)::geography)
+		ON CONFLICT (user_id) DO UPDATE SET active_skill = EXCLUDED.active_skill`, primitive.NewObjectID().Hex(), userID.Hex(), skill)
 }
