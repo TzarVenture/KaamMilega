@@ -106,6 +106,7 @@ type InstantJob struct {
 	WorkerProfile   *WorkerProfile      `bson:"-" json:"worker_profile,omitempty"`    // hirer only, once a worker accepted: photo, rating, badges
 	CancelFee       float64             `bson:"-" json:"cancel_fee,omitempty"`        // hirer only, worker on the way: rupees cancelling costs after free_cancel_until
 	FreeCancelUntil *time.Time          `bson:"-" json:"free_cancel_until,omitempty"` // hirer only, worker on the way: cancelling is free until then
+	NoShowAt        *time.Time          `bson:"-" json:"no_show_at,omitempty"`        // hirer only, worker not arrived: from then cancelling is free again ("worker did not come")
 
 	// One-at-a-time offers (offer_queue.go): "queue" while offered to one worker at a time,
 	// "open" once any nearby free worker can accept

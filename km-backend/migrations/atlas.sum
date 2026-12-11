@@ -1,4 +1,4 @@
-h1:8OJS2juCvwWtp2Ar06m/IpOBFZqWUW8jBmqXiGFbhWM=
+h1:HuumSTyODrGF8F1MUcJcZJ1KJfrx+Deunknr1GujT10=
 20261116000001_money_and_purchases.sql h1:GNRihfxX28ShXy0SAyIOWI624XdGsLCl/Q9ibTdcgo4=
 20261117000001_events_soft_delete.sql h1:LzFYVkGUn7k7Q4j4dsPOdDJJfayTC3ehPxANanLosb4=
 20261117000002_mentorships_soft_delete.sql h1:pzZ8fi6J1wus0Y1GicxPfuIffM9jB2VX4wB3kI5jrkg=
@@ -23,4 +23,6 @@ h1:8OJS2juCvwWtp2Ar06m/IpOBFZqWUW8jBmqXiGFbhWM=
 20261209000003_instant_job_preferred_worker.sql h1:BUBALmxApa7sdxFd6COewAhzoZrYGkd+nRz7rr2IfQ4=
 20261209000004_instant_job_payment_method.sql h1:45t6udHCPNj3AF/HhxEQiUaDy9CmhCSe6OmwzqY1Qwc=
 20261209000005_instant_job_scheduled.sql h1:GGUDCvI9YID2Nmf+qJDs30AbnfNmXV6naiHk2amDDjY=
-20261210000003_instant_cash_confirm.sql h1:jwu3OWuIHq54Ncqq0tSN2fw1rokSuUY9CSN+6s39h/E=
+20261210000001_instant_worker_cancel.sql h1:iFlaSW6FiDC9bNLyGF7N3UQuBkJCQwoQK0dxvPLRHX4=
+20261210000002_instant_auto_end.sql h1:MSZ2jo3t+z1Gno5jt9M8OOD6++bN6hGsouBFBjK29ng=
+20261210000003_instant_cash_confirm.sql h1:hc3Koxe/v/UyS08C9Xm+UFFD2/xDapPcqO+IAwCEg6w=

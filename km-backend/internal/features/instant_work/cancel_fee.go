@@ -26,6 +26,9 @@ func withCancelTerms(job *InstantJob) {
 	}
 	freeUntil := job.MatchedAt.Add(freeCancelWindow)
 	job.CancelFee, job.FreeCancelUntil = money.ToRupees(cancelFeePaise), &freeUntil
+	if job.ArrivedAt == nil {
+		job.NoShowAt = noShowFrom(job)
+	}
 }
 
 // cancelAccepted is the hirer calling off a booking a worker has accepted but not started. Past
@@ -34,14 +37,24 @@ func withCancelTerms(job *InstantJob) {
 // booking took. All of it is one transaction with the status move, so a start racing the cancel
 // can't leave half of it done.
 func (s *InstantWorkServiceImpl) cancelAccepted(ctx context.Context, job *InstantJob) (*InstantJob, error) {
-	fee, err := s.cancelFeeDue(ctx, job, time.Now())
+	now := time.Now()
+	if isNoShow(job, now) {
+		// The worker is late and hasn't arrived: free for the hirer, no credit back, a no-show
+		cancelled, _, err := s.cancelAcceptedFor(ctx, job, 0, true)
+		if err != nil {
+			return nil, err
+		}
+		s.notifyNoShowCancel(ctx, cancelled)
+		return cancelled, nil
+	}
+	fee, err := s.cancelFeeDue(ctx, job, now)
 	if err != nil {
 		return nil, err
 	}
-	cancelled, creditBack, err := s.cancelAcceptedFor(ctx, job, fee)
+	cancelled, creditBack, err := s.cancelAcceptedFor(ctx, job, fee, false)
 	if fee > 0 && errors.Is(err, wallet.ErrInsufficient) {
 		// The hirer spent the money between the balance check and the charge: cancel without it
-		cancelled, creditBack, err = s.cancelAcceptedFor(ctx, job, 0)
+		cancelled, creditBack, err = s.cancelAcceptedFor(ctx, job, 0, false)
 	}
 	if err != nil {
 		return nil, err
@@ -50,9 +63,25 @@ func (s *InstantWorkServiceImpl) cancelAccepted(ctx context.Context, job *Instan
 	return cancelled, nil
 }
 
+// notifyNoShowCancel tells the worker the hirer cancelled because they didn't arrive in time
+func (s *InstantWorkServiceImpl) notifyNoShowCancel(ctx context.Context, job *InstantJob) {
+	if job.CandidateID == nil {
+		return
+	}
+	s.notify(notification.CreateNotificationRequest{
+		UserID:   *job.CandidateID,
+		Type:     "instant_job_cancelled",
+		Category: notification.CategoryJobs,
+		Title:    "Booking cancelled",
+		Message:  fmt.Sprintf("The hirer cancelled the %s kaam because you didn't arrive in time.", s.skillLabel(ctx, job.Skill)),
+		Link:     "/instant-milega",
+		Metadata: map[string]interface{}{"job_id": job.ID.Hex(), "reason": "no_show"},
+	})
+}
+
 // cancelAcceptedFor cancels job charging fee (0 for none), and says whether the worker's credit
-// went back
-func (s *InstantWorkServiceImpl) cancelAcceptedFor(ctx context.Context, job *InstantJob, fee int64) (*InstantJob, bool, error) {
+// went back. A no-show gets no credit back and is counted on the worker.
+func (s *InstantWorkServiceImpl) cancelAcceptedFor(ctx context.Context, job *InstantJob, fee int64, noShow bool) (*InstantJob, bool, error) {
 	var cancelled *InstantJob
 	creditBack := false
 	err := s.tx.Run(ctx, func(ctx context.Context) error {
@@ -71,6 +100,9 @@ func (s *InstantWorkServiceImpl) cancelAcceptedFor(ctx context.Context, job *Ins
 			}); err != nil {
 				return err
 			}
+		}
+		if noShow {
+			return s.repo.CountWorkerMiss(ctx, *cancelled.CandidateID, "no_shows")
 		}
 		pass, err := s.repo.ReturnCredit(ctx, *cancelled.CandidateID, creditCost(cancelled.PaymentMethod))
 		if err != nil || pass == nil {
