@@ -341,6 +341,7 @@ type passRow struct {
 	PricePaise        int64
 	RazorpayOrderID   *string
 	RazorpayPaymentID *string
+	BenefitUsedAt     *time.Time
 	ActivatedAt       time.Time
 	ExpiresAt         time.Time
 	CreatedAt         time.Time
@@ -348,7 +349,7 @@ type passRow struct {
 }
 
 const passColumns = `id, user_id, has_active_pass, channel, ended_reason, quota_total, quota_remaining, price_paise,
-	razorpay_order_id, razorpay_payment_id, activated_at, expires_at, created_at, updated_at`
+	razorpay_order_id, razorpay_payment_id, benefit_used_at, activated_at, expires_at, created_at, updated_at`
 
 func (p passRow) toDomain() *InstantPass {
 	return &InstantPass{
@@ -362,6 +363,7 @@ func (p passRow) toDomain() *InstantPass {
 		PriceINR:          money.ToRupees(p.PricePaise),
 		RazorpayOrderID:   deref(p.RazorpayOrderID),
 		RazorpayPaymentID: deref(p.RazorpayPaymentID),
+		BenefitUsedAt:     p.BenefitUsedAt,
 		ActivatedAt:       p.ActivatedAt,
 		ExpiresAt:         p.ExpiresAt,
 		CreatedAt:         p.CreatedAt,
@@ -435,12 +437,19 @@ func (r *InstantWorkRepositoryImpl) RefundUnusedPass(ctx context.Context, passID
 		return pass, nil
 	}
 	// Say why: too late, or used
-	var late bool
-	if err := r.pg.WithContext(ctx).Raw(`SELECT activated_at <= now() - interval '24 hours' FROM instant_passes WHERE id = ?`,
-		passID.Hex()).Scan(&late).Error; err != nil {
+	var why struct {
+		Late     bool
+		Refunded bool
+	}
+	if err := r.conn(ctx).Raw(`SELECT activated_at <= now() - interval '24 hours' AS late,
+		coalesce(ended_reason = 'refunded', false) AS refunded FROM instant_passes WHERE id = ?`,
+		passID.Hex()).Scan(&why).Error; err != nil {
 		return nil, err
 	}
-	if checkWindow && late {
+	if why.Refunded {
+		return nil, ErrPassAlreadyRefunded
+	}
+	if checkWindow && why.Late {
 		return nil, ErrPassRefundTooLate
 	}
 	return nil, ErrPassUsed

@@ -55,6 +55,7 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Post("/pass/pay-wallet", api.controller.PurchasePassWithWallet)
 	group.Post("/pass/order", api.controller.CreatePassOrder)
 	group.Post("/pass/verify", api.controller.VerifyPassPayment)
+	group.Post("/pass/refund", api.controller.RefundPass)
 
 	// Recruiter endpoints
 	group.Get("/recruiter/radar", api.controller.GetNearbyCandidates)

@@ -67,6 +67,7 @@ type InstantWorkService interface {
 	PurchasePassWithWallet(ctx context.Context, userID primitive.ObjectID, couponCode string) (*InstantPass, *wallet.WalletSummaryResponse, *promo.Receipt, error)
 	CreatePassOrder(ctx context.Context, userID primitive.ObjectID, couponCode string) (*CreatePassOrderResponse, error)
 	VerifyPassPayment(ctx context.Context, userID primitive.ObjectID, req VerifyPassPaymentRequest) (*InstantPass, error)
+	RefundPass(ctx context.Context, userID primitive.ObjectID) (*PassRefundResponse, error)
 
 	CreateSpotJob(ctx context.Context, recruiterID primitive.ObjectID, req CreateInstantJobRequest) (*InstantJob, error)
 	GetNearbyJobsForCandidate(ctx context.Context, candidateID primitive.ObjectID, lng, lat float64, radiusKm float64, skill string) ([]InstantJob, error)
@@ -206,6 +207,8 @@ func (s *InstantWorkServiceImpl) GetCandidateStatus(ctx context.Context, userID 
 		resp.QuotaRemaining = pass.QuotaRemaining
 		resp.QuotaTotal = pass.QuotaTotal
 		resp.PassExpiresAt = &pass.ExpiresAt
+		resp.PassRefundableUntil = passRefundableUntil(pass, time.Now())
+		resp.PassRefundable = resp.PassRefundableUntil != nil
 	}
 	if worker != nil {
 		resp.IsFreeNow = worker.IsFreeNow && pass != nil && pass.QuotaRemaining > 0

@@ -68,6 +68,7 @@ type InstantPass struct {
 	PriceINR          float64            `bson:"price_inr" json:"price_inr"`                           // 99.00
 	RazorpayOrderID   string             `bson:"razorpay_order_id,omitempty" json:"razorpay_order_id,omitempty"`
 	RazorpayPaymentID string             `bson:"razorpay_payment_id,omitempty" json:"razorpay_payment_id,omitempty"`
+	BenefitUsedAt     *time.Time         `bson:"-" json:"-"` // first chat the pass paid for; blocks a refund
 	ActivatedAt       time.Time          `bson:"activated_at" json:"activated_at"`
 	ExpiresAt         time.Time          `bson:"expires_at" json:"expires_at"` // 90-day validity
 	CreatedAt         time.Time          `bson:"created_at" json:"created_at"`
@@ -114,7 +115,7 @@ type InstantJob struct {
 	OfferedTo         *primitive.ObjectID `bson:"-" json:"-"`
 	OfferExpiresAt    *time.Time          `bson:"-" json:"offer_expires_at,omitempty"`    // the live offer's 60-second deadline
 	PaymentMethod     string              `bson:"-" json:"payment_method"`                // wallet or cash (G7)
-	CashStatus        string              `bson:"-" json:"cash_status,omitempty"`                // cash kaam, after the end: received or not_paid, as the worker said
+	CashStatus        string              `bson:"-" json:"cash_status,omitempty"`         // cash kaam, after the end: received or not_paid, as the worker said
 	CreditCost        int                 `bson:"-" json:"credit_cost"`                   // pass credits a worker spends to accept: 1, or 3 for cash
 	PreferredWorkerID *primitive.ObjectID `bson:"-" json:"preferred_worker_id,omitempty"` // Book again (G9): offered this booking first
 	OffersMade        int                 `bson:"-" json:"offers_made"`                   // workers offered so far, for the hirer's "finding a worker" screen
@@ -214,15 +215,18 @@ type VerifyPassPaymentRequest struct {
 }
 
 type CandidateStatusResponse struct {
-	IsFreeNow       bool         `json:"is_free_now"`
-	ActiveSkill     string       `json:"active_skill"`
-	HourlyRate      float64      `json:"hourly_rate"`
-	QuotaRemaining  int          `json:"quota_remaining"`
-	HasActivePass   bool         `json:"has_active_pass"` // a pass that hasn't expired, even with 0 credits left
-	QuotaTotal      int          `json:"quota_total"`
-	PassExpiresAt   *time.Time   `json:"pass_expires_at,omitempty"`
-	CurrentLocation GeoJSONPoint `json:"current_location"`
-	LastPingAt      *time.Time   `json:"last_ping_at,omitempty"`
+	IsFreeNow      bool       `json:"is_free_now"`
+	ActiveSkill    string     `json:"active_skill"`
+	HourlyRate     float64    `json:"hourly_rate"`
+	QuotaRemaining int        `json:"quota_remaining"`
+	HasActivePass  bool       `json:"has_active_pass"` // a pass that hasn't expired, even with 0 credits left
+	QuotaTotal     int        `json:"quota_total"`
+	PassExpiresAt  *time.Time `json:"pass_expires_at,omitempty"`
+	// PassRefundable: show "Refund my pass" (POST /pass/refund) until pass_refundable_until
+	PassRefundable      bool         `json:"pass_refundable"`
+	PassRefundableUntil *time.Time   `json:"pass_refundable_until,omitempty"`
+	CurrentLocation     GeoJSONPoint `json:"current_location"`
+	LastPingAt          *time.Time   `json:"last_ping_at,omitempty"`
 	// CurrentOffer is a booking offered to this worker alone, with offer_expires_at as the
 	// deadline to accept (POST /claim) or decline (PUT /jobs/{id}/decline)
 	CurrentOffer *InstantJob `json:"current_offer,omitempty"`
