@@ -19,6 +19,7 @@ import {
 import CitySelector from "./CitySelector";
 import BrandLogo from "./BrandLogo";
 import ThemeToggle, { ThemeIconButton } from "./ThemeToggle";
+import { LanguageList, LanguageMenu } from "./LanguageSwitcher";
 import SearchHint from "./SearchHint";
 import CustomImage from "@/components/ui/CustomImage";
 import CompanyLogo from "@/components/ui/CompanyLogo";
@@ -281,6 +282,8 @@ const Navbar = ({ showCitySelector = true, user }: NavbarProps) => {
             })}
 
             {FEATURES.DARK_MODE && <ThemeIconButton />}
+
+            {FEATURES.I18N && <LanguageMenu />}
 
             {/* Notifications Icon with Popover Dropdown */}
             <div
@@ -813,6 +816,12 @@ const Navbar = ({ showCitySelector = true, user }: NavbarProps) => {
                 <div className="px-4 pt-2 pb-1">
                   <p className="text-xs font-semibold text-km-text-secondary mb-1.5">Appearance</p>
                   <ThemeToggle />
+                </div>
+              )}
+              {FEATURES.I18N && (
+                <div className="px-4 pt-2 pb-1">
+                  <p className="text-xs font-semibold text-km-text-secondary mb-1.5">Language</p>
+                  <LanguageList />
                 </div>
               )}
             </MobileSection>
