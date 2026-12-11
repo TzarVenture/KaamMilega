@@ -59,6 +59,9 @@ type WalletService interface {
 	// Spend pays for a purchase with bonus credit first, then the main balance. It joins the
 	// caller's transaction.
 	Spend(ctx context.Context, in SpendInput) (*SpendResult, error)
+	// RefundSpend gives back a Spend purchase, each part to the balance it came from. It must
+	// run in the caller's transaction.
+	RefundSpend(ctx context.Context, userID primitive.ObjectID, referenceID, description string) (*SpendRefund, error)
 }
 
 // PurchaseRevoker takes back the item a wallet purchase bought. It runs inside the refund
@@ -752,6 +755,12 @@ func (s *WalletServiceImpl) CreateDispute(ctx context.Context, userID string, re
 	}
 	if existing != nil {
 		return nil, ErrDisputeExists
+	}
+	// Already refunded (RefundSpend), so there is nothing left to dispute
+	if refunded, err := s.repo.GetTransactionByReference(ctx, tx.ReferenceID+":refund"); err != nil {
+		return nil, err
+	} else if refunded != nil {
+		return nil, ErrDisputeNotEligible
 	}
 
 	userEmail, userName, _ := s.repo.GetUserContact(ctx, oid)

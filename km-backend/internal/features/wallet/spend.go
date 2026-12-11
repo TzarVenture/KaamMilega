@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"km-backend/internal/common/apperr"
 	"km-backend/internal/common/money"
+	"km-backend/internal/database"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -186,4 +188,71 @@ func copyMeta(m map[string]interface{}) map[string]interface{} {
 		out[k] = v
 	}
 	return out
+}
+
+// ErrRefundDisputeOpen: the purchase has a payment problem report, so support settles it there
+var ErrRefundDisputeOpen = apperr.New("REFUND_DISPUTE_OPEN", "you reported a problem with this payment, so support will settle it there")
+
+// SpendRefund says how a wallet purchase was given back.
+type SpendRefund struct {
+	BonusPaise int64
+	MainPaise  int64
+	Summary    *WalletSummaryResponse
+}
+
+// RefundSpend gives back a purchase paid with Spend: each part goes back to the balance it came
+// from, so bonus credit never becomes money that can be withdrawn. The refunds are named after
+// the purchase, so a repeat posts nothing. It must run in the caller's transaction, together with
+// taking back what was bought. A purchase that cost nothing (no ledger row) refunds nothing.
+func (s *WalletServiceImpl) RefundSpend(ctx context.Context, userID primitive.ObjectID, referenceID, description string) (*SpendRefund, error) {
+	if !database.InPgTx(ctx) {
+		return nil, errors.New("wallet: RefundSpend must run in the refund's transaction")
+	}
+	purchase, err := s.repo.GetTransactionByReference(ctx, referenceID)
+	if err != nil {
+		return nil, err
+	}
+	res := &SpendRefund{}
+	if purchase != nil {
+		if purchase.UserID != userID || purchase.Type != TypeDebit {
+			return nil, ErrReferenceConflict
+		}
+		// A dispute on the purchase (open, or approved with money paid) would pay it out twice
+		if d, err := s.repo.GetDisputeByTransactionID(ctx, purchase.ID); err != nil {
+			return nil, err
+		} else if d != nil && d.Status != DisputeStatusRejected {
+			return nil, ErrRefundDisputeOpen
+		}
+		parts := []*WalletTransaction{purchase}
+		half, err := s.bonusHalfOf(ctx, purchase)
+		if err != nil {
+			return nil, err
+		}
+		if half != nil {
+			parts = append(parts, half)
+		}
+		for _, p := range parts {
+			if _, _, err := s.repo.RecordAtomicTransaction(ctx, RecordTransactionInput{
+				UserID:        userID,
+				Type:          TypeCredit,
+				TargetBalance: p.TargetBalance,
+				Category:      CategoryRefund,
+				Amount:        money.ToRupees(p.AmountPaise),
+				ReferenceID:   p.ReferenceID + ":refund",
+				Description:   description,
+				Metadata:      map[string]interface{}{"original_tx_id": p.ID.Hex()},
+			}); err != nil {
+				return nil, err
+			}
+			if p.TargetBalance == BalanceBonus {
+				res.BonusPaise += p.AmountPaise
+			} else {
+				res.MainPaise += p.AmountPaise
+			}
+		}
+	}
+	if res.Summary, err = s.GetWalletSummary(ctx, userID.Hex()); err != nil {
+		return nil, err
+	}
+	return res, nil
 }

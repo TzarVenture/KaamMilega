@@ -11,6 +11,8 @@ import (
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/features/analytics"
+	"km-backend/internal/features/promo"
+	"km-backend/internal/features/wallet"
 	"km-backend/internal/maps"
 
 	"github.com/gofiber/fiber/v2"
@@ -55,13 +57,14 @@ func fail(c *fiber.Ctx, err error) error {
 			"price_inr":     passPriceINR,
 			"quota_total":   passQuota,
 		})
-	case errors.Is(err, ErrJobNotFound):
+	case errors.Is(err, ErrJobNotFound), errors.Is(err, ErrNoPassToRefund):
 		status = fiber.StatusNotFound
 	case errors.Is(err, ErrUnauthorizedJob):
 		status = fiber.StatusForbidden
 	case errors.Is(err, ErrGigUnavailable), errors.Is(err, ErrAlreadyOnGig), errors.Is(err, ErrOpenJobExists),
 		errors.Is(err, ErrJobWrongState), errors.Is(err, ErrJobNotCompleted), errors.Is(err, ErrPassAlreadyActive),
-		errors.Is(err, ErrSelfClaim), errors.Is(err, ErrAlreadyRated), errors.Is(err, ErrOfferGone), errors.Is(err, ErrCashNeedsCredits), errors.Is(err, ErrTooManyScheduled):
+		errors.Is(err, ErrSelfClaim), errors.Is(err, ErrAlreadyRated), errors.Is(err, ErrOfferGone), errors.Is(err, ErrCashNeedsCredits), errors.Is(err, ErrTooManyScheduled),
+		errors.Is(err, ErrPassUsed), errors.Is(err, ErrPassRefundTooLate), errors.Is(err, ErrPassAlreadyRefunded), errors.Is(err, promo.ErrCashbackSpent), errors.Is(err, wallet.ErrRefundDisputeOpen):
 		status = fiber.StatusConflict
 	case errors.Is(err, maps.ErrUnavailable), errors.Is(err, maps.ErrDailyLimit), errors.Is(err, maps.ErrDisabled):
 		status = fiber.StatusServiceUnavailable
@@ -269,6 +272,28 @@ func (ctrl *InstantWorkController) VerifyPassPayment(c *fiber.Ctx) error {
 	}
 
 	return c.Status(fiber.StatusOK).JSON(pass)
+}
+
+// RefundPass godoc
+// @Summary Refund my InstantPass (bought under 24 hours ago and unused)
+// @Description Automatic. Wallet payment: status "refunded", money back in the wallet now. Razorpay payment: status "refund_processing", back to the card/UPI in 5-7 working days.
+// @Tags Instant Work
+// @Security BearerAuth
+// @Produce json
+// @Success 200 {object} PassRefundResponse
+// @Failure 404 {object} map[string]string "PASS_NOT_FOUND"
+// @Failure 409 {object} map[string]string "PASS_USED, PASS_REFUND_WINDOW_CLOSED, PASS_ALREADY_REFUNDED, COUPON_CASHBACK_SPENT, REFUND_DISPUTE_OPEN"
+// @Router /api/instant-work/pass/refund [post]
+func (ctrl *InstantWorkController) RefundPass(c *fiber.Ctx) error {
+	userID, err := parseUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	resp, err := ctrl.service.RefundPass(c.Context(), userID)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.Status(fiber.StatusOK).JSON(resp)
 }
 
 // CreateSpotJob posts an urgent spot hiring demand
