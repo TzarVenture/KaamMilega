@@ -58,6 +58,7 @@ type InstantWorkRepository interface {
 	ListScheduledJobs(ctx context.Context, recruiterID primitive.ObjectID) ([]InstantJob, error)
 	StartDueScheduledJobs(ctx context.Context, lead time.Duration, limit int) ([]InstantJob, error)
 	ExpireUnacceptedJobs(ctx context.Context, limit int) ([]InstantJob, error)
+	SetCashStatus(ctx context.Context, jobID, candidateID primitive.ObjectID, status string) (*InstantJob, error)
 	MarkLongKaamReminded(ctx context.Context, remindAfter time.Duration, limit int) ([]InstantJob, error)
 	KaamToAutoEnd(ctx context.Context, endAfter time.Duration, limit int) ([]kaamDue, error)
 	MarkAutoEnded(ctx context.Context, jobID primitive.ObjectID) error
@@ -531,6 +532,7 @@ type jobRow struct {
 	PreferredWorker *string
 	PaymentMethod   string
 	ScheduledAt     *time.Time
+	CashStatus      *string
 	OfferMode       string
 	OfferedTo       *string
 	OfferExpiresAt  *time.Time
@@ -543,7 +545,7 @@ const jobColumns = `id, recruiter_id, recruiter_name, recruiter_mobile, company_
 	required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, matched_at, completed_at, closed_at,
 	cancelled_at, expires_at, created_at, updated_at, start_code, end_code, started_at, ended_at, billed_minutes,
 	amount_paise, paid_at, rating, rating_comment, rated_at, offer_mode, offered_to, offer_expires_at, offers_made,
-	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker, payment_method, scheduled_at`
+	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker, payment_method, scheduled_at, cash_status`
 
 func (j jobRow) toDomain() *InstantJob {
 	out := &InstantJob{
@@ -580,6 +582,9 @@ func (j jobRow) toDomain() *InstantJob {
 	out.StartedAt, out.EndedAt, out.PaidAt, out.RatedAt = j.StartedAt, j.EndedAt, j.PaidAt, j.RatedAt
 	out.ArrivedAt = j.ArrivedAt
 	out.ScheduledAt = j.ScheduledAt
+	if j.CashStatus != nil {
+		out.CashStatus = *j.CashStatus
+	}
 	out.PaymentMethod = j.PaymentMethod
 	if out.PaymentMethod == "" {
 		out.PaymentMethod = PaymentWallet

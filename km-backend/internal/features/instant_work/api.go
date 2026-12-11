@@ -49,6 +49,7 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Put("/jobs/:id/withdraw", api.controller.WithdrawJob)
 	group.Put("/jobs/:id/start", api.controller.StartJob)
 	group.Put("/jobs/:id/complete", api.controller.CompleteJob)
+	group.Put("/jobs/:id/cash", api.controller.ConfirmCash)
 
 	// Monetization pass endpoints (₹99 InstantPass)
 	group.Post("/pass/pay-wallet", api.controller.PurchasePassWithWallet)

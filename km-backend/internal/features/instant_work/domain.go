@@ -114,6 +114,7 @@ type InstantJob struct {
 	OfferedTo         *primitive.ObjectID `bson:"-" json:"-"`
 	OfferExpiresAt    *time.Time          `bson:"-" json:"offer_expires_at,omitempty"`    // the live offer's 60-second deadline
 	PaymentMethod     string              `bson:"-" json:"payment_method"`                // wallet or cash (G7)
+	CashStatus        string              `bson:"-" json:"cash_status,omitempty"`                // cash kaam, after the end: received or not_paid, as the worker said
 	CreditCost        int                 `bson:"-" json:"credit_cost"`                   // pass credits a worker spends to accept: 1, or 3 for cash
 	PreferredWorkerID *primitive.ObjectID `bson:"-" json:"preferred_worker_id,omitempty"` // Book again (G9): offered this booking first
 	OffersMade        int                 `bson:"-" json:"offers_made"`                   // workers offered so far, for the hirer's "finding a worker" screen
