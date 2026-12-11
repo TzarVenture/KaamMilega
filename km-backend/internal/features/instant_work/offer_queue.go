@@ -115,6 +115,9 @@ func (s *InstantWorkServiceImpl) AdvanceOffers(ctx context.Context) (int, error)
 	if err := s.expireSearches(ctx); err != nil {
 		log.Printf("instant work: expiring bookings nobody accepted: %v", err)
 	}
+	if err := s.cancelNoShows(ctx); err != nil {
+		log.Printf("instant work: cancelling no-shows: %v", err)
+	}
 	ids, err := s.repo.DueQueuedJobs(ctx, offerSweepBatch)
 	if err != nil {
 		return 0, err
