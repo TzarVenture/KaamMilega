@@ -37,6 +37,9 @@ type Config struct {
 	// them is live: an older app shows nothing for a data-only push. Off: offers are normal
 	// alerts like the other booking updates.
 	InstantOfferRingEnabled bool
+	// InstantLiveEnabled (ENABLE_INSTANT_LIVE_UPDATES) sends the hirer's Android phones the data-only
+	// live tracker updates. Off until an app build that shows them is live.
+	InstantLiveEnabled bool
 	// Google Maps (address search, routes and arrival times) through GOOGLE_MAPS_SERVER_KEY.
 	// MAPS_ENABLED=true turns it on; MAPS_DAILY_LIMIT caps Google calls a day (a bill guard).
 	MapsEnabled         bool
@@ -101,6 +104,7 @@ func LoadConfig() (*Config, error) {
 		VideoPostsEnabled:       getEnv("ENABLE_VIDEO_POSTS", "false") == "true",
 		StoriesEnabled:          getEnv("ENABLE_STORIES", "false") == "true",
 		InstantOfferRingEnabled: getEnv("ENABLE_INSTANT_OFFER_RING", "false") == "true",
+		InstantLiveEnabled:      getEnv("ENABLE_INSTANT_LIVE_UPDATES", "false") == "true",
 		MapsEnabled:             getEnv("MAPS_ENABLED", "false") == "true",
 		GoogleMapsServerKey:     getEnv("GOOGLE_MAPS_SERVER_KEY", ""),
 		MapsDailyLimit:          positiveInt("MAPS_DAILY_LIMIT", 20000),

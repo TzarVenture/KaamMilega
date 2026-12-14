@@ -12,6 +12,7 @@ import (
 
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/database"
+	"km-backend/internal/features/notification"
 
 	"github.com/gofiber/fiber/v2"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -128,6 +129,12 @@ func (s *InstantWorkServiceImpl) SendSOS(ctx context.Context, userID, jobID prim
 		return nil, ErrSOSTooSoon
 	}
 	go s.mailSupport(sosEmail(job, alert))
+	// The person who pressed it sees it went through, even with the app closed
+	s.notifyText("sos_received", nil, notification.CreateNotificationRequest{
+		UserID:   userID,
+		Link:     "/instant-milega",
+		Metadata: map[string]interface{}{"job_id": jobID.Hex(), "sos_id": alert.ID.Hex()},
+	})
 
 	phone := ""
 	if s.cfg != nil {

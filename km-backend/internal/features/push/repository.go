@@ -12,7 +12,11 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-const collectionName = "push_tokens"
+const (
+	collectionName  = "push_tokens"
+	prefsCollection = "push_preferences"
+	liveCollection  = "live_activity_tokens"
+)
 
 type Repository interface {
 	// Upsert stores the token for the user; a token that belonged to another account (shared
@@ -26,10 +30,66 @@ type Repository interface {
 	ForSession(ctx context.Context, userID primitive.ObjectID, sessionVersion int) ([]Token, error)
 	// Trim keeps only the newest `keep` tokens of the user
 	Trim(ctx context.Context, userID primitive.ObjectID, keep int) error
+	// GetPrefs is the member's push preferences, nil when they never saved any
+	GetPrefs(ctx context.Context, userID primitive.ObjectID) (*Preferences, error)
+	// SavePrefs stores the preferences and sets the old settings.push_notifications switch
+	SavePrefs(ctx context.Context, p *Preferences, legacyPush bool) error
+	// SaveLiveToken keeps an iOS Live Activity of a booking (one per user and booking)
+	SaveLiveToken(ctx context.Context, t LiveToken) error
+	// LiveTokens are the booking's registered Live Activities
+	LiveTokens(ctx context.Context, jobID primitive.ObjectID) ([]LiveToken, error)
+	// DeleteLiveTokens forgets them once the booking has ended
+	DeleteLiveTokens(ctx context.Context, jobID primitive.ObjectID) error
+}
+
+func (r *mongoRepository) SaveLiveToken(ctx context.Context, t LiveToken) error {
+	_, err := r.live.ReplaceOne(ctx, bson.M{"job_id": t.JobID, "user_id": t.UserID}, t, options.Replace().SetUpsert(true))
+	return err
+}
+
+func (r *mongoRepository) LiveTokens(ctx context.Context, jobID primitive.ObjectID) ([]LiveToken, error) {
+	cur, err := r.live.Find(ctx, bson.M{"job_id": jobID}, options.Find().SetLimit(5))
+	if err != nil {
+		return nil, err
+	}
+	var out []LiveToken
+	if err := cur.All(ctx, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (r *mongoRepository) DeleteLiveTokens(ctx context.Context, jobID primitive.ObjectID) error {
+	_, err := r.live.DeleteMany(ctx, bson.M{"job_id": jobID})
+	return err
 }
 
 type mongoRepository struct {
 	tokens *mongo.Collection
+	prefs  *mongo.Collection
+	users  *mongo.Collection
+	live   *mongo.Collection
+}
+
+func (r *mongoRepository) GetPrefs(ctx context.Context, userID primitive.ObjectID) (*Preferences, error) {
+	var p Preferences
+	err := r.prefs.FindOne(ctx, bson.M{"_id": userID}).Decode(&p)
+	if err == mongo.ErrNoDocuments {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (r *mongoRepository) SavePrefs(ctx context.Context, p *Preferences, legacyPush bool) error {
+	if _, err := r.prefs.ReplaceOne(ctx, bson.M{"_id": p.UserID}, p, options.Replace().SetUpsert(true)); err != nil {
+		return err
+	}
+	// Only this one field, so the rest of the member's settings are left alone
+	_, err := r.users.UpdateOne(ctx, bson.M{"_id": p.UserID}, bson.M{"$set": bson.M{"settings.push_notifications": legacyPush}})
+	return err
 }
 
 func NewRepository(db *database.MongodbDB) Repository {
@@ -40,7 +100,13 @@ func NewRepository(db *database.MongodbDB) Repository {
 		// Devices that stop opening the site are forgotten automatically
 		{Keys: bson.D{{Key: "last_seen_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(int32(staleAfter / time.Second))},
 	})
-	return &mongoRepository{tokens: tokens}
+	live := db.DB.Collection(liveCollection)
+	_, _ = live.Indexes().CreateMany(context.Background(), []mongo.IndexModel{
+		{Keys: bson.D{{Key: "job_id", Value: 1}, {Key: "user_id", Value: 1}}, Options: options.Index().SetUnique(true)},
+		// A booking lasts hours at most; forgotten activities go on their own
+		{Keys: bson.D{{Key: "created_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(int32(liveTokenTTL / time.Second))},
+	})
+	return &mongoRepository{tokens: tokens, prefs: db.DB.Collection(prefsCollection), users: db.DB.Collection("users"), live: live}
 }
 
 func (r *mongoRepository) Upsert(ctx context.Context, t *Token) error {

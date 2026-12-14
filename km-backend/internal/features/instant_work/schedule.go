@@ -87,12 +87,10 @@ func (s *InstantWorkServiceImpl) startScheduled(ctx context.Context) error {
 				continue
 			}
 			told[*job.GroupID] = true
-			s.notifyScheduled(ctx, job, "instant_job_search_started", "Finding your workers",
-				"We're finding workers for your %s booking at %s.")
+			s.notifyScheduled(ctx, job, "search_started_group")
 			continue
 		}
-		s.notifyScheduled(ctx, job, "instant_job_search_started", "Finding your worker",
-			"We're finding a worker for your %s booking at %s.")
+		s.notifyScheduled(ctx, job, "search_started")
 	}
 	return nil
 }
@@ -114,16 +112,11 @@ func (s *InstantWorkServiceImpl) expireSearches(ctx context.Context) error {
 			continue
 		}
 		if job.ScheduledAt != nil {
-			s.notifyScheduled(ctx, job, "instant_job_expired", "No worker found",
-				"Nobody was free for your %s booking at %s. Book again to try now.")
+			s.notifyScheduled(ctx, job, "expired_scheduled")
 			continue
 		}
-		s.notify(notification.CreateNotificationRequest{
+		s.notifyText("expired", map[string]string{"skill": s.skillLabel(ctx, job.Skill)}, notification.CreateNotificationRequest{
 			UserID:   job.RecruiterID,
-			Type:     "instant_job_expired",
-			Category: notification.CategoryJobs,
-			Title:    "No worker found",
-			Message:  fmt.Sprintf("Nobody was free for your %s booking. Book again to try now.", s.skillLabel(ctx, job.Skill)),
 			Link:     "/instant-milega?mode=hire",
 			Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
 		})
@@ -131,21 +124,21 @@ func (s *InstantWorkServiceImpl) expireSearches(ctx context.Context) error {
 	return nil
 }
 
-// notifyScheduled tells the hirer about their booking for later; format takes the service and the
-// start time
-func (s *InstantWorkServiceImpl) notifyScheduled(ctx context.Context, job *InstantJob, kind, title, format string) {
+// notifyScheduled tells the hirer about their booking for later with the table's key; its words
+// take the service and the start time
+func (s *InstantWorkServiceImpl) notifyScheduled(ctx context.Context, job *InstantJob, key string) {
 	when := ""
 	if job.ScheduledAt != nil {
 		when = job.ScheduledAt.In(indiaTime).Format("3:04 pm")
 	}
-	s.notify(notification.CreateNotificationRequest{
+	meta := map[string]interface{}{"job_id": job.ID.Hex()}
+	if job.GroupID != nil {
+		meta["group_id"] = job.GroupID.Hex()
+	}
+	s.notifyText(key, map[string]string{"skill": s.skillLabel(ctx, job.Skill), "time": when}, notification.CreateNotificationRequest{
 		UserID:   job.RecruiterID,
-		Type:     kind,
-		Category: notification.CategoryJobs,
-		Title:    title,
-		Message:  fmt.Sprintf(format, s.skillLabel(ctx, job.Skill), when),
 		Link:     "/instant-milega?mode=hire",
-		Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
+		Metadata: meta,
 	})
 }
 

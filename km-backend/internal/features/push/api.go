@@ -23,10 +23,16 @@ func (api *Api) Setup(app *fiber.App) {
 	g.Post("/tokens", api.controller.Register)
 	g.Delete("/tokens", api.controller.Unregister)
 	g.Post("/test", api.controller.SendTest)
+
+	// Push preferences live beside the other settings (/api/settings/me)
+	auth := middleware.AuthMiddleware(api.config.JWTSecret)
+	app.Get("/api/settings/push", auth, api.controller.GetPreferences)
+	app.Put("/api/settings/push", auth, api.controller.UpdatePreferences)
 }
 
 // Install makes every notification created by the notification service also go out as a push
 // (invoked once at startup through fx).
 func Install(s *Service) {
 	notification.SetPushSender(s)
+	notification.SetLiveSender(s)
 }

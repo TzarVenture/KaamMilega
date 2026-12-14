@@ -1,6 +1,7 @@
 package instant_work
 
 import (
+	"strconv"
 	"context"
 	"errors"
 	"fmt"
@@ -239,19 +240,13 @@ func (s *InstantWorkServiceImpl) endGroupSearches(ctx context.Context, groupIDs 
 				wanted--
 			}
 		}
-		title := fmt.Sprintf("%d of %d workers found", g.WorkersFound, wanted)
-		message := fmt.Sprintf("%d of %d workers are coming for your %s booking. We couldn't find the rest in time.",
-			g.WorkersFound, wanted, skill)
+		key := "group_partial"
 		if g.WorkersFound == 0 {
-			title = "No worker found"
-			message = fmt.Sprintf("Nobody was free for your %s booking. Book again to try now.", skill)
+			key = "group_none"
 		}
-		s.notify(notification.CreateNotificationRequest{
+		args := map[string]string{"found": strconv.Itoa(g.WorkersFound), "wanted": strconv.Itoa(wanted), "skill": skill}
+		s.notifyText(key, args, notification.CreateNotificationRequest{
 			UserID:   g.RecruiterID,
-			Type:     "instant_group_search_ended",
-			Category: notification.CategoryJobs,
-			Title:    title,
-			Message:  message,
 			Link:     "/instant-milega?mode=hire",
 			Metadata: map[string]interface{}{"group_id": id.Hex(), "workers_found": g.WorkersFound, "workers_wanted": g.WorkersWanted},
 		})

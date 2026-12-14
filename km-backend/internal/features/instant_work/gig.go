@@ -152,16 +152,15 @@ func (s *InstantWorkServiceImpl) StartGig(ctx context.Context, candidateID, jobI
 	if started == nil {
 		return nil, ErrWrongCode
 	}
-	s.notify(notification.CreateNotificationRequest{
-		UserID:   started.RecruiterID,
-		ActorID:  &candidateID,
-		Type:     "instant_job_started",
-		Category: notification.CategoryJobs,
-		Title:    "Booking started",
-		Message:  fmt.Sprintf("%s has started your %s booking. Billing has begun.", started.CandidateName, s.skillLabel(ctx, started.Skill)),
-		Link:     "/instant-milega",
-		Metadata: map[string]interface{}{"job_id": jobID.Hex()},
-	})
+	photo := s.workerPhoto(ctx, candidateID)
+	s.notifyText("started", map[string]string{"name": firstName(started.CandidateName), "skill": s.skillLabel(ctx, started.Skill)},
+		notification.CreateNotificationRequest{
+			UserID:   started.RecruiterID,
+			ActorID:  &candidateID,
+			Link:     "/instant-milega",
+			Metadata: withImage(map[string]interface{}{"job_id": jobID.Hex()}, photo),
+		})
+	s.sendLive(started, notification.LiveStarted, 0, photo)
 	return started, nil
 }
 
@@ -210,11 +209,11 @@ func (s *InstantWorkServiceImpl) FinishSpotJob(ctx context.Context, recruiterID,
 // endGig records the end time and amount, then tries to pay. If the hirer's wallet is short the
 // job stays finished with the amount due, and the hirer pays it from Close after topping up.
 func (s *InstantWorkServiceImpl) endGig(ctx context.Context, job *InstantJob) (*InstantJob, error) {
-	return s.endGigAt(ctx, job, time.Now())
+	return s.endGigAt(ctx, job, time.Now(), true)
 }
 
 // endGigAt is endGig with the end time given (the server ending a forgotten kaam bills up to its reminder)
-func (s *InstantWorkServiceImpl) endGigAt(ctx context.Context, job *InstantJob, end time.Time) (*InstantJob, error) {
+func (s *InstantWorkServiceImpl) endGigAt(ctx context.Context, job *InstantJob, end time.Time, askRating bool) (*InstantJob, error) {
 	if job.StartedAt == nil {
 		return nil, ErrNotStarted
 	}
@@ -223,21 +222,22 @@ func (s *InstantWorkServiceImpl) endGigAt(ctx context.Context, job *InstantJob, 
 	if err != nil {
 		return nil, err
 	}
+	s.sendLiveLookup(ctx, ended, notification.LiveFinished)
 	paid, err := s.settle(ctx, ended)
 	switch {
 	case err == nil:
 		ended = paid
 		s.notifyGigPaid(ctx, ended)
+		if askRating && ended.PaymentMethod != PaymentCash {
+			s.notifyRate(ctx, ended)
+		}
 	case errors.Is(err, wallet.ErrInsufficient):
-		s.notify(notification.CreateNotificationRequest{
-			UserID:   ended.RecruiterID,
-			Type:     "instant_job_payment_due",
-			Category: notification.CategoryJobs,
-			Title:    "Payment due for your booking",
-			Message:  fmt.Sprintf("Your %s booking is finished. Add %s to your wallet and pay the worker.", s.skillLabel(ctx, ended.Skill), money.INR(ended.AmountPaise)),
-			Link:     "/instant-milega",
-			Metadata: map[string]interface{}{"job_id": ended.ID.Hex()},
-		})
+		s.notifyText("payment_due", map[string]string{"skill": s.skillLabel(ctx, ended.Skill), "amount": money.INR(ended.AmountPaise)},
+			notification.CreateNotificationRequest{
+				UserID:   ended.RecruiterID,
+				Link:     "/instant-milega",
+				Metadata: map[string]interface{}{"job_id": ended.ID.Hex()},
+			})
 	default:
 		log.Printf("instant work: paying gig %s: %v", ended.ID.Hex(), err)
 	}
@@ -321,32 +321,39 @@ func (s *InstantWorkServiceImpl) notifyGigPaid(ctx context.Context, job *Instant
 	if job.CandidateID == nil {
 		return
 	}
+	args := map[string]string{"skill": s.skillLabel(ctx, job.Skill), "amount": money.INR(job.AmountPaise), "name": firstName(job.CandidateName)}
 	if job.PaymentMethod == PaymentCash {
-		label := s.skillLabel(ctx, job.Skill)
-		s.notify(notification.CreateNotificationRequest{
-			UserID: *job.CandidateID, Type: "instant_job_cash_due", Category: notification.CategoryJobs,
-			Title:    "Collect cash",
-			Message:  fmt.Sprintf("Collect %s in cash from the customer for your %s kaam.", money.INR(job.AmountPaise), label),
+		s.notifyText("cash_due_worker", args, notification.CreateNotificationRequest{
+			UserID:   *job.CandidateID,
 			Link:     "/instant-milega",
 			Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
 		})
-		s.notify(notification.CreateNotificationRequest{
-			UserID: job.RecruiterID, Type: "instant_job_cash_due", Category: notification.CategoryJobs,
-			Title:    "Pay in cash",
-			Message:  fmt.Sprintf("Your %s booking is done. Pay %s in cash to %s.", label, money.INR(job.AmountPaise), firstName(job.CandidateName)),
+		s.notifyText("cash_due_hirer", args, notification.CreateNotificationRequest{
+			UserID:   job.RecruiterID,
 			Link:     "/instant-milega",
-			Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
+			Metadata: withImage(map[string]interface{}{"job_id": job.ID.Hex()}, s.workerPhoto(ctx, *job.CandidateID)),
 		})
 		return
 	}
-	s.notify(notification.CreateNotificationRequest{
+	s.notifyText("paid", args, notification.CreateNotificationRequest{
 		UserID:   *job.CandidateID,
-		Type:     "instant_job_paid",
-		Category: notification.CategoryJobs,
-		Title:    "You've been paid",
-		Message:  fmt.Sprintf("%s for your %s kaam is in your wallet earnings.", money.INR(job.AmountPaise), s.skillLabel(ctx, job.Skill)),
 		Link:     "/wallet",
 		Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
+	})
+}
+
+// notifyRate tells the hirer the booking is done and paid, and asks them to rate the worker
+func (s *InstantWorkServiceImpl) notifyRate(ctx context.Context, job *InstantJob) {
+	if job.CandidateID == nil {
+		return
+	}
+	s.notifyText("finished_rate", map[string]string{
+		"name": firstName(job.CandidateName), "skill": s.skillLabel(ctx, job.Skill), "amount": money.INR(job.AmountPaise),
+	}, notification.CreateNotificationRequest{
+		UserID:   job.RecruiterID,
+		ActorID:  job.CandidateID,
+		Link:     "/instant-milega?mode=hire",
+		Metadata: withImage(map[string]interface{}{"job_id": job.ID.Hex()}, s.workerPhoto(ctx, *job.CandidateID)),
 	})
 }
 
@@ -445,15 +452,12 @@ func (s *InstantWorkServiceImpl) alertNearbyWorkers(job *InstantJob) {
 			if w.UserID == job.RecruiterID || declined[w.UserID] {
 				continue
 			}
-			_, _ = s.notifService.CreateNotification(ctx, notification.CreateNotificationRequest{
+			args := map[string]string{"skill": label, "km": fmt.Sprintf("%.1f", w.DistanceMeters/1000), "rate": money.INR(money.ToPaise(job.PayRate))}
+			_, _ = s.notifService.CreateNotification(ctx, notification.InstantRequest("job_nearby", args, notification.CreateNotificationRequest{
 				UserID:   w.UserID,
-				Type:     "instant_job_nearby",
-				Category: notification.CategoryJobs,
-				Title:    "New kaam near you",
-				Message:  fmt.Sprintf("%s, %.1f km away, %s an hour. Accept it before someone else does.", label, w.DistanceMeters/1000, money.INR(money.ToPaise(job.PayRate))),
 				Link:     "/instant-milega",
 				Metadata: map[string]interface{}{"job_id": job.ID.Hex(), "skill": job.Skill},
-			})
+			}))
 		}
 	}()
 }

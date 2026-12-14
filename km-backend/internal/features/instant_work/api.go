@@ -40,6 +40,7 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	// Safety (G13): SOS during a live booking, and reporting a problem with a booking
 	group.Post("/jobs/:id/sos", api.controller.SendSOS)
 	group.Post("/jobs/:id/report", api.controller.ReportProblem)
+	group.Post("/jobs/:id/live-activity-token", api.controller.RegisterLiveActivity)
 	group.Get("/my/reports", api.controller.MyReports)
 
 	// Candidate endpoints

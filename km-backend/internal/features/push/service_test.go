@@ -20,9 +20,26 @@ import (
 type fakeRepo struct {
 	tokens  map[string]Token
 	deleted []string
+	prefs   map[primitive.ObjectID]Preferences
+	live    []LiveToken
+	legacy  map[primitive.ObjectID]*bool
 }
 
-func newFakeRepo() *fakeRepo { return &fakeRepo{tokens: map[string]Token{}} }
+func newFakeRepo() *fakeRepo {
+	return &fakeRepo{tokens: map[string]Token{}, prefs: map[primitive.ObjectID]Preferences{}, legacy: map[primitive.ObjectID]*bool{}}
+}
+
+func (f *fakeRepo) GetPrefs(_ context.Context, userID primitive.ObjectID) (*Preferences, error) {
+	if p, ok := f.prefs[userID]; ok {
+		return &p, nil
+	}
+	return nil, nil
+}
+func (f *fakeRepo) SavePrefs(_ context.Context, p *Preferences, legacyPush bool) error {
+	f.prefs[p.UserID] = *p
+	f.legacy[p.UserID] = &legacyPush
+	return nil
+}
 
 func (f *fakeRepo) Upsert(_ context.Context, t *Token) error { f.tokens[t.Token] = *t; return nil }
 func (f *fakeRepo) Delete(_ context.Context, userID primitive.ObjectID, token string) error {
@@ -59,7 +76,8 @@ func (f fakeUsers) FindUserByID(_ context.Context, id string) (*user.User, error
 }
 
 type fakeFCM struct {
-	calls []*messaging.MulticastMessage
+	calls  []*messaging.MulticastMessage
+	single []*messaging.Message
 	fail  error
 }
 
@@ -175,7 +193,7 @@ func TestBuildMessage(t *testing.T) {
 		Type: notification.TypeChatMessage, Category: notification.CategoryMessages,
 		Message: strings.Repeat("x", 300), Link: "/chat?user=1",
 	}
-	m := s.buildMessage(n, []string{tokA})
+	m := s.buildMessage(n, []string{tokA}, "en")
 	if m.Notification.Title != "Priya" {
 		t.Errorf("title falls back to actor, got %q", m.Notification.Title)
 	}
@@ -216,7 +234,7 @@ func TestBuildMessageInstantOfferRingOff(t *testing.T) {
 	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	job := primitive.NewObjectID().Hex()
-	m := s.buildMessage(offerNotification(u, job, now.Add(45*time.Second)), []string{tokA})
+	m := s.buildMessage(offerNotification(u, job, now.Add(45*time.Second)), []string{tokA}, "en")
 	if m.Notification == nil || m.Android.Notification == nil || m.Android.Notification.ChannelID != "instant_updates" {
 		t.Fatal("ring off: the offer must be a normal alert on instant_updates")
 	}
@@ -238,7 +256,7 @@ func TestBuildMessageInstantOffer(t *testing.T) {
 	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	job := primitive.NewObjectID().Hex()
-	m := s.buildMessage(offerNotification(u, job, now.Add(45*time.Second)), []string{tokA})
+	m := s.buildMessage(offerNotification(u, job, now.Add(45*time.Second)), []string{tokA}, "en")
 
 	// The booking id and deadline travel with the push; other metadata doesn't
 	if m.Data["job_id"] != job || m.Data["offer_expires_at"] == "" || m.Data["type"] != "instant_job_offer" {
@@ -284,7 +302,7 @@ func TestBuildMessageInstantUpdate(t *testing.T) {
 		Title: "A worker accepted your booking", Link: "/instant-milega",
 		Metadata: map[string]interface{}{"job_id": job, "offer_expires_at": 5},
 	}
-	m := s.buildMessage(n, []string{tokA})
+	m := s.buildMessage(n, []string{tokA}, "en")
 	if m.Data["job_id"] != job || m.Data["offer_expires_at"] != "" {
 		t.Fatalf("data %v (only string values are copied)", m.Data)
 	}
@@ -306,7 +324,7 @@ func TestBuildMessageOtherTypesUnchanged(t *testing.T) {
 		ID: primitive.NewObjectID(), UserID: u.ID, Type: "job_application", Category: notification.CategoryJobs,
 		Title: "New applicant", Metadata: map[string]interface{}{"job_id": "abc"},
 	}
-	m := s.buildMessage(n, []string{tokA})
+	m := s.buildMessage(n, []string{tokA}, "en")
 	if _, ok := m.Data["job_id"]; ok || len(m.Data) != 4 {
 		t.Errorf("data %v", m.Data)
 	}
@@ -410,7 +428,7 @@ func TestBuildMessageHTTPFrontendOmitsFCMLink(t *testing.T) {
 	s, _, _ := setup(u)
 	s.frontendURL = "http://localhost:3000"
 	n := &notification.Notification{ID: primitive.NewObjectID(), UserID: u.ID, Title: "Hi", Link: "/jobs"}
-	m := s.buildMessage(n, []string{tokA})
+	m := s.buildMessage(n, []string{tokA}, "en")
 	if m.Webpush.FCMOptions != nil {
 		t.Fatal("FCM rejects http links; the service worker opens data.link instead")
 	}
@@ -429,8 +447,37 @@ func TestBuildMessageInstantPhotosScreen(t *testing.T) {
 		Title: "New photos of your booking", Link: "/instant-milega",
 		Metadata: map[string]interface{}{"job_id": job, "screen": "booking_photos", "photo_count": 3},
 	}
-	m := s.buildMessage(n, []string{tokA})
+	m := s.buildMessage(n, []string{tokA}, "en")
 	if m.Data["job_id"] != job || m.Data["screen"] != "booking_photos" {
 		t.Fatalf("data %v", m.Data)
 	}
+}
+
+func (f *fakeFCM) Send(_ context.Context, m *messaging.Message) (string, error) {
+	f.single = append(f.single, m)
+	return "id", f.fail
+}
+
+func (f *fakeRepo) SaveLiveToken(_ context.Context, t LiveToken) error {
+	f.live = append(f.live, t)
+	return nil
+}
+func (f *fakeRepo) LiveTokens(_ context.Context, jobID primitive.ObjectID) ([]LiveToken, error) {
+	var out []LiveToken
+	for _, t := range f.live {
+		if t.JobID == jobID {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) DeleteLiveTokens(_ context.Context, jobID primitive.ObjectID) error {
+	var keep []LiveToken
+	for _, t := range f.live {
+		if t.JobID != jobID {
+			keep = append(keep, t)
+		}
+	}
+	f.live = keep
+	return nil
 }
