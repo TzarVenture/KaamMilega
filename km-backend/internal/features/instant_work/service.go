@@ -68,6 +68,9 @@ type InstantWorkService interface {
 	CreatePassOrder(ctx context.Context, userID primitive.ObjectID, couponCode string) (*CreatePassOrderResponse, error)
 	VerifyPassPayment(ctx context.Context, userID primitive.ObjectID, req VerifyPassPaymentRequest) (*InstantPass, error)
 	RefundPass(ctx context.Context, userID primitive.ObjectID) (*PassRefundResponse, error)
+	SendSOS(ctx context.Context, userID, jobID primitive.ObjectID, req SOSRequest) (*SOSResponse, error)
+	ReportProblem(ctx context.Context, userID, jobID primitive.ObjectID, req ReportRequest) (*BookingReport, error)
+	MyReports(ctx context.Context, userID primitive.ObjectID, before *primitive.ObjectID, limit int) (*ReportPage, error)
 
 	CreateSpotJob(ctx context.Context, recruiterID primitive.ObjectID, req CreateInstantJobRequest) (*InstantJob, error)
 	GetNearbyJobsForCandidate(ctx context.Context, candidateID primitive.ObjectID, lng, lat float64, radiusKm float64, skill string) ([]InstantJob, error)
@@ -110,6 +113,7 @@ type InstantWorkServiceImpl struct {
 	etas          jobEtas
 	radarEtas     radarEtas
 	cards         ttlCache[cardKey, *WorkerProfile] // worker card per job, workerCardTTL
+	mailer        supportMailer                     // SOS and booking-report emails to support (safety.go)
 }
 
 func NewInstantWorkService(
@@ -122,6 +126,7 @@ func NewInstantWorkService(
 	tx database.Transactor,
 	promoService promo.Service,
 	mapsService maps.Service,
+	mailer notification.Mailer,
 ) InstantWorkService {
 	s := &InstantWorkServiceImpl{
 		repo:          repo,
@@ -133,6 +138,7 @@ func NewInstantWorkService(
 		tx:            tx,
 		promo:         promoService,
 		maps:          mapsService,
+		mailer:        mailer,
 	}
 	promoService.RegisterPricer(payment.PurposeInstantPass, func(context.Context, string, string) (int64, error) {
 		return PassPricePaise, nil

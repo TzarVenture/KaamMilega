@@ -50,6 +50,11 @@ type InstantWorkRepository interface {
 	GetActiveJobForCandidate(ctx context.Context, candidateID primitive.ObjectID) (*InstantJob, error)
 	GetActiveJobForRecruiter(ctx context.Context, recruiterID primitive.ObjectID) (*InstantJob, error)
 	ExpireStaleJobs(ctx context.Context, recruiterID primitive.ObjectID) error
+
+	// Safety (safety.go)
+	InsertSOS(ctx context.Context, a *SOSAlert, minGap time.Duration) (bool, error)
+	InsertReport(ctx context.Context, r *BookingReport) error
+	ListReports(ctx context.Context, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]BookingReport, error)
 	ClaimJobAtomic(ctx context.Context, jobID primitive.ObjectID, candidateID primitive.ObjectID, candidateName string, candidateMobile string) (*InstantJob, error)
 	CompleteJob(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error)
 	CloseJob(ctx context.Context, jobID, recruiterID primitive.ObjectID) (*InstantJob, error)

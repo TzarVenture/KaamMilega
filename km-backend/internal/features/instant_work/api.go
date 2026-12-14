@@ -37,6 +37,11 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	// Its bill as a PDF, once finished and paid
 	group.Get("/jobs/:id/receipt", api.controller.DownloadReceipt)
 
+	// Safety (G13): SOS during a live booking, and reporting a problem with a booking
+	group.Post("/jobs/:id/sos", api.controller.SendSOS)
+	group.Post("/jobs/:id/report", api.controller.ReportProblem)
+	group.Get("/my/reports", api.controller.MyReports)
+
 	// Candidate endpoints
 	group.Get("/candidate/status", api.controller.GetCandidateStatus)
 	group.Post("/availability", api.controller.ToggleAvailability)
