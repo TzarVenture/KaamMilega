@@ -77,6 +77,13 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	// Bookings for several workers (G10): the whole booking, and calling all of it off
 	group.Get("/groups/:id", api.controller.GetGroup)
 	group.Put("/groups/:id/cancel", api.controller.CancelGroup)
+	group.Get("/groups/:id/timeline", api.controller.GroupTimeline)
+
+	// Proof of work (C01-C04): photos at the address and the booking timeline
+	group.Post("/jobs/:id/photos", api.controller.AddJobPhoto)
+	group.Get("/jobs/:id/photos", api.controller.ListJobPhotos)
+	group.Delete("/jobs/:id/photos/:photoId", api.controller.DeleteJobPhoto)
+	group.Get("/jobs/:id/timeline", api.controller.JobTimeline)
 	group.Post("/jobs/:id/book-again", api.controller.BookAgain)
 }
 

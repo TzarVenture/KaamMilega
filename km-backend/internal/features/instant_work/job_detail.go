@@ -54,4 +54,5 @@ func (s *InstantWorkServiceImpl) addHirerExtras(ctx context.Context, job *Instan
 	withCodes(job)
 	withCancelTerms(job)
 	s.addWorkerProfile(ctx, job)
+	s.addPhotoCount(ctx, job)
 }

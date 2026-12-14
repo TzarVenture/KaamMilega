@@ -183,6 +183,7 @@ func RegisterOfferWorker(lc fx.Lifecycle, svc InstantWorkService) {
 			go func() {
 				defer close(done)
 				ticker := time.NewTicker(offerSweepEvery)
+				var lastPhotoSweep time.Time
 				defer ticker.Stop()
 				for {
 					select {
@@ -192,6 +193,17 @@ func RegisterOfferWorker(lc fx.Lifecycle, svc InstantWorkService) {
 						runCtx, stop := context.WithTimeout(ctx, 30*time.Second)
 						if _, err := svc.AdvanceOffers(runCtx); err != nil {
 							log.Printf("instant work: offer worker: %v", err)
+						}
+						// Photo pushes go out once a minute's uploads are in (photos.go)
+						if _, err := svc.SendPhotoPushes(runCtx); err != nil {
+							log.Printf("instant work: photo pushes: %v", err)
+						}
+						// Photos older than 90 days are deleted, a small batch at a time
+						if time.Since(lastPhotoSweep) >= photoSweepEvery {
+							lastPhotoSweep = time.Now()
+							if _, err := svc.SweepOldPhotos(runCtx); err != nil {
+								log.Printf("instant work: old photo sweep: %v", err)
+							}
 						}
 						stop()
 					}

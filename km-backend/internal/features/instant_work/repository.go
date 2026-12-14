@@ -24,6 +24,7 @@ var recruiterActiveStatuses = []JobStatus{JobStatusDispatching, JobStatusAccepte
 type InstantWorkRepository interface {
 	EnsureIndexes(ctx context.Context) error
 	groupRepository // bookings for several workers (group.go)
+	photoRepository // photos the worker adds at the address (photos.go)
 
 	// Workers
 	SetWorkerAvailability(ctx context.Context, worker *InstantWorker, updateLocation bool) (*InstantWorker, error)
@@ -85,7 +86,7 @@ type InstantWorkRepository interface {
 	MarkJobPaid(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error)
 	RateJob(ctx context.Context, jobID, recruiterID primitive.ObjectID, rating int, comment string) (*InstantJob, error)
 	RefreshWorkerRating(ctx context.Context, userID primitive.ObjectID) error
-	MarkJobArrived(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error)
+	MarkJobArrived(ctx context.Context, jobID, candidateID primitive.ObjectID, fix arrivalFix) (*InstantJob, error)
 	WorkerRatingSummary(ctx context.Context, userID primitive.ObjectID) (*RatingSummary, error)
 	ListWorkerRatings(ctx context.Context, userID primitive.ObjectID, before *primitive.ObjectID, limit int) ([]InstantJob, error)
 
@@ -544,6 +545,11 @@ type jobRow struct {
 	RatingComment   string
 	RatedAt         *time.Time
 	ArrivedAt       *time.Time
+	ArrivalLat      *float64
+	ArrivalLng      *float64
+	ArrivalAccuracyM *float64
+	ArrivalDistanceM *float64
+	LocationVerified bool
 	PreferredWorker *string
 	PaymentMethod   string
 	ScheduledAt     *time.Time
@@ -561,7 +567,8 @@ const jobColumns = `id, recruiter_id, recruiter_name, recruiter_mobile, company_
 	required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, matched_at, completed_at, closed_at,
 	cancelled_at, expires_at, created_at, updated_at, start_code, end_code, started_at, ended_at, billed_minutes,
 	amount_paise, paid_at, rating, rating_comment, rated_at, offer_mode, offered_to, offer_expires_at, offers_made,
-	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker, payment_method, scheduled_at, cash_status, group_id`
+	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker, payment_method, scheduled_at, cash_status, group_id,
+	arrival_lat, arrival_lng, arrival_accuracy_m, arrival_distance_m, location_verified`
 
 func (j jobRow) toDomain() *InstantJob {
 	out := &InstantJob{
@@ -597,6 +604,10 @@ func (j jobRow) toDomain() *InstantJob {
 	out.StartCode, out.EndCode = deref(j.StartCode), deref(j.EndCode)
 	out.StartedAt, out.EndedAt, out.PaidAt, out.RatedAt = j.StartedAt, j.EndedAt, j.PaidAt, j.RatedAt
 	out.ArrivedAt = j.ArrivedAt
+	if j.ArrivedAt != nil {
+		out.Arrival = &ArrivalInfo{At: *j.ArrivedAt, Verified: j.LocationVerified, DistanceM: j.ArrivalDistanceM,
+			Lat: j.ArrivalLat, Lng: j.ArrivalLng, AccuracyM: j.ArrivalAccuracyM}
+	}
 	out.ScheduledAt = j.ScheduledAt
 	if j.CashStatus != nil {
 		out.CashStatus = *j.CashStatus

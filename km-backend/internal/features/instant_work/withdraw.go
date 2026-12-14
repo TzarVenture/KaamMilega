@@ -129,7 +129,8 @@ func (s *InstantWorkServiceImpl) cancelNoShows(ctx context.Context) error {
 // fresh search for it. Only one of this and a start or hirer cancel can win.
 func (r *InstantWorkRepositoryImpl) ReturnJobToSearch(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error) {
 	return r.moveJob(ctx, `status = ?, candidate_id = NULL, candidate_name = NULL, candidate_mobile = NULL,
-		matched_at = NULL, start_code = NULL, arrived_at = NULL, offer_mode = ?, offered_to = NULL, offer_expires_at = NULL,
+		matched_at = NULL, start_code = NULL, arrived_at = NULL, arrival_lat = NULL, arrival_lng = NULL, arrival_accuracy_m = NULL, arrival_distance_m = NULL, location_verified = false,
+		offer_mode = ?, offered_to = NULL, offer_expires_at = NULL,
 		expires_at = greatest(coalesce(scheduled_at, now()), now() + ?::interval), updated_at = now()`,
 		`id = ? AND candidate_id = ? AND status = ?`, ErrJobWrongState,
 		string(JobStatusDispatching), offerModeQueue, interval(bookingWindow),

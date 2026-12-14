@@ -418,3 +418,19 @@ func TestBuildMessageHTTPFrontendOmitsFCMLink(t *testing.T) {
 		t.Fatalf("data link %q", m.Data["link"])
 	}
 }
+
+// A photos push carries the screen to open, so tapping it lands on the booking's photos
+func TestBuildMessageInstantPhotosScreen(t *testing.T) {
+	u := activeUser()
+	s, _, _ := setup(u)
+	job := primitive.NewObjectID().Hex()
+	n := &notification.Notification{
+		ID: primitive.NewObjectID(), UserID: u.ID, Type: "instant_job_photos_added", Category: notification.CategoryJobs,
+		Title: "New photos of your booking", Link: "/instant-milega",
+		Metadata: map[string]interface{}{"job_id": job, "screen": "booking_photos", "photo_count": 3},
+	}
+	m := s.buildMessage(n, []string{tokA})
+	if m.Data["job_id"] != job || m.Data["screen"] != "booking_photos" {
+		t.Fatalf("data %v", m.Data)
+	}
+}

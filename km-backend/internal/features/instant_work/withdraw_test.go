@@ -107,7 +107,7 @@ func TestNoShowAutoCancels(t *testing.T) {
 	if _, err := e.svc.ClaimSpotGig(e.ctx, second, kept.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.MarkArrived(e.ctx, second, kept.ID); err != nil {
+	if _, err := e.svc.MarkArrived(e.ctx, second, kept.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.exec(t, `UPDATE instant_jobs SET matched_at = now() - interval '91 minutes' WHERE id IN (?, ?)`, job.ID.Hex(), kept.ID.Hex())

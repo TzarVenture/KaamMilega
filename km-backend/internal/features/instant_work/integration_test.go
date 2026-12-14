@@ -74,7 +74,7 @@ func setup(t *testing.T) *env {
 	walletRepo := wallet.NewWalletRepository(pg, tx, mdb)
 	walletSvc := wallet.NewWalletService(walletRepo, &config.Config{}, nil, nil, fake, tx)
 	coupons := promo.NewService(promo.NewRepository(pg), tx, walletSvc, stubUsers{})
-	svc := NewInstantWorkService(repo, stubUsers{}, walletSvc, &config.Config{}, nil, fake, tx, coupons, nil, nil).(*InstantWorkServiceImpl)
+	svc := NewInstantWorkService(repo, stubUsers{}, walletSvc, &config.Config{}, nil, fake, tx, coupons, nil, nil, nil).(*InstantWorkServiceImpl)
 	// Each test starts from empty tables, so the rate card the migration adds is put back
 	if err := pg.DB.Exec(`INSERT INTO instant_services (code, name, hourly_rate_paise, sort_order) VALUES
 		('house_cleaning', 'House cleaning', 14900, 1), ('dishwashing', 'Dishwashing', 11900, 2),
