@@ -120,6 +120,13 @@ func (s *InstantWorkServiceImpl) priceJob(ctx context.Context, recruiterID primi
 		return req, err
 	}
 	need := svc.RatePaise * minBilledMinutes / 60
+	if n, _ := groupWorkers(req); n > 1 {
+		need *= int64(n) // the first hour for every worker on the booking
+		if money.ToPaise(sum.MainBalance) < need {
+			return req, apperr.New("INSTANT_WALLET_LOW",
+				fmt.Sprintf("add money to your wallet first: one hour for %d workers is %s", n, money.INR(need)))
+		}
+	}
 	if money.ToPaise(sum.MainBalance) < need {
 		return req, walletLow(need)
 	}

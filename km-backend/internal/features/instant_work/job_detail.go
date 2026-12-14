@@ -28,7 +28,7 @@ func (s *InstantWorkServiceImpl) GetJob(ctx context.Context, userID, jobID primi
 	}
 	// A booking nobody accepted in time is marked expired now, as the hirer's other reads do
 	if job.Status == JobStatusDispatching && !job.ExpiresAt.After(time.Now()) {
-		if err := s.repo.ExpireStaleJobs(ctx, job.RecruiterID); err != nil {
+		if err := s.expireStale(ctx, job.RecruiterID); err != nil {
 			return nil, err
 		}
 		job.Status = JobStatusExpired
@@ -39,6 +39,7 @@ func (s *InstantWorkServiceImpl) GetJob(ctx context.Context, userID, jobID primi
 	}
 	if isHirer {
 		s.addHirerExtras(ctx, job)
+		s.withGroup(ctx, job)
 	} else {
 		s.addWorkerTravel(ctx, job, false)
 	}

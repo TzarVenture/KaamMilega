@@ -58,6 +58,12 @@ func (s *InstantWorkServiceImpl) WithdrawJob(ctx context.Context, candidateID, j
 		if err := s.repo.MarkWorkerCancelled(ctx, jobID, candidateID); err != nil {
 			return err
 		}
+		// A booking for several workers searches again for this place, so its end push can go out again
+		if back.GroupID != nil {
+			if err := s.repo.ReopenGroupSearch(ctx, *back.GroupID); err != nil {
+				return err
+			}
+		}
 		return s.repo.CountWorkerMiss(ctx, candidateID, "cancels")
 	})
 	if err != nil {

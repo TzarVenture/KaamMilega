@@ -49,7 +49,24 @@ func checkScheduleTime(at, now time.Time) error {
 // ScheduledBookings lists the hirer's bookings for later that haven't started their search,
 // soonest first
 func (s *InstantWorkServiceImpl) ScheduledBookings(ctx context.Context, recruiterID primitive.ObjectID) ([]InstantJob, error) {
-	return s.repo.ListScheduledJobs(ctx, recruiterID)
+	jobs, err := s.repo.ListScheduledJobs(ctx, recruiterID)
+	if err != nil {
+		return nil, err
+	}
+	// A booking for several workers shows once, its first place carrying the whole group
+	out := jobs[:0]
+	seen := map[primitive.ObjectID]bool{}
+	for _, j := range jobs {
+		if j.GroupID != nil {
+			if seen[*j.GroupID] {
+				continue
+			}
+			seen[*j.GroupID] = true
+			s.withGroup(ctx, &j)
+		}
+		out = append(out, j)
+	}
+	return out, nil
 }
 
 // startScheduled turns the bookings whose search is due into normal bookings and makes the first
@@ -59,10 +76,20 @@ func (s *InstantWorkServiceImpl) startScheduled(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	told := map[primitive.ObjectID]bool{} // a booking for several workers gets one push
 	for i := range started {
 		job := &started[i]
 		if err := s.offerNext(ctx, job.ID); err != nil {
 			log.Printf("instant work: first offer for scheduled %s: %v", job.ID.Hex(), err)
+		}
+		if job.GroupID != nil {
+			if told[*job.GroupID] {
+				continue
+			}
+			told[*job.GroupID] = true
+			s.notifyScheduled(ctx, job, "instant_job_search_started", "Finding your workers",
+				"We're finding workers for your %s booking at %s.")
+			continue
 		}
 		s.notifyScheduled(ctx, job, "instant_job_search_started", "Finding your worker",
 			"We're finding a worker for your %s booking at %s.")
@@ -78,8 +105,14 @@ func (s *InstantWorkServiceImpl) expireSearches(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	groups := map[primitive.ObjectID]bool{}
+	defer func() { s.endGroupSearches(ctx, groups) }() // one push per booking for several workers
 	for i := range expired {
 		job := &expired[i]
+		if job.GroupID != nil {
+			groups[*job.GroupID] = true
+			continue
+		}
 		if job.ScheduledAt != nil {
 			s.notifyScheduled(ctx, job, "instant_job_expired", "No worker found",
 				"Nobody was free for your %s booking at %s. Book again to try now.")
@@ -132,10 +165,11 @@ func (r *InstantWorkRepositoryImpl) jobsQuery(ctx context.Context, sql string, a
 	return jobs, nil
 }
 
-// CountScheduledJobs is how many bookings for later the hirer has waiting
+// CountScheduledJobs is how many bookings for later the hirer has waiting; a booking for several
+// workers counts once
 func (r *InstantWorkRepositoryImpl) CountScheduledJobs(ctx context.Context, recruiterID primitive.ObjectID) (int, error) {
 	var n int
-	err := r.conn(ctx).Raw(`SELECT count(*) FROM instant_jobs WHERE recruiter_id = ? AND status = ?`,
+	err := r.conn(ctx).Raw(`SELECT count(DISTINCT coalesce(group_id, id)) FROM instant_jobs WHERE recruiter_id = ? AND status = ?`,
 		recruiterID.Hex(), string(JobStatusScheduled)).Scan(&n).Error
 	return n, err
 }

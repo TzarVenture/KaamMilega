@@ -44,6 +44,12 @@ func (s *InstantWorkServiceImpl) offerNext(ctx context.Context, jobID primitive.
 		if err != nil || job == nil {
 			return err
 		}
+		// A booking for several workers offers its places one at a time, so two can't ask one worker
+		if job.GroupID != nil {
+			if err := s.repo.LockGroup(ctx, *job.GroupID); err != nil {
+				return err
+			}
+		}
 		now := time.Now()
 		if job.OfferedTo != nil {
 			if job.OfferExpiresAt != nil && job.OfferExpiresAt.After(now) {

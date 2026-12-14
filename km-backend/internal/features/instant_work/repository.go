@@ -23,6 +23,7 @@ var recruiterActiveStatuses = []JobStatus{JobStatusDispatching, JobStatusAccepte
 
 type InstantWorkRepository interface {
 	EnsureIndexes(ctx context.Context) error
+	groupRepository // bookings for several workers (group.go)
 
 	// Workers
 	SetWorkerAvailability(ctx context.Context, worker *InstantWorker, updateLocation bool) (*InstantWorker, error)
@@ -547,6 +548,7 @@ type jobRow struct {
 	PaymentMethod   string
 	ScheduledAt     *time.Time
 	CashStatus      *string
+	GroupID         *string
 	OfferMode       string
 	OfferedTo       *string
 	OfferExpiresAt  *time.Time
@@ -559,7 +561,7 @@ const jobColumns = `id, recruiter_id, recruiter_name, recruiter_mobile, company_
 	required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, matched_at, completed_at, closed_at,
 	cancelled_at, expires_at, created_at, updated_at, start_code, end_code, started_at, ended_at, billed_minutes,
 	amount_paise, paid_at, rating, rating_comment, rated_at, offer_mode, offered_to, offer_expires_at, offers_made,
-	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker, payment_method, scheduled_at, cash_status`
+	search_radius_m, arrived_at, preferred_worker_id AS preferred_worker, payment_method, scheduled_at, cash_status, group_id`
 
 func (j jobRow) toDomain() *InstantJob {
 	out := &InstantJob{
@@ -604,6 +606,10 @@ func (j jobRow) toDomain() *InstantJob {
 		out.PaymentMethod = PaymentWallet
 	}
 	out.CreditCost = creditCost(out.PaymentMethod)
+	if j.GroupID != nil {
+		id := database.OID(*j.GroupID)
+		out.GroupID = &id
+	}
 	if j.PreferredWorker != nil {
 		id := database.OID(*j.PreferredWorker)
 		out.PreferredWorkerID = &id
@@ -646,7 +652,11 @@ func (r *InstantWorkRepositoryImpl) CreateJob(ctx context.Context, job *InstantJ
 	now := time.Now()
 	job.CreatedAt, job.UpdatedAt = now, now
 	lng, lat := pointArgs(job.Location)
-	var candidate, preferred *string
+	var candidate, preferred, group *string
+	if job.GroupID != nil {
+		hex := job.GroupID.Hex()
+		group = &hex
+	}
 	if job.CandidateID != nil {
 		hex := job.CandidateID.Hex()
 		candidate = &hex
@@ -658,12 +668,12 @@ func (r *InstantWorkRepositoryImpl) CreateJob(ctx context.Context, job *InstantJ
 	return r.conn(ctx).Exec(`INSERT INTO instant_jobs
 		(id, recruiter_id, recruiter_name, recruiter_mobile, company_name, skill, location, address, pay_rate_paise, rate_type,
 		 duration_hours, required_workers, notes, status, candidate_id, candidate_name, candidate_mobile, expires_at,
-		 created_at, updated_at, offer_mode, search_radius_m, preferred_worker_id, payment_method, scheduled_at)
-		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 created_at, updated_at, offer_mode, search_radius_m, preferred_worker_id, payment_method, scheduled_at, group_id)
+		VALUES (?, ?, ?, ?, ?, ?, `+point+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		job.ID.Hex(), job.RecruiterID.Hex(), job.RecruiterName, nullable(job.RecruiterMobile), job.CompanyName, job.Skill,
 		lng, lat, job.Address, money.ToPaise(job.PayRate), job.RateType, job.DurationHours, job.RequiredWorkers, job.Notes,
 		string(job.Status), candidate, nullable(job.CandidateName), nullable(job.CandidateMobile), job.ExpiresAt, now, now,
-		offerModeOrOpen(job.OfferMode), radiusMetres(job.SearchRadiusM), preferred, methodOrWallet(job.PaymentMethod), job.ScheduledAt).Error
+		offerModeOrOpen(job.OfferMode), radiusMetres(job.SearchRadiusM), preferred, methodOrWallet(job.PaymentMethod), job.ScheduledAt, group).Error
 }
 
 func (r *InstantWorkRepositoryImpl) GetJobByID(ctx context.Context, jobID primitive.ObjectID) (*InstantJob, error) {
@@ -678,13 +688,19 @@ func (r *InstantWorkRepositoryImpl) FindNearbyJobsForWorker(ctx context.Context,
 		FROM instant_jobs
 		WHERE status = ? AND expires_at > now() AND recruiter_id <> ? AND ST_DWithin(location, ` + point + `, ?)
 		  AND ` + offerVisibleTo + `
-		  AND (payment_method <> 'cash' OR coalesce((SELECT quota_remaining FROM instant_workers WHERE user_id = ?), 0) >= ?)`
-	args := []interface{}{lng, lat, string(JobStatusDispatching), workerID.Hex(), lng, lat, radiusMeters, workerID.Hex(), workerID.Hex(), cashCreditCost}
+		  AND (payment_method <> 'cash' OR coalesce((SELECT quota_remaining FROM instant_workers WHERE user_id = ?), 0) >= ?)
+		  AND ` + groupPlaceFree
+	args := []interface{}{lng, lat, string(JobStatusDispatching), workerID.Hex(), lng, lat, radiusMeters, workerID.Hex(), workerID.Hex(), cashCreditCost,
+		workerID.Hex(), workerID.Hex()}
 	if skill != "" && skill != "all" {
 		q += ` AND lower(skill) = lower(?)`
 		args = append(args, skill)
 	}
-	q += ` ORDER BY created_at DESC, id DESC LIMIT 20`
+	// One card per booking: a booking for several workers shows one of its open places (G10),
+	// picked before the limit so its other places don't take up the list
+	q = `SELECT * FROM (SELECT DISTINCT ON (coalesce(group_id, id)) * FROM (` + q + `) places
+		ORDER BY coalesce(group_id, id), created_at DESC, id DESC) bookings
+		ORDER BY created_at DESC, id DESC LIMIT 20`
 
 	var rows []jobRow
 	if err := r.conn(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
@@ -737,10 +753,12 @@ func (r *InstantWorkRepositoryImpl) ClaimJobAtomic(ctx context.Context, jobID pr
 		`status = ?, candidate_id = ?, candidate_name = ?, candidate_mobile = ?, matched_at = now(), start_code = ?,
 		 offered_to = NULL, offer_expires_at = NULL`,
 		`id = ? AND status = ? AND expires_at > now() AND recruiter_id <> ? AND `+offerVisibleTo+`
-		 AND NOT EXISTS (SELECT 1 FROM instant_job_offers o WHERE o.job_id = instant_jobs.id AND o.worker_id = ? AND o.outcome = 'worker_cancelled')`,
+		 AND NOT EXISTS (SELECT 1 FROM instant_job_offers o WHERE o.job_id = instant_jobs.id AND o.worker_id = ? AND o.outcome = 'worker_cancelled')
+		 AND `+groupPlaceFree,
 		ErrGigUnavailable,
 		string(JobStatusAccepted), candidateID.Hex(), nullable(candidateName), nullable(candidateMobile), newGigCode(),
-		jobID.Hex(), string(JobStatusDispatching), candidateID.Hex(), candidateID.Hex(), candidateID.Hex())
+		jobID.Hex(), string(JobStatusDispatching), candidateID.Hex(), candidateID.Hex(), candidateID.Hex(),
+		candidateID.Hex(), candidateID.Hex())
 }
 
 // CompleteJob is the worker marking their accepted job as done

@@ -116,6 +116,8 @@ type InstantJob struct {
 	OfferExpiresAt    *time.Time          `bson:"-" json:"offer_expires_at,omitempty"`    // the live offer's 60-second deadline
 	PaymentMethod     string              `bson:"-" json:"payment_method"`                // wallet or cash (G7)
 	CashStatus        string              `bson:"-" json:"cash_status,omitempty"`         // cash kaam, after the end: received or not_paid, as the worker said
+	GroupID           *primitive.ObjectID `bson:"-" json:"group_id,omitempty"`            // set when this is one worker's part of a booking for 2-5 workers (G10)
+	Group             *BookingGroup       `bson:"-" json:"group,omitempty"`               // the whole booking, on the hirer's views of a part
 	CreditCost        int                 `bson:"-" json:"credit_cost"`                   // pass credits a worker spends to accept: 1, or 3 for cash
 	PreferredWorkerID *primitive.ObjectID `bson:"-" json:"preferred_worker_id,omitempty"` // Book again (G9): offered this booking first
 	OffersMade        int                 `bson:"-" json:"offers_made"`                   // workers offered so far, for the hirer's "finding a worker" screen
@@ -181,7 +183,8 @@ type CreateInstantJobRequest struct {
 	PayRate         float64    `json:"pay_rate"`
 	RateType        string     `json:"rate_type"` // "hourly" or "flat"
 	DurationHours   int        `json:"duration_hours"`
-	RequiredWorkers int        `json:"required_workers"` // only 1 is supported for now
+	RequiredWorkers int        `json:"required_workers"` // workers per booking row: always 1 (a booking for more uses Workers)
+	Workers         int        `json:"workers,omitempty"` // G10: how many workers for the same task, 1 to 5 (default 1)
 	Notes           string     `json:"notes"`
 	ScheduledAt     *time.Time `json:"scheduled_at,omitempty"`   // book for later (G8): a 30-minute start time, 8 am to 8 pm India time, 1 hour to 3 days ahead
 	PaymentMethod   string     `json:"payment_method,omitempty"` // "wallet" (default) or "cash" (G7)

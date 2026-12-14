@@ -57,7 +57,7 @@ func fail(c *fiber.Ctx, err error) error {
 			"price_inr":     passPriceINR,
 			"quota_total":   passQuota,
 		})
-	case errors.Is(err, ErrJobNotFound), errors.Is(err, ErrNoPassToRefund):
+	case errors.Is(err, ErrJobNotFound), errors.Is(err, ErrNoPassToRefund), errors.Is(err, ErrGroupNotFound):
 		status = fiber.StatusNotFound
 	case errors.Is(err, ErrUnauthorizedJob):
 		status = fiber.StatusForbidden
@@ -710,4 +710,49 @@ func (ctrl *InstantWorkController) GetScheduledBookings(c *fiber.Ctx) error {
 		return fail(c, err)
 	}
 	return c.JSON(fiber.Map{"items": jobs})
+}
+
+// groupFrom reads the hirer and the booking-group id for the group routes
+func groupFrom(c *fiber.Ctx) (primitive.ObjectID, primitive.ObjectID, error) {
+	recruiterID, err := parseUserID(c)
+	if err != nil {
+		return recruiterID, primitive.NilObjectID, err
+	}
+	groupID, err := primitive.ObjectIDFromHex(c.Params("id"))
+	if err != nil {
+		return recruiterID, groupID, ErrGroupNotFound
+	}
+	return recruiterID, groupID, nil
+}
+
+// GetGroup is the hirer's booking for several workers (G10): every worker's part, and how many are found
+func (ctrl *InstantWorkController) GetGroup(c *fiber.Ctx) error {
+	recruiterID, groupID, err := groupFrom(c)
+	if err != nil {
+		if errors.Is(err, ErrGroupNotFound) {
+			return fail(c, err)
+		}
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	g, err := ctrl.service.GetGroup(c.Context(), recruiterID, groupID)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(g)
+}
+
+// CancelGroup calls off the hirer's whole booking for several workers; parts already started carry on
+func (ctrl *InstantWorkController) CancelGroup(c *fiber.Ctx) error {
+	recruiterID, groupID, err := groupFrom(c)
+	if err != nil {
+		if errors.Is(err, ErrGroupNotFound) {
+			return fail(c, err)
+		}
+		return c.Status(fiber.StatusUnauthorized).JSON(apperr.Body(err))
+	}
+	g, err := ctrl.service.CancelGroup(c.Context(), recruiterID, groupID)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(g)
 }
