@@ -70,6 +70,7 @@ type InstantWorkService interface {
 	VerifyPassPayment(ctx context.Context, userID primitive.ObjectID, req VerifyPassPaymentRequest) (*InstantPass, error)
 	RefundPass(ctx context.Context, userID primitive.ObjectID) (*PassRefundResponse, error)
 	SendSOS(ctx context.Context, userID, jobID primitive.ObjectID, req SOSRequest) (*SOSResponse, error)
+	RegisterLiveActivity(ctx context.Context, userID, jobID primitive.ObjectID, req LiveActivityTokenRequest) error
 	ReportProblem(ctx context.Context, userID, jobID primitive.ObjectID, req ReportRequest) (*BookingReport, error)
 	MyReports(ctx context.Context, userID primitive.ObjectID, before *primitive.ObjectID, limit int) (*ReportPage, error)
 
@@ -123,10 +124,12 @@ type InstantWorkServiceImpl struct {
 	promo         promo.Service
 	maps          maps.Service
 	etas          jobEtas
+	near          ttlCache[nearKey, bool] // worker already close to the booking: the tracker stays "arriving" (push_flow.go)
 	radarEtas     radarEtas
 	cards         ttlCache[cardKey, *WorkerProfile] // worker card per job, workerCardTTL
 	mailer        supportMailer                     // SOS and booking-report emails to support (safety.go)
 	store         storage.Storage                   // booking photos, private bucket (photos.go)
+	liveOut       func(notification.LiveUpdate)     // the hirer's live tracker (push_flow.go)
 }
 
 func NewInstantWorkService(
@@ -147,6 +150,7 @@ func NewInstantWorkService(
 		userRepo:      userRepo,
 		walletService: walletService,
 		notifService:  notifService,
+		liveOut:       notification.DispatchLive,
 		cfg:           cfg,
 		payments:      payments,
 		tx:            tx,
@@ -328,7 +332,16 @@ func (s *InstantWorkServiceImpl) UpdateLocation(ctx context.Context, userID prim
 	if !validLocation(req.Lat, req.Lng) {
 		return ErrInvalidLocation
 	}
-	return s.repo.UpdateWorkerPing(ctx, userID, GeoJSONPoint{Type: "Point", Coordinates: []float64{req.Lng, req.Lat}})
+	if err := s.repo.UpdateWorkerPing(ctx, userID, GeoJSONPoint{Type: "Point", Coordinates: []float64{req.Lng, req.Lat}}); err != nil {
+		return err
+	}
+	// The hirer's tracker and "almost there" alert, without slowing the ping down
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		s.trackWorker(ctx, userID, req.Lat, req.Lng)
+	}()
+	return nil
 }
 
 // GetNearbyCandidatesForRecruiter lists free workers nearby. Locations are moved 100-180 m and
@@ -650,17 +663,7 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 		}
 	}
 
-	s.notify(notification.CreateNotificationRequest{
-		UserID:    claimed.RecruiterID,
-		ActorID:   &candidateID,
-		ActorName: name,
-		Type:      "instant_job_claimed",
-		Category:  notification.CategoryJobs,
-		Title:     "Booking accepted",
-		Message:   fmt.Sprintf("%s accepted your %s booking at %s", name, s.skillLabel(ctx, claimed.Skill), claimed.Address),
-		Link:      "/instant-milega?mode=hire",
-		Metadata:  map[string]interface{}{"job_id": jobID.Hex(), "skill": claimed.Skill},
-	})
+	go s.afterClaim(*claimed, candidateID, name)
 	return claimed, nil
 }
 
@@ -709,7 +712,12 @@ func (s *InstantWorkServiceImpl) CancelSpotJob(ctx context.Context, recruiterID 
 	if job.Status == JobStatusAccepted {
 		return s.cancelAccepted(ctx, job)
 	}
-	return s.repo.CancelJob(ctx, jobID, recruiterID)
+	cancelled, err := s.repo.CancelJob(ctx, jobID, recruiterID)
+	// The worker whose phone is ringing with this booking hears it's off
+	if err == nil && job.OfferedTo != nil && job.OfferExpiresAt != nil && time.Now().Before(*job.OfferExpiresAt) {
+		s.notifyOfferWithdrawn(ctx, job, *job.OfferedTo)
+	}
+	return cancelled, err
 }
 
 // requireJob checks the job exists and that allowed says the caller may act on it

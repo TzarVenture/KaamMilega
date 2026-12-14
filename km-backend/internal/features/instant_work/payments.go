@@ -70,14 +70,8 @@ func (s *InstantWorkServiceImpl) notifyPassActivated(userID primitive.ObjectID) 
 	if s.notifService == nil {
 		return
 	}
-	_, _ = s.notifService.CreateNotification(context.Background(), notification.CreateNotificationRequest{
-		UserID:   userID,
-		Type:     "instant_pass_activated",
-		Category: notification.CategorySystem,
-		Title:    "InstantPass activated",
-		Message:  "Your InstantPass is active: 10 kaam credits and unlimited chats for 90 days.",
-		Link:     "/wallet",
-	})
+	_, _ = s.notifService.CreateNotification(context.Background(), notification.InstantRequest("pass_activated", nil,
+		notification.CreateNotificationRequest{UserID: userID, Category: notification.CategorySystem, Link: "/wallet"}))
 }
 
 // PurchasePassWithWallet charges the wallet (bonus credit first) and activates the pass as one

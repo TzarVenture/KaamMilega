@@ -1,6 +1,7 @@
 package instant_work
 
 import (
+	"strconv"
 	"bytes"
 	"context"
 	"errors"
@@ -320,20 +321,17 @@ func (s *InstantWorkServiceImpl) SendPhotoPushes(ctx context.Context) (int, erro
 		if job.CandidateID != nil && job.CandidateID.Hex() == b.WorkerID && job.CandidateName != "" {
 			name = firstName(job.CandidateName)
 		}
-		what := fmt.Sprintf("added %d photos", b.Count)
+		key := "photos_many"
 		if b.Count == 1 {
-			what = "added a photo"
+			key = "photos_one"
 		}
 		worker := database.OID(b.WorkerID)
-		s.notify(notification.CreateNotificationRequest{
+		args := map[string]string{"name": name, "count": strconv.Itoa(b.Count), "skill": s.skillLabel(ctx, job.Skill)}
+		s.notifyText(key, args, notification.CreateNotificationRequest{
 			UserID:   job.RecruiterID,
 			ActorID:  &worker,
-			Type:     "instant_job_photos_added",
-			Category: notification.CategoryJobs,
-			Title:    "New photos of your booking",
-			Message:  fmt.Sprintf("%s %s to your %s booking. Tap to see them.", name, what, s.skillLabel(ctx, job.Skill)),
 			Link:     "/instant-milega",
-			Metadata: map[string]interface{}{"job_id": job.ID.Hex(), "screen": "booking_photos", "photo_count": b.Count},
+			Metadata: withImage(map[string]interface{}{"job_id": job.ID.Hex(), "screen": "booking_photos", "photo_count": b.Count}, s.workerPhoto(ctx, worker)),
 		})
 		sent++
 	}

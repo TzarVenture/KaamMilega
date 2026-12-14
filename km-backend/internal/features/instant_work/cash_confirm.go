@@ -2,7 +2,6 @@ package instant_work
 
 import (
 	"context"
-	"fmt"
 
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/common/money"
@@ -36,17 +35,13 @@ func (s *InstantWorkServiceImpl) ConfirmCash(ctx context.Context, candidateID, j
 		return nil, err
 	}
 	if !received {
-		s.notify(notification.CreateNotificationRequest{
-			UserID:   job.RecruiterID,
-			ActorID:  &candidateID,
-			Type:     "instant_job_cash_not_paid",
-			Category: notification.CategoryJobs,
-			Title:    "Cash payment not received",
-			Message: fmt.Sprintf("The worker says they haven't received %s in cash for your %s booking. Please pay them. If you already have, contact support from Help.",
-				money.INR(job.AmountPaise), s.skillLabel(ctx, job.Skill)),
-			Link:     "/instant-milega?mode=hire",
-			Metadata: map[string]interface{}{"job_id": jobID.Hex()},
-		})
+		s.notifyText("cash_not_paid", map[string]string{"amount": money.INR(job.AmountPaise), "skill": s.skillLabel(ctx, job.Skill)},
+			notification.CreateNotificationRequest{
+				UserID:   job.RecruiterID,
+				ActorID:  &candidateID,
+				Link:     "/instant-milega?mode=hire",
+				Metadata: map[string]interface{}{"job_id": jobID.Hex()},
+			})
 	}
 	s.emailBills(job) // a cash booking is billed once the worker says the cash came (bill_email.go)
 	return job, nil

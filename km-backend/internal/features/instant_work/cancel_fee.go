@@ -65,15 +65,12 @@ func (s *InstantWorkServiceImpl) cancelAccepted(ctx context.Context, job *Instan
 
 // notifyNoShowCancel tells the worker the hirer cancelled because they didn't arrive in time
 func (s *InstantWorkServiceImpl) notifyNoShowCancel(ctx context.Context, job *InstantJob) {
+	s.sendLive(job, notification.LiveCancelled, 0, "")
 	if job.CandidateID == nil {
 		return
 	}
-	s.notify(notification.CreateNotificationRequest{
+	s.notifyText("cancelled_late_by_hirer", map[string]string{"skill": s.skillLabel(ctx, job.Skill)}, notification.CreateNotificationRequest{
 		UserID:   *job.CandidateID,
-		Type:     "instant_job_cancelled",
-		Category: notification.CategoryJobs,
-		Title:    "Booking cancelled",
-		Message:  fmt.Sprintf("The hirer cancelled the %s kaam because you didn't arrive in time.", s.skillLabel(ctx, job.Skill)),
 		Link:     "/instant-milega",
 		Metadata: map[string]interface{}{"job_id": job.ID.Hex(), "reason": "no_show"},
 	})
@@ -132,22 +129,21 @@ func (s *InstantWorkServiceImpl) cancelFeeDue(ctx context.Context, job *InstantJ
 
 // notifyCancelled tells the worker on the way that the booking is off, and what they got for it
 func (s *InstantWorkServiceImpl) notifyCancelled(ctx context.Context, job *InstantJob, creditBack bool) {
+	s.sendLive(job, notification.LiveCancelled, 0, "")
 	if job.CandidateID == nil {
 		return
 	}
-	msg := fmt.Sprintf("The hirer cancelled the %s kaam.", s.skillLabel(ctx, job.Skill))
+	key := "cancelled_by_hirer"
+	args := map[string]string{"skill": s.skillLabel(ctx, job.Skill)}
 	if job.AmountPaise > 0 {
-		msg += fmt.Sprintf(" %s is in your wallet earnings.", money.INR(job.AmountPaise))
+		key += "_fee"
+		args["amount"] = money.INR(job.AmountPaise)
 	}
 	if creditBack {
-		msg += " Your pass credit is back."
+		key += "_credit"
 	}
-	s.notify(notification.CreateNotificationRequest{
+	s.notifyText(key, args, notification.CreateNotificationRequest{
 		UserID:   *job.CandidateID,
-		Type:     "instant_job_cancelled",
-		Category: notification.CategoryJobs,
-		Title:    "Booking cancelled",
-		Message:  msg,
 		Link:     "/instant-milega",
 		Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
 	})

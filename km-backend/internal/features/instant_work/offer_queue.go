@@ -86,12 +86,12 @@ func (s *InstantWorkServiceImpl) offerNext(ctx context.Context, jobID primitive.
 	return nil
 }
 
-// offerTitle says when a past customer asked for this worker again
-func offerTitle(job *InstantJob, worker *NearbyCandidateResult) string {
+// offerKey picks the offer's words: a past customer asking for this worker again says so
+func offerKey(job *InstantJob, worker *NearbyCandidateResult) string {
 	if job.PreferredWorkerID != nil && *job.PreferredWorkerID == worker.UserID {
-		return "Your customer wants you again"
+		return "offer_again"
 	}
-	return "New kaam for you"
+	return "offer"
 }
 
 // sendOffer tells the worker the booking is theirs to take for the next 60 seconds
@@ -100,13 +100,11 @@ func (s *InstantWorkServiceImpl) sendOffer(ctx context.Context, job *InstantJob,
 	if job.OfferExpiresAt != nil {
 		deadline = job.OfferExpiresAt.UTC().Format(time.RFC3339)
 	}
-	s.notify(notification.CreateNotificationRequest{
+	args := map[string]string{
+		"skill": s.skillLabel(ctx, job.Skill), "km": fmt.Sprintf("%.1f", worker.DistanceKm), "rate": money.INR(money.ToPaise(job.PayRate)),
+	}
+	s.notifyText(offerKey(job, worker), args, notification.CreateNotificationRequest{
 		UserID:   worker.UserID,
-		Type:     "instant_job_offer",
-		Category: notification.CategoryJobs,
-		Title:    offerTitle(job, worker),
-		Message: fmt.Sprintf("%s, %.1f km away, %s an hour. Accept within 60 seconds.",
-			s.skillLabel(ctx, job.Skill), worker.DistanceKm, money.INR(money.ToPaise(job.PayRate))),
 		Link:     "/instant-milega",
 		Metadata: map[string]interface{}{"job_id": job.ID.Hex(), "skill": job.Skill, "offer_expires_at": deadline},
 	})

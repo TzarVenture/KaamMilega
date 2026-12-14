@@ -137,20 +137,18 @@ func (s *InstantWorkServiceImpl) MarkArrived(ctx context.Context, candidateID, j
 		return nil, err
 	}
 	name, skill := firstName(arrived.CandidateName), s.skillLabel(ctx, arrived.Skill)
-	msg := fmt.Sprintf("%s has arrived for your %s booking. Share the start code at the door.", name, skill)
+	key := "arrived"
 	if fix.Verified {
-		msg = fmt.Sprintf("%s has arrived for your %s booking (location verified). Share the start code at the door.", name, skill)
+		key = "arrived_verified"
 	}
-	s.notify(notification.CreateNotificationRequest{
+	photo := s.workerPhoto(ctx, candidateID)
+	s.notifyText(key, map[string]string{"name": name, "skill": skill}, notification.CreateNotificationRequest{
 		UserID:   arrived.RecruiterID,
 		ActorID:  &candidateID,
-		Type:     "instant_job_arrived",
-		Category: notification.CategoryJobs,
-		Title:    "Worker has arrived",
-		Message:  msg,
 		Link:     "/instant-milega",
-		Metadata: map[string]interface{}{"job_id": jobID.Hex(), "screen": "booking", "location_verified": fix.Verified},
+		Metadata: withImage(map[string]interface{}{"job_id": jobID.Hex(), "screen": "booking", "location_verified": fix.Verified}, photo),
 	})
+	s.sendLive(arrived, notification.LiveArrived, 0, photo)
 	return arrived, nil
 }
 

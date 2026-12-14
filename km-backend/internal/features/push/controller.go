@@ -104,3 +104,50 @@ func fail(c *fiber.Ctx, err error) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Push notification request failed. Please try again."})
 	}
 }
+
+// GetPreferences godoc
+// @Summary Push notification preferences
+// @Description The member's push categories (bookings is always on) and quiet hours (10 pm to 7 am India time, off by default).
+// @Tags push
+// @Produce json
+// @Success 200 {object} PreferencesView
+// @Failure 401 {object} map[string]any
+// @Router /api/settings/push [get]
+func (ctrl *Controller) GetPreferences(c *fiber.Ctx) error {
+	userID, _ := c.Locals("user_id").(string)
+	if userID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
+	}
+	v, err := ctrl.service.GetPreferences(c.UserContext(), userID)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(v)
+}
+
+// UpdatePreferences godoc
+// @Summary Change push notification preferences
+// @Description Changes only the fields sent. Switching every optional category off also turns the old push_notifications setting off (bookings and safety still arrive).
+// @Tags push
+// @Accept json
+// @Produce json
+// @Param request body UpdatePreferencesRequest true "job_alerts, chat, promotions, quiet_hours"
+// @Success 200 {object} PreferencesView
+// @Failure 400 {object} map[string]any
+// @Failure 401 {object} map[string]any
+// @Router /api/settings/push [put]
+func (ctrl *Controller) UpdatePreferences(c *fiber.Ctx) error {
+	userID, _ := c.Locals("user_id").(string)
+	if userID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
+	}
+	var req UpdatePreferencesRequest
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+	v, err := ctrl.service.UpdatePreferences(c.UserContext(), userID, req)
+	if err != nil {
+		return fail(c, err)
+	}
+	return c.JSON(v)
+}
