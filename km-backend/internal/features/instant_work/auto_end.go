@@ -2,7 +2,6 @@ package instant_work
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"time"
 
@@ -32,18 +31,13 @@ func (s *InstantWorkServiceImpl) remindLongKaam(ctx context.Context) error {
 		job := &jobs[i]
 		label := s.skillLabel(ctx, job.Skill)
 		meta := map[string]interface{}{"job_id": job.ID.Hex()}
-		s.notify(notification.CreateNotificationRequest{
-			UserID: job.RecruiterID, Type: "instant_job_still_running", Category: notification.CategoryJobs,
-			Title:   "Is the kaam finished?",
-			Message: fmt.Sprintf("Your %s booking is still running and being billed. Finish it in the app if the work is done.", label),
-			Link:    "/instant-milega?mode=hire", Metadata: meta,
+		args := map[string]string{"skill": label}
+		s.notifyText("still_running_hirer", args, notification.CreateNotificationRequest{
+			UserID: job.RecruiterID, Link: "/instant-milega?mode=hire", Metadata: meta,
 		})
 		if job.CandidateID != nil {
-			s.notify(notification.CreateNotificationRequest{
-				UserID: *job.CandidateID, Type: "instant_job_still_running", Category: notification.CategoryJobs,
-				Title:   "Is the kaam finished?",
-				Message: fmt.Sprintf("Your %s kaam is still running. Enter the end code if the work is done, or it ends on its own in an hour.", label),
-				Link:    "/instant-milega", Metadata: meta,
+			s.notifyText("still_running_worker", args, notification.CreateNotificationRequest{
+				UserID: *job.CandidateID, Link: "/instant-milega", Metadata: meta,
 			})
 		}
 	}
@@ -71,13 +65,10 @@ func (s *InstantWorkServiceImpl) autoEndKaam(ctx context.Context) error {
 		if err := s.repo.MarkAutoEnded(ctx, id); err != nil {
 			log.Printf("instant work: marking %s auto-ended: %v", id.Hex(), err)
 		}
-		s.notify(notification.CreateNotificationRequest{
-			UserID: ended.RecruiterID, Type: "instant_job_auto_ended", Category: notification.CategoryJobs,
-			Title: "We ended your booking",
-			Message: fmt.Sprintf("Your %s booking was still running, so we ended it. You're billed %s, up to the time we reminded you. If this is wrong, contact support from Help.",
-				s.skillLabel(ctx, ended.Skill), money.INR(ended.AmountPaise)),
-			Link: "/instant-milega?mode=hire", Metadata: map[string]interface{}{"job_id": id.Hex()},
-		})
+		s.notifyText("auto_ended", map[string]string{"skill": s.skillLabel(ctx, ended.Skill), "amount": money.INR(ended.AmountPaise)},
+			notification.CreateNotificationRequest{
+				UserID: ended.RecruiterID, Link: "/instant-milega?mode=hire", Metadata: map[string]interface{}{"job_id": id.Hex()},
+			})
 	}
 	return nil
 }

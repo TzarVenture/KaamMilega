@@ -72,16 +72,15 @@ func (s *InstantWorkServiceImpl) WithdrawJob(ctx context.Context, candidateID, j
 	if err := s.offerNext(ctx, jobID); err != nil {
 		log.Printf("instant work: offering %s after a worker cancel: %v", jobID.Hex(), err)
 	}
-	s.notify(notification.CreateNotificationRequest{
+	s.notifyText("worker_cancelled", map[string]string{"skill": s.skillLabel(ctx, back.Skill)}, notification.CreateNotificationRequest{
 		UserID:   back.RecruiterID,
 		ActorID:  &candidateID,
-		Type:     "instant_job_worker_cancelled",
-		Category: notification.CategoryJobs,
-		Title:    "Finding you another worker",
-		Message:  fmt.Sprintf("The worker can't come for your %s booking. We're finding you another worker.", s.skillLabel(ctx, back.Skill)),
 		Link:     "/instant-milega?mode=hire",
 		Metadata: map[string]interface{}{"job_id": jobID.Hex()},
 	})
+	searching := *back
+	searching.CandidateName = ""
+	s.sendLive(&searching, notification.LiveSearching, 0, "")
 	return back, nil
 }
 
@@ -98,25 +97,18 @@ func (s *InstantWorkServiceImpl) cancelNoShows(ctx context.Context) error {
 			if err := s.repo.CountWorkerMiss(ctx, *job.CandidateID, "no_shows"); err != nil {
 				log.Printf("instant work: counting no-show on %s: %v", job.ID.Hex(), err)
 			}
-			s.notify(notification.CreateNotificationRequest{
+			s.notifyText("cancelled_late", map[string]string{"skill": label}, notification.CreateNotificationRequest{
 				UserID:   *job.CandidateID,
-				Type:     "instant_job_cancelled",
-				Category: notification.CategoryJobs,
-				Title:    "Booking cancelled",
-				Message:  fmt.Sprintf("The %s kaam was cancelled because you didn't arrive in time.", label),
 				Link:     "/instant-milega",
 				Metadata: map[string]interface{}{"job_id": job.ID.Hex(), "reason": "no_show"},
 			})
 		}
-		s.notify(notification.CreateNotificationRequest{
+		s.notifyText("no_show_hirer", map[string]string{"skill": label}, notification.CreateNotificationRequest{
 			UserID:   job.RecruiterID,
-			Type:     "instant_job_no_show",
-			Category: notification.CategoryJobs,
-			Title:    "Worker didn't come",
-			Message:  fmt.Sprintf("The worker didn't arrive for your %s booking, so we cancelled it. You pay nothing. Book again to find another worker.", label),
 			Link:     "/instant-milega?mode=hire",
 			Metadata: map[string]interface{}{"job_id": job.ID.Hex()},
 		})
+		s.sendLive(job, notification.LiveCancelled, 0, "")
 	}
 	return nil
 }
@@ -129,7 +121,7 @@ func (s *InstantWorkServiceImpl) cancelNoShows(ctx context.Context) error {
 // fresh search for it. Only one of this and a start or hirer cancel can win.
 func (r *InstantWorkRepositoryImpl) ReturnJobToSearch(ctx context.Context, jobID, candidateID primitive.ObjectID) (*InstantJob, error) {
 	return r.moveJob(ctx, `status = ?, candidate_id = NULL, candidate_name = NULL, candidate_mobile = NULL,
-		matched_at = NULL, start_code = NULL, arrived_at = NULL, arrival_lat = NULL, arrival_lng = NULL, arrival_accuracy_m = NULL, arrival_distance_m = NULL, location_verified = false,
+		matched_at = NULL, start_code = NULL, arrived_at = NULL, arriving_alerted_at = NULL, arrival_lat = NULL, arrival_lng = NULL, arrival_accuracy_m = NULL, arrival_distance_m = NULL, location_verified = false,
 		offer_mode = ?, offered_to = NULL, offer_expires_at = NULL,
 		expires_at = greatest(coalesce(scheduled_at, now()), now() + ?::interval), updated_at = now()`,
 		`id = ? AND candidate_id = ? AND status = ?`, ErrJobWrongState,

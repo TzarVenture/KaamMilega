@@ -20,6 +20,7 @@ import (
 // messenger is the part of the FCM client the service uses (an interface so tests can fake it)
 type messenger interface {
 	SendEachForMulticast(ctx context.Context, m *messaging.MulticastMessage) (*messaging.BatchResponse, error)
+	Send(ctx context.Context, m *messaging.Message) (string, error)
 }
 
 // userLookup is satisfied by user.UserRepository
@@ -33,7 +34,10 @@ type Service struct {
 	fcm         messenger // nil when Firebase credentials are not configured
 	frontendURL string
 	offerRing   bool // ENABLE_INSTANT_OFFER_RING: offers data-only on Android (see buildMessage)
+	liveAndroid bool // ENABLE_INSTANT_LIVE_UPDATES: data-only tracker updates to hirers' Android phones (live.go)
 	now         func() time.Time
+
+	live     liveThrottle // live tracker: ETA-only updates once a minute per booking
 
 	testMu   sync.Mutex
 	lastTest map[string]time.Time
@@ -45,6 +49,7 @@ func NewService(repo Repository, users user.UserRepository, cfg *config.Config) 
 		users:       users,
 		frontendURL: strings.TrimRight(cfg.FrontendURL, "/"),
 		offerRing:   cfg.InstantOfferRingEnabled,
+		liveAndroid: cfg.InstantLiveEnabled,
 		now:         time.Now,
 	}
 	client, err := newFCMClient(cfg)
@@ -150,7 +155,7 @@ func (s *Service) SendTest(ctx context.Context, userID string) (*TestResult, err
 		Message:  "This is a test from KaamMilega. You’ll get alerts like this for messages and application updates.",
 		Link:     "/settings?tab=notifications",
 	}
-	resp, err := s.fcm.SendEachForMulticast(ctx, s.buildMessage(n, list))
+	resp, err := s.fcm.SendEachForMulticast(ctx, s.buildMessage(n, list, u.Settings.Language))
 	if err != nil {
 		return nil, err
 	}
@@ -204,8 +209,16 @@ func (s *Service) deliver(ctx context.Context, n *notification.Notification) err
 	if err != nil || u == nil {
 		return nil // user gone: nothing to deliver
 	}
-	// Only active accounts that switched push on (Settings → Notifications)
-	if !user.IsActiveAccount(u.AccountStatus) || !u.Settings.PushNotifications {
+	if !user.IsActiveAccount(u.AccountStatus) {
+		return nil
+	}
+	// The member's push categories and quiet hours (bookings and safety always go out)
+	prefs, err := s.repo.GetPrefs(ctx, u.ID)
+	if err != nil {
+		log.Printf("[push] preferences of %s: %v", u.ID.Hex(), err)
+		prefs = nil
+	}
+	if !allowPush(n.Type, u.Settings.PushNotifications, prefs, s.now()) {
 		return nil
 	}
 	tokens, err := s.repo.ForSession(ctx, u.ID, u.SessionVersion)
@@ -217,7 +230,7 @@ func (s *Service) deliver(ctx context.Context, n *notification.Notification) err
 		list[i] = t.Token
 	}
 
-	resp, err := s.fcm.SendEachForMulticast(ctx, s.buildMessage(n, list))
+	resp, err := s.fcm.SendEachForMulticast(ctx, s.buildMessage(n, list, u.Settings.Language))
 	if err != nil {
 		return err
 	}
@@ -253,8 +266,44 @@ const (
 	maxInstantDataValue = 64
 )
 
-// instantDataKeys are the metadata fields copied into an Instant push's data. screen says which page tapping opens (booking, booking_photos)
-var instantDataKeys = []string{"job_id", "offer_expires_at", "screen"}
+const (
+	instantGroupPrefix = "instant_group_"
+	maxImageURL        = 1024
+)
+
+// instantDataKeys are the metadata fields copied into an Instant push's data. screen says which
+// page tapping opens (the table's screen when the booking code didn't set one)
+var instantDataKeys = []string{"job_id", "group_id", "offer_expires_at", "screen"}
+
+// isUrgentInstant: booking pushes (not pass or other Instant pushes) are sent high priority
+func isUrgentInstant(typ string) bool {
+	return strings.HasPrefix(typ, instantTypePrefix) || strings.HasPrefix(typ, instantGroupPrefix)
+}
+
+// pushImage is the metadata image when it is a public https link
+func pushImage(n *notification.Notification) string {
+	img, _ := n.Metadata["image"].(string)
+	if !strings.HasPrefix(img, "https://") || len(img) > maxImageURL || strings.ContainsAny(img, " \r\n\t") {
+		return ""
+	}
+	return img
+}
+
+// bookingTag is the notification a booking push replaces on the phone: one per booking, the offer
+// its own, and anything without a booking stands alone ("" then)
+func bookingTag(kind int, data map[string]string) string {
+	switch {
+	case kind == notification.TagOffer && data["job_id"] != "":
+		return "km-offer-" + data["job_id"]
+	case kind == notification.TagBooking && data["screen"] == "group" && data["group_id"] != "":
+		return "km-group-" + data["group_id"] // a group push replaces the group's earlier one
+	case kind == notification.TagBooking && data["job_id"] != "":
+		return "km-job-" + data["job_id"]
+	case kind == notification.TagBooking && data["group_id"] != "":
+		return "km-group-" + data["group_id"]
+	}
+	return ""
+}
 
 // offerTTL is how long FCM may keep trying to deliver an offer: until its deadline, never longer
 // than maxOfferTTL, and 0 ("now or never") once the deadline has passed.
@@ -270,8 +319,9 @@ func offerTTL(deadline string, now time.Time) time.Duration {
 	return min(d, maxOfferTTL)
 }
 
-// buildMessage turns an in-app notification into one FCM message for all of the user's devices.
-func (s *Service) buildMessage(n *notification.Notification, tokens []string) *messaging.MulticastMessage {
+// buildMessage turns an in-app notification into one FCM message for all of the user's devices,
+// worded in lang when it is an Instant push from the message table.
+func (s *Service) buildMessage(n *notification.Notification, tokens []string, lang string) *messaging.MulticastMessage {
 	title := strings.TrimSpace(n.Title)
 	if title == "" {
 		title = strings.TrimSpace(n.ActorName)
@@ -279,8 +329,16 @@ func (s *Service) buildMessage(n *notification.Notification, tokens []string) *m
 	if title == "" {
 		title = "KaamMilega"
 	}
+	body := strings.TrimSpace(n.Message)
+	msgKey, _ := n.Metadata["msg"].(string)
+	spec, hasSpec := notification.LookupInstant(msgKey)
+	if hasSpec {
+		if t, b, ok := notification.RenderInstant(msgKey, lang, notification.InstantArgs(n.Metadata)); ok {
+			title, body = t, b
+		}
+	}
 	title = truncate(title, maxTitle)
-	body := truncate(strings.TrimSpace(n.Message), maxBody)
+	body = truncate(body, maxBody)
 	path := safePath(n)
 
 	isChat := n.Type == notification.TypeChatMessage
@@ -300,16 +358,46 @@ func (s *Service) buildMessage(n *notification.Notification, tokens []string) *m
 		"category":        n.Category,
 		"link":            path,
 	}
-	isInstant := strings.HasPrefix(n.Type, instantTypePrefix)
+	isInstant := isUrgentInstant(n.Type)
 	isOffer := n.Type == instantOfferType
-	if isInstant {
-		urgency, priority = "high", "high"
+	if isInstant || hasSpec {
 		for _, k := range instantDataKeys {
 			if v, ok := n.Metadata[k].(string); ok && v != "" && len(v) <= maxInstantDataValue {
 				data[k] = v
 			}
 		}
 	}
+	if isInstant {
+		urgency, priority = "high", "high"
+	}
+	tagKind := notification.TagOwn
+	if hasSpec {
+		tagKind = spec.Tag
+		data["msg"] = msgKey
+		if data["screen"] == "" && spec.Screen != "" {
+			data["screen"] = spec.Screen
+		}
+		if spec.Action != "" {
+			data["action_category"] = spec.Action
+		}
+		// The worker's first name: the app draws its first letter when there is no photo
+		if name := notification.InstantArgs(n.Metadata)["name"]; name != "" && len(name) <= maxInstantDataValue {
+			data["name"] = name
+		}
+	} else if isOffer {
+		tagKind = notification.TagOffer
+	} else if isInstant {
+		tagKind = notification.TagBooking
+	}
+	collapse := bookingTag(tagKind, data)
+	if collapse != "" {
+		tag = collapse
+	}
+	image := pushImage(n)
+	if image != "" {
+		data["image"] = image
+	}
+	timeSensitive := isOffer || (hasSpec && spec.TimeSensitive)
 	if isOffer {
 		ttl = offerTTL(data["offer_expires_at"], s.now())
 		// The app draws the offer itself on Android (see below), so it needs the words too
@@ -353,15 +441,34 @@ func (s *Service) buildMessage(n *notification.Notification, tokens []string) *m
 		},
 	}
 
-	if isOffer {
-		// iOS: an alert marked time-sensitive, which shows through Focus modes. It stops trying
-		// once the offer has ended (Android and the web stop through the TTL above).
-		msg.APNS.Headers = map[string]string{
-			"apns-priority":   "10",
-			"apns-push-type":  "alert",
-			"apns-expiration": strconv.FormatInt(s.now().Add(ttl).Unix(), 10),
+	if isInstant || hasSpec {
+		msg.APNS.Headers = map[string]string{"apns-push-type": "alert"}
+		if isInstant {
+			msg.APNS.Headers["apns-priority"] = "10"
 		}
+		// iOS replaces the booking's earlier alert instead of stacking a new one
+		if collapse != "" {
+			msg.APNS.Headers["apns-collapse-id"] = collapse
+		}
+	}
+	if isOffer {
+		// It stops trying once the offer has ended (Android and the web stop through the TTL above)
+		msg.APNS.Headers["apns-expiration"] = strconv.FormatInt(s.now().Add(ttl).Unix(), 10)
+	}
+	if timeSensitive {
+		// iOS: shows through Focus modes. Aps.CustomData is written inside the aps dictionary,
+		// which is where Apple reads interruption-level.
 		msg.APNS.Payload.Aps.CustomData = map[string]interface{}{"interruption-level": "time-sensitive"}
+	}
+	if hasSpec && spec.Action != "" {
+		msg.APNS.Payload.Aps.Category = spec.Action
+		msg.Android.Notification.ClickAction = spec.Action
+	}
+	if image != "" {
+		msg.Android.Notification.ImageURL = image
+		msg.Webpush.Notification.Image = image
+		msg.APNS.FCMOptions = &messaging.APNSFCMOptions{ImageURL: image}
+		msg.APNS.Payload.Aps.MutableContent = true
 	}
 	switch {
 	case isOffer && s.offerRing:

@@ -30,6 +30,8 @@ type InstantWorkRepository interface {
 	SetWorkerAvailability(ctx context.Context, worker *InstantWorker, updateLocation bool) (*InstantWorker, error)
 	GetWorkerByUserID(ctx context.Context, userID primitive.ObjectID) (*InstantWorker, error)
 	UpdateWorkerPing(ctx context.Context, userID primitive.ObjectID, location GeoJSONPoint) error
+	// ClaimArrivingAlert is true only the first time for a booking on its way (push_flow.go)
+	ClaimArrivingAlert(ctx context.Context, jobID primitive.ObjectID) (bool, error)
 	SetWorkerFreeNow(ctx context.Context, userID primitive.ObjectID, free bool) error
 	IncrementWorkerGigs(ctx context.Context, userID primitive.ObjectID) error
 	FindNearbyWorkers(ctx context.Context, lng, lat float64, radiusMeters float64, skill string, limit int) ([]NearbyCandidateResult, error)

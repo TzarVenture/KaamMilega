@@ -115,20 +115,18 @@ func (s *InstantWorkServiceImpl) RefundPass(ctx context.Context, userID primitiv
 	if summary, err := s.walletService.GetWalletSummary(ctx, userID.Hex()); err == nil {
 		resp.WalletSummary = summary
 	}
-	go s.notifyPassRefunded(userID, resp.Message)
+	refundKey := "pass_refunded_wallet"
+	if online {
+		refundKey = "pass_refunded_bank"
+	}
+	go s.notifyPassRefunded(userID, refundKey, money.INR(money.ToPaise(resp.AmountINR)))
 	return resp, nil
 }
 
-func (s *InstantWorkServiceImpl) notifyPassRefunded(userID primitive.ObjectID, message string) {
+func (s *InstantWorkServiceImpl) notifyPassRefunded(userID primitive.ObjectID, key, amount string) {
 	if s.notifService == nil {
 		return
 	}
-	_, _ = s.notifService.CreateNotification(context.Background(), notification.CreateNotificationRequest{
-		UserID:   userID,
-		Type:     "instant_pass_refunded",
-		Category: notification.CategorySystem,
-		Title:    "InstantPass refunded",
-		Message:  message,
-		Link:     "/wallet",
-	})
+	_, _ = s.notifService.CreateNotification(context.Background(), notification.InstantRequest(key, map[string]string{"amount": amount},
+		notification.CreateNotificationRequest{UserID: userID, Category: notification.CategorySystem, Link: "/wallet"}))
 }
