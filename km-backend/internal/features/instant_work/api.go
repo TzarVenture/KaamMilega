@@ -34,6 +34,8 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 
 	// One booking by its id, for the hirer or the worker on it
 	group.Get("/jobs/:id", api.controller.GetJob)
+	// Its bill as a PDF, once finished and paid
+	group.Get("/jobs/:id/receipt", api.controller.DownloadReceipt)
 
 	// Safety (G13): SOS during a live booking, and reporting a problem with a booking
 	group.Post("/jobs/:id/sos", api.controller.SendSOS)

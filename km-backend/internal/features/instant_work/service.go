@@ -80,6 +80,7 @@ type InstantWorkService interface {
 	RecruiterHistory(ctx context.Context, recruiterID primitive.ObjectID, before *primitive.ObjectID, limit int) (*HistoryPage, error)
 	CandidateHistory(ctx context.Context, candidateID primitive.ObjectID, before *primitive.ObjectID, limit int) (*HistoryPage, error)
 	GetJob(ctx context.Context, userID, jobID primitive.ObjectID) (*InstantJob, error)
+	BookingReceipt(ctx context.Context, userID, jobID primitive.ObjectID) (*ReceiptFile, error)
 	CompleteSpotJob(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID, code string) (*InstantJob, error)
 	StartGig(ctx context.Context, candidateID, jobID primitive.ObjectID, code string) (*InstantJob, error)
 	MarkArrived(ctx context.Context, candidateID, jobID primitive.ObjectID) (*InstantJob, error)
