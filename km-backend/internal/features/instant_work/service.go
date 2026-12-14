@@ -19,6 +19,7 @@ import (
 	"km-backend/internal/features/promo"
 	"km-backend/internal/features/user"
 	"km-backend/internal/features/wallet"
+	"km-backend/internal/storage"
 	"km-backend/internal/maps"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -83,7 +84,7 @@ type InstantWorkService interface {
 	BookingReceipt(ctx context.Context, userID, jobID primitive.ObjectID) (*ReceiptFile, error)
 	CompleteSpotJob(ctx context.Context, candidateID primitive.ObjectID, jobID primitive.ObjectID, code string) (*InstantJob, error)
 	StartGig(ctx context.Context, candidateID, jobID primitive.ObjectID, code string) (*InstantJob, error)
-	MarkArrived(ctx context.Context, candidateID, jobID primitive.ObjectID) (*InstantJob, error)
+	MarkArrived(ctx context.Context, candidateID, jobID primitive.ObjectID, gps *ArrivalGPS) (*InstantJob, error)
 	ConfirmCash(ctx context.Context, candidateID, jobID primitive.ObjectID, received bool) (*InstantJob, error)
 	WithdrawJob(ctx context.Context, candidateID, jobID primitive.ObjectID) (*InstantJob, error)
 	FinishSpotJob(ctx context.Context, recruiterID, jobID primitive.ObjectID) (*InstantJob, error)
@@ -101,6 +102,14 @@ type InstantWorkService interface {
 	// Bookings for several workers (group.go)
 	GetGroup(ctx context.Context, recruiterID, groupID primitive.ObjectID) (*BookingGroup, error)
 	CancelGroup(ctx context.Context, recruiterID, groupID primitive.ObjectID) (*BookingGroup, error)
+	// Proof of work: photos at the address and the booking timeline (photos.go, timeline.go)
+	AddJobPhoto(ctx context.Context, workerID, jobID primitive.ObjectID, in PhotoUpload) (*JobPhoto, error)
+	ListJobPhotos(ctx context.Context, userID, jobID primitive.ObjectID) ([]JobPhoto, error)
+	DeleteJobPhoto(ctx context.Context, workerID, jobID, photoID primitive.ObjectID) error
+	SendPhotoPushes(ctx context.Context) (int, error)
+	SweepOldPhotos(ctx context.Context) (int, error)
+	JobTimeline(ctx context.Context, userID, jobID primitive.ObjectID) ([]TimelineEvent, error)
+	GroupTimeline(ctx context.Context, recruiterID, groupID primitive.ObjectID) ([]TimelineEvent, error)
 }
 
 type InstantWorkServiceImpl struct {
@@ -117,6 +126,7 @@ type InstantWorkServiceImpl struct {
 	radarEtas     radarEtas
 	cards         ttlCache[cardKey, *WorkerProfile] // worker card per job, workerCardTTL
 	mailer        supportMailer                     // SOS and booking-report emails to support (safety.go)
+	store         storage.Storage                   // booking photos, private bucket (photos.go)
 }
 
 func NewInstantWorkService(
@@ -130,6 +140,7 @@ func NewInstantWorkService(
 	promoService promo.Service,
 	mapsService maps.Service,
 	mailer notification.Mailer,
+	store storage.Storage,
 ) InstantWorkService {
 	s := &InstantWorkServiceImpl{
 		repo:          repo,
@@ -142,6 +153,7 @@ func NewInstantWorkService(
 		promo:         promoService,
 		maps:          mapsService,
 		mailer:        mailer,
+		store:         store,
 	}
 	promoService.RegisterPricer(payment.PurposeInstantPass, func(context.Context, string, string) (int64, error) {
 		return PassPricePaise, nil

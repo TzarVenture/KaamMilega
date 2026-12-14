@@ -128,6 +128,8 @@ type InstantJob struct {
 	EndCode       string     `bson:"-" json:"-"`
 	Codes         *JobCodes  `bson:"-" json:"codes,omitempty"`      // hirer's active job only
 	ArrivedAt     *time.Time `bson:"-" json:"arrived_at,omitempty"` // worker tapped "I've arrived" (G11)
+	Arrival       *ArrivalInfo `bson:"-" json:"arrival,omitempty"`     // where and when the worker arrived, and whether GPS confirmed it (C01)
+	PhotoCount    *int         `bson:"-" json:"photo_count,omitempty"` // hirer only: photos the worker added at the address (C02)
 	StartedAt     *time.Time `bson:"-" json:"started_at,omitempty"`
 	EndedAt       *time.Time `bson:"-" json:"ended_at,omitempty"`
 	BilledMinutes int        `bson:"-" json:"billed_minutes,omitempty"`

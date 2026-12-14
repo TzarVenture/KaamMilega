@@ -49,6 +49,13 @@ func parseUserID(c *fiber.Ctx) (primitive.ObjectID, error) {
 func fail(c *fiber.Ctx, err error) error {
 	status := fiber.StatusInternalServerError
 	switch {
+	case errors.Is(err, ErrTooFar):
+		body := apperr.Body(err)
+		var far *TooFarError
+		if errors.As(err, &far) {
+			body["distance_m"] = math.Round(far.DistanceM)
+		}
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(body)
 	case errors.Is(err, ErrPassRequired), errors.Is(err, ErrPassQuotaExhausted):
 		return c.Status(fiber.StatusPaymentRequired).JSON(fiber.Map{
 			"error":         err.Error(),
@@ -635,7 +642,15 @@ func (ctrl *InstantWorkController) MarkArrived(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
-	job, err := ctrl.service.MarkArrived(c.Context(), candidateID, jobID)
+	var gps ArrivalGPS
+	if len(c.Body()) > 0 {
+		// A body old apps send without a position (or without a JSON content type) is an arrival
+		// without GPS, never an error: those apps must keep working
+		if err := c.BodyParser(&gps); err != nil {
+			gps = ArrivalGPS{}
+		}
+	}
+	job, err := ctrl.service.MarkArrived(c.Context(), candidateID, jobID, &gps)
 	if err != nil {
 		return fail(c, err)
 	}
