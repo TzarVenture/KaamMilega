@@ -22,6 +22,9 @@ import (
 // arrivalRadiusM is how close to the booking's pin the worker must be, for the arrival and for photos
 const arrivalRadiusM = 200.0
 
+// maxVerifiedAccuracyM: a GPS fix the phone says is rougher than this doesn't verify the arrival
+const maxVerifiedAccuracyM = 100.0
+
 // ErrTooFar is the code behind every TooFarError, for errors.Is
 var ErrTooFar = apperr.New("INSTANT_TOO_FAR", "you're too far from the booking's address")
 
@@ -119,7 +122,9 @@ func (s *InstantWorkServiceImpl) MarkArrived(ctx context.Context, candidateID, j
 		if d > arrivalRadiusM {
 			return nil, &TooFarError{DistanceM: d}
 		}
-		fix = arrivalFix{Lat: gps.Lat, Lng: gps.Lng, AccuracyM: gps.AccuracyM, DistanceM: &d, Verified: true}
+		// A rough fix (the phone says it could be more than 100 m off) is taken but not counted as proof
+		verified := gps.AccuracyM == nil || *gps.AccuracyM <= maxVerifiedAccuracyM
+		fix = arrivalFix{Lat: gps.Lat, Lng: gps.Lng, AccuracyM: gps.AccuracyM, DistanceM: &d, Verified: verified}
 	}
 	arrived, err := s.repo.MarkJobArrived(ctx, jobID, candidateID, fix)
 	if err != nil {

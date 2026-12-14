@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg" // registers the decoders image.DecodeConfig uses
+	_ "image/png"
 	"io"
 	"log"
 	"net/http"
@@ -32,6 +35,7 @@ const (
 	photoKeepFor      = 90 * 24 * time.Hour
 	photoSweepBatch   = 50
 	photoSweepEvery   = 10 * time.Minute // how often the background worker deletes a batch of old photos
+	photoSweepBudget  = 20 * time.Second  // one sweep stops after this, inside the worker's 30-second run
 	photoClockSkew    = 5 * time.Minute // phones whose clock runs a little fast
 )
 
@@ -126,7 +130,10 @@ func readPhoto(r io.Reader) ([]byte, string, error) {
 	}
 	switch ct := http.DetectContentType(data); ct {
 	case "image/jpeg", "image/png":
-		return data, ct, nil
+		// The bytes must also decode as that image, not just start like one
+		if _, format, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && (format == "jpeg" || format == "png") {
+			return data, ct, nil
+		}
 	}
 	return nil, "", ErrPhotoType
 }
@@ -333,12 +340,27 @@ func (s *InstantWorkServiceImpl) SendPhotoPushes(ctx context.Context) (int, erro
 	return sent, nil
 }
 
-// SweepOldPhotos deletes up to a batch of photos older than 90 days, the file first and then the
-// row. A file that can't be deleted keeps its row, so the next sweep tries again.
+// SweepOldPhotos deletes photos older than 90 days, a batch at a time until none are left or
+// photoSweepBudget runs out, the file first and then the row. A file that can't be deleted keeps
+// its row, so the next sweep tries again.
 func (s *InstantWorkServiceImpl) SweepOldPhotos(ctx context.Context) (int, error) {
 	if s.store == nil {
 		return 0, nil
 	}
+	total, start := 0, time.Now()
+	for time.Since(start) < photoSweepBudget {
+		n, err := s.sweepPhotoBatch(ctx)
+		total += n
+		// A short batch (or one with files that wouldn't delete) means nothing more to do now
+		if err != nil || n < photoSweepBatch {
+			return total, err
+		}
+	}
+	return total, nil
+}
+
+// sweepPhotoBatch deletes one batch of old photos and says how many went
+func (s *InstantWorkServiceImpl) sweepPhotoBatch(ctx context.Context) (int, error) {
 	old, err := s.repo.PhotosOlderThan(ctx, photoKeepFor, photoSweepBatch)
 	if err != nil {
 		return 0, err
@@ -362,7 +384,7 @@ func (s *InstantWorkServiceImpl) SweepOldPhotos(ctx context.Context) (int, error
 
 // addPhotoCount puts the number of photos on the hirer's view of a booking
 func (s *InstantWorkServiceImpl) addPhotoCount(ctx context.Context, job *InstantJob) {
-	if job == nil || (job.CandidateID == nil && job.ArrivedAt == nil) {
+	if job == nil || job.Status == JobStatusScheduled {
 		return
 	}
 	n, err := s.repo.CountJobPhotos(ctx, job.ID)

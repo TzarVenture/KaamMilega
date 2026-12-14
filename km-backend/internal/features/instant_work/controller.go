@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"km-backend/internal/common/apperr"
@@ -644,9 +645,12 @@ func (ctrl *InstantWorkController) MarkArrived(c *fiber.Ctx) error {
 	}
 	var gps ArrivalGPS
 	if len(c.Body()) > 0 {
-		// A body old apps send without a position (or without a JSON content type) is an arrival
-		// without GPS, never an error: those apps must keep working
+		// A body without a JSON content type (old apps) is an arrival without GPS, never an error:
+		// those apps must keep working. JSON that doesn't parse is the app's mistake: say so.
 		if err := c.BodyParser(&gps); err != nil {
+			if strings.Contains(strings.ToLower(c.Get(fiber.HeaderContentType)), "json") {
+				return fail(c, ErrInvalidLocation)
+			}
 			gps = ArrivalGPS{}
 		}
 	}

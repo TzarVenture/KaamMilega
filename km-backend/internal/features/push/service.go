@@ -253,8 +253,8 @@ const (
 	maxInstantDataValue = 64
 )
 
-// instantDataKeys are the metadata fields copied into an Instant push's data
-var instantDataKeys = []string{"job_id", "offer_expires_at"}
+// instantDataKeys are the metadata fields copied into an Instant push's data. screen says which page tapping opens (booking, booking_photos)
+var instantDataKeys = []string{"job_id", "offer_expires_at", "screen"}
 
 // offerTTL is how long FCM may keep trying to deliver an offer: until its deadline, never longer
 // than maxOfferTTL, and 0 ("now or never") once the deadline has passed.

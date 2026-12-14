@@ -76,6 +76,15 @@ func TestArrivedRouteGPS(t *testing.T) {
 		t.Fatalf("old app with {}: %d %+v", resp.StatusCode, svc.gps)
 	}
 
+	// A new app sending numbers as text gets told, instead of a silent unverified arrival
+	svc = &proofFakeService{}
+	req = httptest.NewRequest("PUT", path, strings.NewReader(`{"lat": "19.07", "lng": "72.87"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, _ = proofApp(svc).Test(req)
+	if body := decode(t, resp.Body); resp.StatusCode != 400 || body["code"] != "INSTANT_LOCATION_INVALID" || svc.gps != nil {
+		t.Fatalf("lat as text: %d %v", resp.StatusCode, body)
+	}
+
 	svc = &proofFakeService{err: &TooFarError{DistanceM: 849.6}}
 	req = httptest.NewRequest("PUT", path, strings.NewReader(`{"lat": 19.078, "lng": 72.87}`))
 	req.Header.Set("Content-Type", "application/json")

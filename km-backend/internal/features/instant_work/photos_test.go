@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"strings"
 	"sync"
@@ -55,8 +58,8 @@ func (m *memStore) count() int {
 }
 
 var (
-	jpegBytes = append([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}, make([]byte, 600)...)
-	pngBytes  = append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), make([]byte, 600)...)
+	jpegBytes = encodedImage(jpeg.Encode)
+	pngBytes  = encodedImage(func(w io.Writer, m image.Image, _ *jpeg.Options) error { return png.Encode(w, m) })
 )
 
 // photo is an upload taken at (lat, lng) just now
@@ -358,4 +361,55 @@ func TestOldPhotosSweptAfterNinetyDays(t *testing.T) {
 	if n, _ := e.svc.SweepOldPhotos(e.ctx); n != 0 {
 		t.Fatalf("second sweep: %d", n)
 	}
+}
+
+// A file that only starts like a JPEG isn't a photo
+func TestPhotoMustBeARealImage(t *testing.T) {
+	e := setup(t)
+	job, worker, store := e.arrivedJob(t)
+	fake := append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, []byte("<html><script>alert(1)</script></html>")...)
+	if _, err := e.svc.AddJobPhoto(e.ctx, worker, job.ID, photo(fake, 19.07, 72.87)); !errors.Is(err, ErrPhotoType) {
+		t.Fatalf("polyglot: %v", err)
+	}
+	if store.count() != 0 {
+		t.Fatal("stored")
+	}
+}
+
+// The hirer still sees how many photos there are after the worker who took them backs out
+func TestPhotoCountAfterWorkerWithdraws(t *testing.T) {
+	e := setup(t)
+	job, worker, _ := e.arrivedJob(t)
+	if _, err := e.svc.AddJobPhoto(e.ctx, worker, job.ID, photo(jpegBytes, 19.07, 72.87)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.WithdrawJob(e.ctx, worker, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	hired, err := e.svc.GetJob(e.ctx, job.RecruiterID, job.ID)
+	if err != nil || hired.PhotoCount == nil || *hired.PhotoCount != 1 {
+		t.Fatalf("photo_count: %v %v", err, hired.PhotoCount)
+	}
+}
+
+// One sweep clears more than one batch when many photos are due
+func TestSweepClearsSeveralBatches(t *testing.T) {
+	e := setup(t)
+	job, worker, _ := e.arrivedJob(t)
+	e.exec(t, `INSERT INTO instant_job_photos (id, job_id, worker_id, storage_key, content_type, size_bytes, lat, lng, distance_m, taken_at, created_at)
+		SELECT substr(md5(random()::text), 1, 24), ?, ?, 'k' || g, 'image/jpeg', 10, 19.07, 72.87, 0, now(), now() - interval '100 days'
+		FROM generate_series(1, 120) g`, job.ID.Hex(), worker.Hex())
+	if n, err := e.svc.SweepOldPhotos(e.ctx); err != nil || n != 120 {
+		t.Fatalf("swept %d: %v", n, err)
+	}
+}
+
+// encodedImage is a small real image in the format enc writes
+func encodedImage(enc func(io.Writer, image.Image, *jpeg.Options) error) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	var buf bytes.Buffer
+	if err := enc(&buf, img, nil); err != nil {
+		panic(err)
+	}
+	return buf.Bytes()
 }

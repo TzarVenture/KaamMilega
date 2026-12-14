@@ -152,3 +152,20 @@ func TestArrivalClearedWhenWorkerWithdraws(t *testing.T) {
 		t.Fatalf("after withdraw: %v %+v", j.ArrivedAt, j.Arrival)
 	}
 }
+
+// A rough GPS fix (accuracy over 100 m) can't prove where the worker is: the arrival is taken but
+// not shown as verified
+func TestRoughGPSArrivalIsUnverified(t *testing.T) {
+	e := setup(t)
+	job, worker := e.acceptedJob(t)
+	acc := 1500.0
+	gps := at(19.0705, 72.87)
+	gps.AccuracyM = &acc
+	arrived, err := e.svc.MarkArrived(e.ctx, worker, job.ID, gps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := arrived.Arrival; a == nil || a.Verified || a.DistanceM == nil || a.AccuracyM == nil || *a.AccuracyM != 1500 {
+		t.Fatalf("arrival: %+v", a)
+	}
+}

@@ -14,7 +14,9 @@ ALTER TABLE app.instant_jobs
 -- storage_key; people only get short-lived links. Deleted after 90 days.
 CREATE TABLE app.instant_job_photos (
     id          app.object_id    PRIMARY KEY,
-    job_id      app.object_id    NOT NULL REFERENCES app.instant_jobs (id) ON DELETE CASCADE,
+    -- RESTRICT: a booking with photos can only be deleted once its photos (and their files) are
+    -- gone, so a cleanup can never leave files in the bucket with no row pointing at them
+    job_id      app.object_id    NOT NULL REFERENCES app.instant_jobs (id) ON DELETE RESTRICT,
     worker_id   app.object_id    NOT NULL,
     storage_key text             NOT NULL,
     content_type text            NOT NULL CHECK (content_type IN ('image/jpeg', 'image/png')),
