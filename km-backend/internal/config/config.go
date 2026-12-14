@@ -65,6 +65,8 @@ type Config struct {
 	SMTPPassword          string
 	SMTPFromEmail         string
 	SMTPFromName          string
+	SupportAlertEmail     string // SOS and booking-report alerts go here; empty = no email
+	SupportPhone          string // shown with 112 on an SOS; empty = only 112
 	RazorpayKeyID         string
 	RazorpayKeySecret     string
 	RazorpayWebhookSecret string
@@ -123,6 +125,8 @@ func LoadConfig() (*Config, error) {
 		SMTPPassword:            getEnv("SMTP_PASSWORD", getEnv("SMTP_PASS", "")),
 		SMTPFromEmail:           getEnv("SMTP_FROM_EMAIL", "no-reply@kaammilega.com"),
 		SMTPFromName:            getEnv("SMTP_FROM_NAME", "KaamMilega Verification"),
+		SupportAlertEmail:       getEnv("SUPPORT_ALERT_EMAIL", ""),
+		SupportPhone:            getEnv("SUPPORT_PHONE", ""),
 		RazorpayKeyID:           getEnv("RAZORPAY_KEY_ID", ""),
 		RazorpayKeySecret:       getEnv("RAZORPAY_KEY_SECRET", ""),
 		RazorpayWebhookSecret:   getEnv("RAZORPAY_WEBHOOK_SECRET", ""),
