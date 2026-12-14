@@ -526,7 +526,7 @@ func (s *WalletServiceImpl) afterWithdrawalRequested(w *Withdrawal, remaining fl
 	if s.mailer != nil {
 		email, name, _ := s.repo.GetUserContact(context.Background(), w.UserID)
 		_ = s.mailer.SendWithdrawalRequest(notification.WithdrawalRequestParams{
-			AdminEmail:   s.cfg.SMTPFromEmail,
+			AdminEmail:   s.cfg.BillingEmail,
 			ExpertEmail:  email,
 			ExpertName:   name,
 			Amount:       w.Amount,

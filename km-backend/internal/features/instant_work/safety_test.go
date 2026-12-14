@@ -29,7 +29,7 @@ func (e *env) withSupportMail(t *testing.T) *fakeMailer {
 	t.Helper()
 	m := &fakeMailer{sent: make(chan sentMail, 10)}
 	e.svc.mailer = m
-	e.svc.cfg.SupportAlertEmail = "support@example.com"
+	e.svc.cfg.SafetyEmail = "safety@example.com"
 	e.svc.cfg.SupportPhone = "+91 90000 00000"
 	return m
 }
@@ -78,7 +78,7 @@ func TestHirerSendsSOS(t *testing.T) {
 		t.Fatalf("answer %+v", got)
 	}
 	mail := inbox.next(t)
-	if mail.to != "support@example.com" || !strings.Contains(mail.subject, "SOS") {
+	if mail.to != "safety@example.com" || !strings.Contains(mail.subject, "SOS") {
 		t.Fatalf("mail to %q subject %q", mail.to, mail.subject)
 	}
 	for _, want := range []string{job.ID.Hex(), "hirer", "19.0761,72.8775", "&lt;shouting&gt;"} {

@@ -832,9 +832,9 @@ func (s *service) notifyRecruiter(ad *Ad, title, message string) {
 	}
 }
 
-// alertAdmin emails the admin inbox that an ad, or a change to one, is waiting
+// alertAdmin emails the ads team (ads@) that an ad, or a change to one, is waiting
 func (s *service) alertAdmin(ad *Ad, change bool) {
-	if s.mailer == nil || s.cfg == nil || s.cfg.SMTPFromEmail == "" || ad == nil {
+	if s.mailer == nil || s.cfg == nil || s.cfg.AdsEmail == "" || ad == nil {
 		return
 	}
 	who := ad.Advertiser
@@ -850,7 +850,7 @@ func (s *service) alertAdmin(ad *Ad, change bool) {
 	body := fmt.Sprintf(`<p>%s %s: <strong>%s</strong>.</p>
 <p>Please approve or reject it in the admin panel under Ads &gt; Recruiter ads.</p>`,
 		html.EscapeString(who), what, html.EscapeString(ad.Headline))
-	if err := s.mailer.SendRaw(s.cfg.SMTPFromEmail, subject, body); err != nil {
+	if err := s.mailer.SendRaw(s.cfg.AdsEmail, subject, body); err != nil {
 		log.Printf("[adsales] ad %s: admin email failed: %v", ad.ID, err)
 	}
 }

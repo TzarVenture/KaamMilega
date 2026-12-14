@@ -10,6 +10,7 @@ import (
 
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/common/money"
+	"km-backend/internal/config"
 
 	"github.com/gofiber/fiber/v2"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -19,7 +20,10 @@ import (
 // worker on it. What it says is worked out here as plain text (buildReceipt); receipt_pdf.go
 // draws it. It never shows the house address, only the service area.
 
-const receiptSupport = "Questions about this booking? Write to support@kaammilega.com with the receipt number."
+// receiptSupportLine is the help line at the foot of the bill
+func receiptSupportLine(email string) string {
+	return "Questions about this booking? Write to " + email + " with the receipt number."
+}
 
 // receiptSide is whose copy it is: the hirer's bill or the worker's earnings statement
 type receiptSide int
@@ -67,7 +71,7 @@ func durationText(minutes int) string {
 // buildReceipt words the bill. service is the service's name and area the service area's name
 // ("" leaves the row out).
 func buildReceipt(job *InstantJob, side receiptSide, service, area string) receipt {
-	r := receipt{Number: receiptNumber(job.ID), Title: "Booking receipt", TotalLabel: "Total paid", Support: receiptSupport}
+	r := receipt{Number: receiptNumber(job.ID), Title: "Booking receipt", TotalLabel: "Total paid", Support: receiptSupportLine(config.DefaultSupportEmail)}
 	if side == receiptWorker {
 		r.Title, r.TotalLabel = "Earnings receipt", "Your earnings"
 	}
@@ -148,7 +152,13 @@ func (s *InstantWorkServiceImpl) BookingReceipt(ctx context.Context, userID, job
 	if !receiptReady(job) {
 		return nil, ErrReceiptNotReady
 	}
+	return s.receiptFile(ctx, job, side)
+}
+
+// receiptFile is one side's bill as a PDF file (the download and the bill email)
+func (s *InstantWorkServiceImpl) receiptFile(ctx context.Context, job *InstantJob, side receiptSide) (*ReceiptFile, error) {
 	r := buildReceipt(job, side, s.skillLabel(ctx, job.Skill), s.areaName(ctx, job))
+	r.Support = receiptSupportLine(s.cfg.Support())
 	pdf, err := renderReceiptPDF(r)
 	if err != nil {
 		return nil, err

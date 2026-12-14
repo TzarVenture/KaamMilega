@@ -5,13 +5,11 @@ import (
 	"crypto/hmac"
 	crand "crypto/rand"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"km-backend/internal/common/apperr"
 	"math/big"
-	"net/smtp"
 	"regexp"
 	"slices"
 	"strings"
@@ -574,11 +572,11 @@ func (s *UserServiceImpl) checkSuspension(ctx context.Context, u *User) error {
 		u.SuspendedAt, u.SuspendedUntil, u.SuspensionReason = nil, nil, ""
 		return nil
 	}
-	return SuspendedError(u)
+	return SuspendedError(u, s.config.Support())
 }
 
 // SuspendedError tells a suspended member why they can't sign in and until when
-func SuspendedError(u *User) error {
+func SuspendedError(u *User, support string) error {
 	msg := "Your account has been banned"
 	if u.SuspendedUntil != nil {
 		ist := time.FixedZone("IST", 5*60*60+30*60)
@@ -587,7 +585,7 @@ func SuspendedError(u *User) error {
 	if u.SuspensionReason != "" {
 		msg += ". Reason: " + u.SuspensionReason
 	}
-	return apperr.New("ACCOUNT_SUSPENDED", msg+". Think this is a mistake? Write to support@kaammilega.com.")
+	return apperr.New("ACCOUNT_SUSPENDED", msg+". Think this is a mistake? Write to "+support+".")
 }
 
 func (s *UserServiceImpl) GenerateToken(user *User) (string, error) {
@@ -1175,17 +1173,7 @@ func (s *UserServiceImpl) SendEmailOTP(ctx context.Context, email string) error 
 </body>
 </html>`, code)
 
-		err := sendSESEmail(
-			s.config.SMTPHost,
-			s.config.SMTPPort,
-			s.config.SMTPUsername,
-			s.config.SMTPPassword,
-			s.config.SMTPFromEmail,
-			s.config.SMTPFromName,
-			email,
-			subject,
-			htmlBody,
-		)
+		err := notification.SendHTML(s.config, email, subject, htmlBody)
 		if err != nil {
 			fmt.Printf("Error sending email via direct SMTP: %v\n", err)
 			return fmt.Errorf("failed to send email: %w", err)
@@ -1194,68 +1182,6 @@ func (s *UserServiceImpl) SendEmailOTP(ctx context.Context, email string) error 
 	}
 
 	return nil
-}
-
-func sendSESEmail(smtpHost, smtpPort, username, password, fromEmail, fromName, toEmail, subject, body string) error {
-	addr := fmt.Sprintf("%s:%s", smtpHost, smtpPort)
-	auth := smtp.PlainAuth("", username, password, smtpHost)
-
-	header := make(map[string]string)
-	header["From"] = fmt.Sprintf("%s <%s>", fromName, fromEmail)
-	header["To"] = toEmail
-	header["Subject"] = subject
-	header["MIME-Version"] = "1.0"
-	header["Content-Type"] = "text/html; charset=UTF-8"
-
-	message := ""
-	for k, v := range header {
-		message += fmt.Sprintf("%s: %s\r\n", k, v)
-	}
-	message += "\r\n" + body
-
-	client, err := smtp.Dial(addr)
-	if err != nil {
-		return fmt.Errorf("failed to dial SMTP server: %w", err)
-	}
-	defer client.Close()
-
-	tlsConfig := &tls.Config{
-		InsecureSkipVerify: false,
-		ServerName:         smtpHost,
-	}
-
-	if err = client.StartTLS(tlsConfig); err != nil {
-		return fmt.Errorf("failed to execute StartTLS: %w", err)
-	}
-
-	if err = client.Auth(auth); err != nil {
-		return fmt.Errorf("failed to authenticate SMTP: %w", err)
-	}
-
-	if err = client.Mail(fromEmail); err != nil {
-		return fmt.Errorf("failed to set MAIL FROM: %w", err)
-	}
-
-	if err = client.Rcpt(toEmail); err != nil {
-		return fmt.Errorf("failed to set RCPT TO: %w", err)
-	}
-
-	w, err := client.Data()
-	if err != nil {
-		return fmt.Errorf("failed to send DATA command: %w", err)
-	}
-
-	_, err = w.Write([]byte(message))
-	if err != nil {
-		return fmt.Errorf("failed to write email body: %w", err)
-	}
-
-	err = w.Close()
-	if err != nil {
-		return fmt.Errorf("failed to close data writer: %w", err)
-	}
-
-	return client.Quit()
 }
 
 func (s *UserServiceImpl) VerifyEmailOTP(ctx context.Context, email, code string, userID string) error {
@@ -1651,17 +1577,7 @@ func (s *UserServiceImpl) ForgotPassword(ctx context.Context, req ForgotPassword
 </body>
 </html>`, code)
 
-		err := sendSESEmail(
-			s.config.SMTPHost,
-			s.config.SMTPPort,
-			s.config.SMTPUsername,
-			s.config.SMTPPassword,
-			s.config.SMTPFromEmail,
-			s.config.SMTPFromName,
-			email,
-			subject,
-			htmlBody,
-		)
+		err := notification.SendHTML(s.config, email, subject, htmlBody)
 		if err != nil {
 			fmt.Printf("Error sending password reset email via direct SMTP: %v\n", err)
 			return fmt.Errorf("failed to send reset email: %w", err)

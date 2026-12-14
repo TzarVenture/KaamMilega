@@ -314,6 +314,7 @@ func (s *InstantWorkServiceImpl) settle(ctx context.Context, job *InstantJob) (*
 	if err != nil {
 		return nil, err
 	}
+	s.emailBills(closed) // in the background, after the payment is saved (bill_email.go)
 	return closed, nil
 }
 

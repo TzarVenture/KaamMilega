@@ -232,10 +232,10 @@ func (s *InstantWorkServiceImpl) MyReports(ctx context.Context, userID primitive
 type supportEmail struct{ subject, body string }
 
 func (s *InstantWorkServiceImpl) mailSupport(m supportEmail) {
-	if s.mailer == nil || s.cfg == nil || s.cfg.SupportAlertEmail == "" {
+	if s.mailer == nil || s.cfg == nil || s.cfg.SafetyEmail == "" {
 		return
 	}
-	if err := s.mailer.SendRaw(s.cfg.SupportAlertEmail, m.subject, m.body); err != nil {
+	if err := s.mailer.SendRaw(s.cfg.SafetyEmail, m.subject, m.body); err != nil {
 		log.Printf("[instant_work] support alert email failed: %v", err)
 	}
 }

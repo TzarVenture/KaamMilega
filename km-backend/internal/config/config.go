@@ -65,7 +65,13 @@ type Config struct {
 	SMTPPassword          string
 	SMTPFromEmail         string
 	SMTPFromName          string
-	SupportAlertEmail     string // SOS and booking-report alerts go here; empty = no email
+	SMTPReplyTo           string // replies to any email go here (SMTP_REPLY_TO, default SupportEmail)
+	SupportEmail          string // the help address users see and write to (SUPPORT_EMAIL)
+	InfoEmail             string // general contact shown in email footers (INFO_EMAIL)
+	BillingEmail          string // withdrawal and refund requests for the accounts team (BILLING_EMAIL)
+	SafetyEmail           string // SOS and booking-report alerts (SAFETY_EMAIL, else SUPPORT_ALERT_EMAIL); empty = no email
+	AdsEmail              string // recruiter ad sales leads (ADS_EMAIL, default InfoEmail)
+	SupportAlertEmail     string // old name for SAFETY_EMAIL: still read as its default
 	SupportPhone          string // shown with 112 on an SOS; empty = only 112
 	RazorpayKeyID         string
 	RazorpayKeySecret     string
@@ -87,6 +93,7 @@ func LoadConfig() (*Config, error) {
 	} else {
 		log.Println("Loaded .env file successfully")
 	}
+	mail := loadEmailAddresses()
 
 	return &Config{
 		Port:                    getEnv("PORT", "8080"),
@@ -124,7 +131,13 @@ func LoadConfig() (*Config, error) {
 		SMTPUsername:            getEnv("SMTP_USERNAME", getEnv("SMTP_USER", "")),
 		SMTPPassword:            getEnv("SMTP_PASSWORD", getEnv("SMTP_PASS", "")),
 		SMTPFromEmail:           getEnv("SMTP_FROM_EMAIL", "no-reply@kaammilega.com"),
-		SMTPFromName:            getEnv("SMTP_FROM_NAME", "KaamMilega Verification"),
+		SMTPFromName:            orDefault("SMTP_FROM_NAME", DefaultFromName),
+		SMTPReplyTo:             mail.replyTo,
+		SupportEmail:            mail.support,
+		InfoEmail:               mail.info,
+		BillingEmail:            mail.billing,
+		SafetyEmail:             mail.safety,
+		AdsEmail:                mail.ads,
 		SupportAlertEmail:       getEnv("SUPPORT_ALERT_EMAIL", ""),
 		SupportPhone:            getEnv("SUPPORT_PHONE", ""),
 		RazorpayKeyID:           getEnv("RAZORPAY_KEY_ID", ""),
