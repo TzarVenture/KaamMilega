@@ -28,7 +28,7 @@ type billInbox struct {
 	sent  chan billMail
 	block chan struct{}
 	mu    sync.Mutex
-	fail  bool
+	fails int // sends that fail before they work again
 }
 
 func (m *billInbox) SendWithAttachments(to, subject, body string, files []notification.Attachment) error {
@@ -36,7 +36,10 @@ func (m *billInbox) SendWithAttachments(to, subject, body string, files []notifi
 		<-m.block
 	}
 	m.mu.Lock()
-	fail := m.fail
+	fail := m.fails > 0
+	if fail {
+		m.fails--
+	}
 	m.mu.Unlock()
 	if fail {
 		return errors.New("smtp down")
@@ -165,37 +168,58 @@ func TestCashBookingBilledWhenCashReceived(t *testing.T) {
 	inbox.none(t)
 }
 
-// Email never holds up or undoes a payment: with the mailer stuck the booking is still paid
-// straight away, and a failed send is tried again on the next trigger
+// Email never holds up a payment, and a failed send is tried again: with the mailer stuck the
+// booking is still paid, then a send that fails once goes through on the next try.
 func TestBillEmailNeverBlocksPayment(t *testing.T) {
 	e := setup(t)
+	waits := billRetryWaits
+	billRetryWaits = []time.Duration{10 * time.Millisecond, 10 * time.Millisecond}
+	t.Cleanup(func() { billRetryWaits = waits })
 	inbox := e.withBillMail()
 	inbox.block = make(chan struct{})
-	inbox.fail = true
+	inbox.fails = 1
 	worker := e.freeWorker(t, 19.07, 72.87)
 
-	// The mailer stays stuck until block is closed, so if paying waited for the email it would
-	// never finish
-	paid := make(chan *InstantJob, 1)
-	go func() { paid <- e.paidBookingWith(t, worker, 19.07, 72.87) }()
-	var job *InstantJob
-	select {
-	case job = <-paid:
-	case <-time.After(2 * time.Minute):
-		close(inbox.block)
-		t.Fatal("payment waited for the stuck email")
+	// The mailer stays stuck until block is closed; the watchdog frees it after 2 minutes, so a
+	// payment that waited for the email shows up as a slow payment instead of a hung test
+	watchdog := time.AfterFunc(2*time.Minute, func() { close(inbox.block) })
+	start := time.Now()
+	job := e.paidBookingWith(t, worker, 19.07, 72.87)
+	if !watchdog.Stop() {
+		t.Fatalf("payment waited for the stuck email (%v)", time.Since(start))
 	}
 	if j := e.job(t, job.ID); j.PaidAt == nil {
 		t.Fatal("booking not paid")
 	}
-
-	close(inbox.block) // the stuck sends now fail
-	time.Sleep(300 * time.Millisecond)
+	close(inbox.block)
+	inbox.next(t) // the first send failed and was tried again
+	inbox.next(t)
 	inbox.none(t)
-	inbox.mu.Lock()
-	inbox.fail = false
-	inbox.mu.Unlock()
-	e.svc.emailBills(e.job(t, job.ID))
+}
+
+// When every try fails, nothing is recorded as sent, so a later trigger still sends both bills
+func TestFailedBillEmailIsNotMarkedSent(t *testing.T) {
+	e := setup(t)
+	waits := billRetryWaits
+	billRetryWaits = []time.Duration{10 * time.Millisecond, 10 * time.Millisecond}
+	t.Cleanup(func() { billRetryWaits = waits })
+	inbox := e.withBillMail()
+	inbox.fails = 6 // three tries for each side
+	other := e.freeWorker(t, 19.07, 72.87)
+	job2 := e.paidBookingWith(t, other, 19.07, 72.87)
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		inbox.mu.Lock()
+		left := inbox.fails
+		inbox.mu.Unlock()
+		if left == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d sends never tried", left)
+		}
+	}
+	inbox.none(t) // also lets the last failed try clear its mark
+	e.svc.emailBills(e.job(t, job2.ID))
 	inbox.next(t)
 	inbox.next(t)
 }

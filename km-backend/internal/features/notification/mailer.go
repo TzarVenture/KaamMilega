@@ -461,6 +461,7 @@ func (m *smtpMailer) SendWithdrawalRequest(p WithdrawalRequestParams) error {
 		adminSubject := fmt.Sprintf("[KaamMilega Payout Alert] ₹%.2f — Ref: %s", p.Amount, p.ReferenceID)
 		adminBody, err := renderTemplate(m.templates, "withdrawal_admin", templateData{
 			RecipientName: "Admin",
+			Internal:      true,
 			Status:        "New Payout Request",
 			StatusColor:   "#FF6B00",
 			Rows: []tableRow{

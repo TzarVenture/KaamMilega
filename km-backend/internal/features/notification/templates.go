@@ -24,6 +24,7 @@ type templateData struct {
 	CTALabel      string
 	SupportEmail  string // filled in by renderTemplate from the config
 	InfoEmail     string // filled in by renderTemplate from the config
+	Internal      bool   // a team alert: no user help footer
 }
 
 // tableRow represents a key-value pair rendered inside an email details table.
@@ -170,9 +171,9 @@ const baseLayout = `
             © 2026 KaamMilega Platform Pvt. Ltd. · All rights reserved.<br>
             <a href="https://kaammilega.com" style="color:#0B5ED7;text-decoration:none;font-weight:600;">kaammilega.com</a>
             &nbsp;·&nbsp;
-            <a href="https://kaammilega.com/settings" style="color:#0B5ED7;text-decoration:none;font-weight:600;">Notification Settings</a><br>
+            <a href="https://kaammilega.com/settings" style="color:#0B5ED7;text-decoration:none;font-weight:600;">Notification Settings</a>{{if not .Internal}}<br>
             Need help? Reply to this email or write to <a href="mailto:{{.SupportEmail}}" style="color:#0B5ED7;text-decoration:none;">{{.SupportEmail}}</a>.
-            Anything else: <a href="mailto:{{.InfoEmail}}" style="color:#0B5ED7;text-decoration:none;">{{.InfoEmail}}</a>
+            Anything else: <a href="mailto:{{.InfoEmail}}" style="color:#0B5ED7;text-decoration:none;">{{.InfoEmail}}</a>{{end}}
           </td>
         </tr>
 
@@ -500,4 +501,3 @@ const emailOTPTmpl = `
 </p>
 {{end}}
 `
-

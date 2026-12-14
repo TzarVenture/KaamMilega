@@ -35,3 +35,18 @@ func TestEmailsShowConfiguredContacts(t *testing.T) {
 		t.Error("the code email has no warning against sending the code to anyone")
 	}
 }
+
+// The team's payout alert has no "Need help?" footer meant for users
+func TestPayoutAlertHasNoUserFooter(t *testing.T) {
+	var sent []string
+	sendRaw = func(_ *config.Config, _, _, body string) error {
+		sent = append(sent, body)
+		return nil
+	}
+	defer func() { sendRaw = dialAndSend }()
+	m := NewMailer(&config.Config{SMTPUsername: "u", SMTPPassword: "p"}).(*smtpMailer)
+	_ = m.SendWithdrawalRequest(WithdrawalRequestParams{AdminEmail: "billing@example.com", ExpertEmail: "w@example.com", Amount: 100})
+	if len(sent) != 2 || strings.Contains(sent[0], "Need help?") || !strings.Contains(sent[1], "Need help?") {
+		t.Fatalf("footers wrong in %d emails", len(sent))
+	}
+}

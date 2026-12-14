@@ -109,3 +109,10 @@ func decodePart(t *testing.T, p *multipart.Part) []byte {
 	}
 	return data
 }
+
+// The stand-in mailer used without SMTP settings doesn't count as able to send
+func TestCanDeliver(t *testing.T) {
+	if CanDeliver(nil) || CanDeliver(&noopMailer{}) || !CanDeliver(&smtpMailer{}) {
+		t.Fatal("CanDeliver is wrong")
+	}
+}

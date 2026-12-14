@@ -76,3 +76,13 @@ func SendHTML(cfg *config.Config, to, subject, htmlBody string) error {
 	}
 	return dialAndSend(cfg, to, subject, htmlBody)
 }
+
+// CanDeliver says whether m really sends email: false for nil and for the stand-in used when
+// SMTP isn't set up, so callers don't record an email as sent when it wasn't
+func CanDeliver(m interface{}) bool {
+	if m == nil {
+		return false
+	}
+	_, noop := m.(*noopMailer)
+	return !noop
+}

@@ -33,7 +33,10 @@ type billEmailRepository interface {
 }
 
 // billEmailTimeout bounds one background bill email (the PDF, the lookups and the send)
-const billEmailTimeout = 2 * time.Minute
+const billEmailTimeout = 5 * time.Minute
+
+// billRetryWaits are the waits before each new try of a failed bill email (tests shorten them)
+var billRetryWaits = []time.Duration{30 * time.Second, 2 * time.Minute}
 
 // billPaid: the money for the booking has really been paid. Cash is paid once the worker
 // confirms it, not when the kaam ends.
@@ -47,7 +50,7 @@ func billPaid(job *InstantJob) bool {
 // emailBills emails both sides their bill in the background, if the booking is paid
 func (s *InstantWorkServiceImpl) emailBills(job *InstantJob) {
 	mailer, ok := s.mailer.(billMailer)
-	if !ok || s.mailer == nil || !billPaid(job) {
+	if !ok || !notification.CanDeliver(s.mailer) || !billPaid(job) {
 		return
 	}
 	j := *job // its own copy: the caller keeps using job
@@ -78,10 +81,19 @@ func (s *InstantWorkServiceImpl) emailBill(ctx context.Context, mailer billMaile
 	subject, body := s.billEmailText(ctx, job, side, u.Name)
 	f, err := s.receiptFile(ctx, job, side)
 	if err == nil {
-		err = mailer.SendWithAttachments(u.Email, subject, body,
-			[]notification.Attachment{{Name: f.Name, ContentType: "application/pdf", Data: f.PDF}})
+		files := []notification.Attachment{{Name: f.Name, ContentType: "application/pdf", Data: f.PDF}}
+		// A short mail outage shouldn't lose the bill: try again after each wait
+		for _, wait := range append([]time.Duration{0}, billRetryWaits...) {
+			if wait > 0 {
+				log.Printf("[instant] bill email %s: %v; trying again in %v", job.ID.Hex(), err, wait)
+				time.Sleep(wait)
+			}
+			if err = mailer.SendWithAttachments(u.Email, subject, body, files); err == nil {
+				break
+			}
+		}
 	}
-	if err != nil {
+	if err != nil { // given up: clear the mark so the bill isn't recorded as sent
 		log.Printf("[instant] bill email %s: %v", job.ID.Hex(), err)
 		if err := s.repo.ReleaseBillEmail(context.Background(), job.ID, side); err != nil {
 			log.Printf("[instant] bill email %s: release: %v", job.ID.Hex(), err)
