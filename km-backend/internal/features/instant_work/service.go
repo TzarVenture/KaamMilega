@@ -602,6 +602,7 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 	}
 
 	var claimed *InstantJob
+	var freed []primitive.ObjectID // other places of the same booking that were waiting on this worker
 	err = s.tx.Run(ctx, func(ctx context.Context) error {
 		pass, err := s.repo.UseCredit(ctx, candidateID, job.CreditCost)
 		if err != nil {
@@ -618,6 +619,11 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 		if err := s.repo.CloseOffer(ctx, jobID, candidateID, "accepted"); err != nil {
 			return err
 		}
+		if claimed.GroupID != nil {
+			if freed, err = s.repo.DropSiblingOffers(ctx, *claimed.GroupID, candidateID); err != nil {
+				return err
+			}
+		}
 		if err := s.repo.SyncWorkerPass(ctx, candidateID, pass.QuotaRemaining, pass.ExpiresAt); err != nil {
 			return err
 		}
@@ -625,6 +631,11 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 	})
 	if err != nil {
 		return nil, err
+	}
+	for _, id := range freed {
+		if err := s.offerNext(ctx, id); err != nil {
+			log.Printf("instant work: offering %s after its worker took another place: %v", id.Hex(), err)
+		}
 	}
 
 	s.notify(notification.CreateNotificationRequest{

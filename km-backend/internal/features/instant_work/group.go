@@ -162,12 +162,18 @@ func (s *InstantWorkServiceImpl) CancelGroup(ctx context.Context, recruiterID, g
 	if err != nil {
 		return nil, err
 	}
-	// Every part is tried; one that moved on meanwhile (ErrJobWrongState) is left as it is
+	// Every part is tried. One that moved on meanwhile (ErrJobWrongState) is tried once more from
+	// its new state: a worker who accepted it just now is called off with the usual rules, and one
+	// that started carries on.
 	var failed error
 	for _, j := range jobs {
 		switch j.Status {
 		case JobStatusDispatching, JobStatusScheduled, JobStatusAccepted:
-			if _, err := s.CancelSpotJob(ctx, recruiterID, j.ID); err != nil && !errors.Is(err, ErrJobWrongState) && failed == nil {
+			_, err := s.CancelSpotJob(ctx, recruiterID, j.ID)
+			if errors.Is(err, ErrJobWrongState) {
+				_, err = s.CancelSpotJob(ctx, recruiterID, j.ID)
+			}
+			if err != nil && !errors.Is(err, ErrJobWrongState) && failed == nil {
 				failed = err
 			}
 		}
@@ -226,9 +232,16 @@ func (s *InstantWorkServiceImpl) endGroupSearches(ctx context.Context, groupIDs 
 		if len(g.Jobs) > 0 {
 			skill = s.skillLabel(ctx, g.Jobs[0].Skill)
 		}
-		title := fmt.Sprintf("%d of %d workers found", g.WorkersFound, g.WorkersWanted)
+		// Places the hirer called off while still searching (no worker on them) aren't wanted any more
+		wanted := g.WorkersWanted
+		for _, j := range g.Jobs {
+			if j.Status == JobStatusCancelled && j.CandidateID == nil {
+				wanted--
+			}
+		}
+		title := fmt.Sprintf("%d of %d workers found", g.WorkersFound, wanted)
 		message := fmt.Sprintf("%d of %d workers are coming for your %s booking. We couldn't find the rest in time.",
-			g.WorkersFound, g.WorkersWanted, skill)
+			g.WorkersFound, wanted, skill)
 		if g.WorkersFound == 0 {
 			title = "No worker found"
 			message = fmt.Sprintf("Nobody was free for your %s booking. Book again to try now.", skill)
@@ -256,6 +269,8 @@ type groupRepository interface {
 	LockGroup(ctx context.Context, id primitive.ObjectID) error
 	EndGroupSearch(ctx context.Context, id primitive.ObjectID) (bool, error)
 	EndedGroupSearches(ctx context.Context, recruiterID primitive.ObjectID) ([]primitive.ObjectID, error)
+	ReopenGroupSearch(ctx context.Context, id primitive.ObjectID) error
+	DropSiblingOffers(ctx context.Context, groupID, workerID primitive.ObjectID) ([]primitive.ObjectID, error)
 	MarkGroupCancelled(ctx context.Context, id primitive.ObjectID) error
 }
 
@@ -316,6 +331,33 @@ func (r *InstantWorkRepositoryImpl) EndedGroupSearches(ctx context.Context, recr
 	var ids []string
 	if err := r.conn(ctx).Raw(`SELECT id FROM instant_booking_groups WHERE recruiter_id = ? AND `+searchRanOut,
 		recruiterID.Hex()).Scan(&ids).Error; err != nil {
+		return nil, err
+	}
+	out := make([]primitive.ObjectID, len(ids))
+	for i, id := range ids {
+		out[i] = database.OID(id)
+	}
+	return out, nil
+}
+
+// ReopenGroupSearch puts an ended search back to searching when one of its places searches again
+// (a worker backed out), so that search's end gets its own push
+func (r *InstantWorkRepositoryImpl) ReopenGroupSearch(ctx context.Context, id primitive.ObjectID) error {
+	return r.conn(ctx).Exec(`UPDATE instant_booking_groups SET status = 'searching', updated_at = now()
+		WHERE id = ? AND status = 'ended'`, id.Hex()).Error
+}
+
+// DropSiblingOffers takes back the live offers the worker holds on the booking's other places
+// (they just took one), and says which places need their next offer
+func (r *InstantWorkRepositoryImpl) DropSiblingOffers(ctx context.Context, groupID, workerID primitive.ObjectID) ([]primitive.ObjectID, error) {
+	var ids []string
+	if err := r.conn(ctx).Raw(`UPDATE instant_jobs SET offered_to = NULL, offer_expires_at = NULL, updated_at = now()
+		WHERE group_id = ? AND offered_to = ? AND status = ? RETURNING id`,
+		groupID.Hex(), workerID.Hex(), string(JobStatusDispatching)).Scan(&ids).Error; err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	if err := r.conn(ctx).Exec(`UPDATE instant_job_offers SET outcome = 'withdrawn', decided_at = now()
+		WHERE job_id IN ? AND worker_id = ? AND outcome = 'pending'`, ids, workerID.Hex()).Error; err != nil {
 		return nil, err
 	}
 	out := make([]primitive.ObjectID, len(ids))

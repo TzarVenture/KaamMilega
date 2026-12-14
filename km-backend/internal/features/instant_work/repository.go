@@ -696,22 +696,19 @@ func (r *InstantWorkRepositoryImpl) FindNearbyJobsForWorker(ctx context.Context,
 		q += ` AND lower(skill) = lower(?)`
 		args = append(args, skill)
 	}
-	q += ` ORDER BY created_at DESC, id DESC LIMIT 20`
+	// One card per booking: a booking for several workers shows one of its open places (G10),
+	// picked before the limit so its other places don't take up the list
+	q = `SELECT * FROM (SELECT DISTINCT ON (coalesce(group_id, id)) * FROM (` + q + `) places
+		ORDER BY coalesce(group_id, id), created_at DESC, id DESC) bookings
+		ORDER BY created_at DESC, id DESC LIMIT 20`
 
 	var rows []jobRow
 	if err := r.conn(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	jobs := make([]InstantJob, 0, len(rows))
-	seen := map[primitive.ObjectID]bool{} // one card per booking for several workers
 	for _, row := range rows {
 		j := row.toDomain()
-		if j.GroupID != nil {
-			if seen[*j.GroupID] {
-				continue
-			}
-			seen[*j.GroupID] = true
-		}
 		j.RecruiterMobile = "" // The hirer's number is only shared once a worker has accepted
 		j.DistanceKm = j.DistanceMeters / 1000.0
 		jobs = append(jobs, *j)

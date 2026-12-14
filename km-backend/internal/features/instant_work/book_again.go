@@ -47,7 +47,7 @@ func (s *InstantWorkServiceImpl) BookAgain(ctx context.Context, recruiterID, old
 			req.Workers = g.WorkersWanted
 			preferred = nil
 			for _, j := range jobs {
-				if j.CandidateID != nil {
+				if j.CandidateID != nil && j.Status != JobStatusCancelled && j.Status != JobStatusExpired {
 					preferred = append(preferred, *j.CandidateID)
 				}
 			}
