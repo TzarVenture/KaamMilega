@@ -98,6 +98,9 @@ type InstantWorkService interface {
 	DeclineOffer(ctx context.Context, workerID, jobID primitive.ObjectID) error
 	AdvanceOffers(ctx context.Context) (int, error)
 	ScheduledBookings(ctx context.Context, recruiterID primitive.ObjectID) ([]InstantJob, error)
+	// Bookings for several workers (group.go)
+	GetGroup(ctx context.Context, recruiterID, groupID primitive.ObjectID) (*BookingGroup, error)
+	CancelGroup(ctx context.Context, recruiterID, groupID primitive.ObjectID) (*BookingGroup, error)
 }
 
 type InstantWorkServiceImpl struct {
@@ -404,8 +407,13 @@ func (s *InstantWorkServiceImpl) CreateSpotJob(ctx context.Context, recruiterID 
 }
 
 // createJob makes a booking and offers it to the first worker. preferred (Book again) is asked
-// first when they are free and nearby.
-func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID primitive.ObjectID, req CreateInstantJobRequest, preferred *primitive.ObjectID) (*InstantJob, error) {
+// first when they are free and nearby: preferred[i] for the i-th worker's part of a booking for
+// several workers.
+func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID primitive.ObjectID, req CreateInstantJobRequest, preferred []primitive.ObjectID) (*InstantJob, error) {
+	workers, err := groupWorkers(req)
+	if err != nil {
+		return nil, err
+	}
 	method, err := paymentMethod(req.PaymentMethod)
 	if err != nil {
 		return nil, err
@@ -479,12 +487,15 @@ func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID prim
 		ExpiresAt:         now.Add(bookingWindow),
 		OfferMode:         offerModeQueue,
 		SearchRadiusM:     int(radiusOrDefault(req.RadiusKm) * 1000),
-		PreferredWorkerID: preferred,
+		PreferredWorkerID: preferredAt(preferred, 0),
 		PaymentMethod:     method,
 	}
 	if req.ScheduledAt != nil {
 		at := req.ScheduledAt.UTC()
 		job.Status, job.ScheduledAt, job.ExpiresAt = JobStatusScheduled, &at, at
+	}
+	if workers > 1 {
+		return s.createGroup(ctx, job, workers, preferred)
 	}
 	if err := s.repo.CreateJob(ctx, job); err != nil {
 		return nil, err
@@ -500,6 +511,55 @@ func (s *InstantWorkServiceImpl) createJob(ctx context.Context, recruiterID prim
 		return fresh, nil
 	}
 	return job, nil
+}
+
+// createGroup makes a booking for several workers: the group and one part like base per worker,
+// all or nothing, then offers each part to its first worker. It answers with the first part and the
+// whole group on it.
+func (s *InstantWorkServiceImpl) createGroup(ctx context.Context, base *InstantJob, workers int, preferred []primitive.ObjectID) (*InstantJob, error) {
+	g := &BookingGroup{RecruiterID: base.RecruiterID, WorkersWanted: workers}
+	parts := make([]*InstantJob, workers)
+	err := s.tx.Run(ctx, func(ctx context.Context) error {
+		if err := s.repo.CreateGroup(ctx, g); err != nil {
+			return err
+		}
+		for i := range parts {
+			part := *base
+			part.ID = primitive.NewObjectID()
+			part.GroupID = &g.ID
+			part.PreferredWorkerID = preferredAt(preferred, i)
+			parts[i] = &part
+			if err := s.repo.CreateJob(ctx, &part); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if base.Status != JobStatusScheduled {
+		for _, part := range parts {
+			if err := s.offerNext(ctx, part.ID); err != nil {
+				log.Printf("instant work: first offer for %s: %v", part.ID.Hex(), err)
+			}
+		}
+	}
+	first := parts[0]
+	if fresh, err := s.repo.GetJobByID(ctx, first.ID); err == nil && fresh != nil {
+		first = fresh
+	}
+	s.withGroup(ctx, first)
+	return first, nil
+}
+
+// preferredAt is the worker asked first for part i, if any
+func preferredAt(preferred []primitive.ObjectID, i int) *primitive.ObjectID {
+	if i >= len(preferred) || preferred[i].IsZero() {
+		return nil
+	}
+	id := preferred[i]
+	return &id
 }
 
 // GetNearbyJobsForCandidate lists open jobs near the worker
@@ -598,12 +658,13 @@ func (s *InstantWorkServiceImpl) GetActiveJobForRecruiter(ctx context.Context, r
 		return nil, err
 	}
 	s.addHirerExtras(ctx, job)
+	s.withGroup(ctx, job)
 	return job, nil
 }
 
 // openJobForRecruiter is the hirer's open job, after expiring any nobody accepted
 func (s *InstantWorkServiceImpl) openJobForRecruiter(ctx context.Context, recruiterID primitive.ObjectID) (*InstantJob, error) {
-	if err := s.repo.ExpireStaleJobs(ctx, recruiterID); err != nil {
+	if err := s.expireStale(ctx, recruiterID); err != nil {
 		return nil, err
 	}
 	return s.repo.GetActiveJobForRecruiter(ctx, recruiterID)

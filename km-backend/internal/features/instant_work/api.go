@@ -74,6 +74,9 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	group.Put("/jobs/:id/close", api.controller.CloseJob)
 	group.Put("/jobs/:id/rate", api.controller.RateJob)
 	group.Put("/jobs/:id/cancel", api.controller.CancelJob)
+	// Bookings for several workers (G10): the whole booking, and calling all of it off
+	group.Get("/groups/:id", api.controller.GetGroup)
+	group.Put("/groups/:id/cancel", api.controller.CancelGroup)
 	group.Post("/jobs/:id/book-again", api.controller.BookAgain)
 }
 

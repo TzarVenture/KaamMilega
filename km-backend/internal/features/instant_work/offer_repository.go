@@ -20,6 +20,21 @@ const (
 // it is open to everyone, or it is offered to them and their 60 seconds haven't run out
 const offerVisibleTo = `(offer_mode = 'open' OR (offered_to = ? AND offer_expires_at > now()))`
 
+// groupPlaceFree, on an instant_jobs row, is true unless the worker (the ? twice) already holds,
+// or walked away from, another place in the same booking for several workers (G10)
+const groupPlaceFree = `(group_id IS NULL OR NOT EXISTS (SELECT 1 FROM instant_jobs g
+	WHERE g.group_id = instant_jobs.group_id AND g.id <> instant_jobs.id AND (g.candidate_id = ?
+	  OR EXISTS (SELECT 1 FROM instant_job_offers o WHERE o.job_id = g.id AND o.worker_id = ? AND o.outcome = 'worker_cancelled'))))`
+
+// groupHex is the booking's group id, or nil for a one-worker booking
+func groupHex(job *InstantJob) *string {
+	if job.GroupID == nil {
+		return nil
+	}
+	hex := job.GroupID.Hex()
+	return &hex
+}
+
 func offerModeOrOpen(mode string) string {
 	if mode == offerModeQueue {
 		return offerModeQueue
@@ -86,10 +101,12 @@ func (r *InstantWorkRepositoryImpl) NextOfferWorker(ctx context.Context, job *In
 		  AND NOT EXISTS (SELECT 1 FROM instant_job_offers o WHERE o.job_id = ? AND o.worker_id = w.user_id)
 		  AND NOT EXISTS (SELECT 1 FROM instant_jobs j WHERE j.offered_to = w.user_id AND j.status = ?
 		                  AND j.offer_expires_at > now() AND j.id <> ?)
+		  AND NOT EXISTS (SELECT 1 FROM instant_jobs g WHERE g.group_id = ? AND (g.candidate_id = w.user_id
+		                  OR EXISTS (SELECT 1 FROM instant_job_offers o WHERE o.job_id = g.id AND o.worker_id = w.user_id)))
 		ORDER BY coalesce(w.user_id = ?, false) DESC, (w.rating > 0 AND w.rating < 3), distance_meters, w.id
 		LIMIT 1`,
 		lng, lat, creditCost(job.PaymentMethod), time.Now().Add(-workerStaleAfter), lng, lat, radiusMetres(job.SearchRadiusM),
-		job.Skill, job.RecruiterID.Hex(), job.ID.Hex(), string(JobStatusDispatching), job.ID.Hex(), preferredHex(job)).Scan(&rows).Error
+		job.Skill, job.RecruiterID.Hex(), job.ID.Hex(), string(JobStatusDispatching), job.ID.Hex(), groupHex(job), preferredHex(job)).Scan(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}

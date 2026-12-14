@@ -1,4 +1,4 @@
-h1:QKyNprkFlxgsfba9QHkz9L7oq5PbhCzIO9k6olG3EV0=
+h1:34Ec8LkNwoUtUcC6upvbnBX4KFHbY6JIt4/DyQL/tOo=
 20261116000001_money_and_purchases.sql h1:GNRihfxX28ShXy0SAyIOWI624XdGsLCl/Q9ibTdcgo4=
 20261117000001_events_soft_delete.sql h1:LzFYVkGUn7k7Q4j4dsPOdDJJfayTC3ehPxANanLosb4=
 20261117000002_mentorships_soft_delete.sql h1:pzZ8fi6J1wus0Y1GicxPfuIffM9jB2VX4wB3kI5jrkg=
@@ -27,3 +27,4 @@ h1:QKyNprkFlxgsfba9QHkz9L7oq5PbhCzIO9k6olG3EV0=
 20261210000002_instant_auto_end.sql h1:MSZ2jo3t+z1Gno5jt9M8OOD6++bN6hGsouBFBjK29ng=
 20261210000003_instant_cash_confirm.sql h1:hc3Koxe/v/UyS08C9Xm+UFFD2/xDapPcqO+IAwCEg6w=
 20261214000001_instant_sos_and_reports.sql h1:O8ihj+poCcSedhirwkb7p4QEJmeKdtyF2vk40Pzs6Yk=
+20261214000002_instant_booking_groups.sql h1:Mt763fWBNCnsgswFhbsveQevf31lAtkjUqCUbdU7oXg=

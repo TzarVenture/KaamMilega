@@ -32,5 +32,34 @@ func (s *InstantWorkServiceImpl) BookAgain(ctx context.Context, recruiterID, old
 	if c := old.Location.Coordinates; len(c) == 2 {
 		req.Lng, req.Lat = c[0], c[1]
 	}
-	return s.createJob(ctx, recruiterID, req, old.CandidateID)
+	preferred := preferredOf(old.CandidateID)
+	if old.GroupID != nil {
+		// A booking for several workers books as many again, asking each of the same workers first
+		g, err := s.repo.GetGroup(ctx, *old.GroupID)
+		if err != nil {
+			return nil, err
+		}
+		jobs, err := s.repo.GroupJobs(ctx, *old.GroupID)
+		if err != nil {
+			return nil, err
+		}
+		if g != nil {
+			req.Workers = g.WorkersWanted
+			preferred = nil
+			for _, j := range jobs {
+				if j.CandidateID != nil {
+					preferred = append(preferred, *j.CandidateID)
+				}
+			}
+		}
+	}
+	return s.createJob(ctx, recruiterID, req, preferred)
+}
+
+// preferredOf is the one worker to ask first, if any
+func preferredOf(id *primitive.ObjectID) []primitive.ObjectID {
+	if id == nil {
+		return nil
+	}
+	return []primitive.ObjectID{*id}
 }
