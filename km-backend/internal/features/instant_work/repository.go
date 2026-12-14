@@ -25,6 +25,7 @@ type InstantWorkRepository interface {
 	EnsureIndexes(ctx context.Context) error
 	groupRepository // bookings for several workers (group.go)
 	photoRepository // photos the worker adds at the address (photos.go)
+	billEmailRepository // bill emails sent once per side (bill_email.go)
 
 	// Workers
 	SetWorkerAvailability(ctx context.Context, worker *InstantWorker, updateLocation bool) (*InstantWorker, error)

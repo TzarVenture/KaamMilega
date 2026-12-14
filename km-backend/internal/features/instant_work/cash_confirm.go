@@ -43,6 +43,7 @@ func (s *InstantWorkServiceImpl) ConfirmCash(ctx context.Context, candidateID, j
 				Metadata: map[string]interface{}{"job_id": jobID.Hex()},
 			})
 	}
+	s.emailBills(job) // a cash booking is billed once the worker says the cash came (bill_email.go)
 	return job, nil
 }
 

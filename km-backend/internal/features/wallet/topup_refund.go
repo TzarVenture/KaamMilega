@@ -247,9 +247,9 @@ func (s *WalletServiceImpl) RequestTopupRefund(ctx context.Context, userID strin
 	return refund, nil
 }
 
-// alertAdminOfTopupRefund emails the admin, so a request is decided while Razorpay can still refund it
+// alertAdminOfTopupRefund emails the accounts team (billing@), so a request is decided while Razorpay can still refund it
 func (s *WalletServiceImpl) alertAdminOfTopupRefund(r *TopupRefund) {
-	if s.mailer == nil || s.cfg == nil || s.cfg.SMTPFromEmail == "" {
+	if s.mailer == nil || s.cfg == nil || s.cfg.BillingEmail == "" {
 		return
 	}
 	email, name, _ := s.repo.GetUserContact(context.Background(), r.UserID)
@@ -260,7 +260,7 @@ func (s *WalletServiceImpl) alertAdminOfTopupRefund(r *TopupRefund) {
 	body := fmt.Sprintf(`<p>%s asked for a refund of their unspent wallet money: <strong>%s</strong>.</p>
 <p>Please approve or decline it in the admin panel under Money &gt; Top-up refunds within a week. Razorpay can only refund payments up to 6 months old.</p>`,
 		who, money.INR(r.AmountPaise))
-	if err := s.mailer.SendRaw(s.cfg.SMTPFromEmail, "Wallet refund request: "+money.INR(r.AmountPaise), body); err != nil {
+	if err := s.mailer.SendRaw(s.cfg.BillingEmail, "Wallet refund request: "+money.INR(r.AmountPaise), body); err != nil {
 		log.Printf("[wallet] top-up refund %s: admin email failed: %v", r.ID.Hex(), err)
 	}
 }

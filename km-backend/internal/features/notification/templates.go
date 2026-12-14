@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html/template"
 	"strings"
+
+	"km-backend/internal/config"
 )
 
 // templateData is the single data-model passed to every email template.
@@ -20,6 +22,9 @@ type templateData struct {
 	Intro         string // the opening sentence, for templates that take one
 	CTAURL        string
 	CTALabel      string
+	SupportEmail  string // filled in by renderTemplate from the config
+	InfoEmail     string // filled in by renderTemplate from the config
+	Internal      bool   // a team alert: no user help footer
 }
 
 // tableRow represents a key-value pair rendered inside an email details table.
@@ -42,6 +47,8 @@ type templateRegistry struct {
 	jobAlert           *template.Template
 	newApplication     *template.Template
 	recruiterNotice    *template.Template
+	supportEmail       string // SUPPORT_EMAIL, shown in emails ("" = company default)
+	infoEmail          string // INFO_EMAIL, shown in email footers ("" = company default)
 }
 
 // mustParseTemplates builds isolated template trees for every transactional email type.
@@ -62,6 +69,13 @@ func mustParseTemplates() *templateRegistry {
 
 // renderTemplate executes the isolated template for the given notification type.
 func renderTemplate(reg *templateRegistry, name string, data templateData) (string, error) {
+	data.SupportEmail, data.InfoEmail = config.DefaultSupportEmail, config.DefaultInfoEmail
+	if reg.supportEmail != "" {
+		data.SupportEmail = reg.supportEmail
+	}
+	if reg.infoEmail != "" {
+		data.InfoEmail = reg.infoEmail
+	}
 	var t *template.Template
 	switch name {
 	case "interview_invite":
@@ -157,7 +171,9 @@ const baseLayout = `
             © 2026 KaamMilega Platform Pvt. Ltd. · All rights reserved.<br>
             <a href="https://kaammilega.com" style="color:#0B5ED7;text-decoration:none;font-weight:600;">kaammilega.com</a>
             &nbsp;·&nbsp;
-            <a href="https://kaammilega.com/settings" style="color:#0B5ED7;text-decoration:none;font-weight:600;">Notification Settings</a>
+            <a href="https://kaammilega.com/settings" style="color:#0B5ED7;text-decoration:none;font-weight:600;">Notification Settings</a>{{if not .Internal}}<br>
+            Need help? Reply to this email or write to <a href="mailto:{{.SupportEmail}}" style="color:#0B5ED7;text-decoration:none;">{{.SupportEmail}}</a>.
+            Anything else: <a href="mailto:{{.InfoEmail}}" style="color:#0B5ED7;text-decoration:none;">{{.InfoEmail}}</a>{{end}}
           </td>
         </tr>
 
@@ -319,7 +335,7 @@ const transactionReceiptTmpl = `
 {{template "cta_button" .}}
 <p style="margin:20px 0 0;color:#8F9AA8;font-size:12px;line-height:1.6;border-top:1px solid #F4F7FB;padding-top:20px;">
   If you did not authorize this transaction, please contact us immediately at
-  <a href="mailto:support@kaammilega.com" style="color:#0B5ED7;">support@kaammilega.com</a>.
+  <a href="mailto:{{.SupportEmail}}" style="color:#0B5ED7;">{{.SupportEmail}}</a>.
 </p>
 {{end}}
 `
@@ -377,7 +393,7 @@ const accountNoticeTmpl = `
 </p>
 {{template "detail_table" .}}
 <p style="margin:16px 0 0;color:#374151;font-size:15px;line-height:1.65;">
-  Think this is a mistake? Reply to support@kaammilega.com and we will review it.
+  Think this is a mistake? Reply to this email or write to {{.SupportEmail}} and we will review it.
 </p>
 {{else if eq .Status "suspension_lifted"}}
 <p style="margin:0 0 16px;color:#374151;font-size:15px;line-height:1.65;">
@@ -393,7 +409,7 @@ const accountNoticeTmpl = `
 {{end}}
 {{template "cta_button" .}}
 <p style="margin:16px 0 0;color:#8F9AA8;font-size:13px;line-height:1.5;">
-  Didn't request this? Contact support@kaammilega.com right away.
+  Didn't request this? Contact {{.SupportEmail}} right away.
 </p>
 {{end}}
 `
@@ -469,7 +485,7 @@ const emailOTPTmpl = `
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#FFF7ED;border:1px solid #FFEDD5;border-left:4px solid #FF6B00;border-radius:8px;margin-bottom:24px;">
   <tr>
     <td style="padding:12px 16px;font-size:13px;color:#9A3412;line-height:1.5;">
-      ⏱️ <strong>Security Notice:</strong> This code will expire in <strong>5 minutes</strong>. Do not share this code with anyone.
+      ⏱️ <strong>Security Notice:</strong> This code will expire in <strong>5 minutes</strong>. Do not share this code with anyone. Kaam Milega will never ask for this code, so never send it to anyone, not even in a reply to this email.
     </td>
   </tr>
 </table>
@@ -485,4 +501,3 @@ const emailOTPTmpl = `
 </p>
 {{end}}
 `
-

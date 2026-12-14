@@ -164,7 +164,7 @@ func calendarMessage(cfg *config.Config, to, subject, htmlBody string, ev Calend
 	ics := ev.ICS()
 	method := ev.Method()
 	var b strings.Builder
-	fmt.Fprintf(&b, "From: %s <%s>\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\n", cfg.SMTPFromName, cfg.SMTPFromEmail, to, subject)
+	writeHeaders(&b, cfg, to, subject)
 	fmt.Fprintf(&b, "Content-Type: multipart/mixed; boundary=%q\r\n\r\n", mixed)
 	fmt.Fprintf(&b, "--%s\r\nContent-Type: multipart/alternative; boundary=%q\r\n\r\n", mixed, alt)
 	fmt.Fprintf(&b, "--%s\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n%s", alt, base64Lines(htmlBody))

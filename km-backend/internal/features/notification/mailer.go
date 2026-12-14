@@ -59,6 +59,8 @@ type Mailer interface {
 
 	// SendRaw dispatches an arbitrary HTML email. Use only when no typed method fits.
 	SendRaw(to, subject, htmlBody string) error
+	// SendWithAttachments sends an HTML email with files, such as a PDF bill
+	SendWithAttachments(to, subject, htmlBody string, files []Attachment) error
 }
 
 // ─── Parameter Types ──────────────────────────────────────────────────────────
@@ -226,6 +228,7 @@ func NewMailer(cfg *config.Config) Mailer {
 		return &noopMailer{}
 	}
 	templates := mustParseTemplates()
+	templates.supportEmail, templates.infoEmail = cfg.Support(), cfg.Info()
 	return &smtpMailer{cfg: cfg, templates: templates}
 }
 
@@ -458,6 +461,7 @@ func (m *smtpMailer) SendWithdrawalRequest(p WithdrawalRequestParams) error {
 		adminSubject := fmt.Sprintf("[KaamMilega Payout Alert] ₹%.2f — Ref: %s", p.Amount, p.ReferenceID)
 		adminBody, err := renderTemplate(m.templates, "withdrawal_admin", templateData{
 			RecipientName: "Admin",
+			Internal:      true,
 			Status:        "New Payout Request",
 			StatusColor:   "#FF6B00",
 			Rows: []tableRow{
@@ -605,6 +609,14 @@ func (m *smtpMailer) SendRaw(to, subject, htmlBody string) error {
 	return sendRaw(m.cfg, to, subject, htmlBody)
 }
 
+// SendWithAttachments sends an HTML email with files attached, such as a PDF bill
+func (m *smtpMailer) SendWithAttachments(to, subject, htmlBody string, files []Attachment) error {
+	if to == "" {
+		return fmt.Errorf("notification: empty recipient address")
+	}
+	return sendWithAttachments(m.cfg, to, subject, htmlBody, files)
+}
+
 // sendRaw delivers an email (tests swap it to keep the email instead)
 var sendRaw = dialAndSend
 
@@ -628,15 +640,19 @@ func (n *noopMailer) SendEmailOTP(_ EmailOTPParams) error                     { 
 func (n *noopMailer) SendAccountNotice(_ AccountNoticeParams) error           { return nil }
 func (n *noopMailer) SendJobAlert(_ JobAlertParams) error                     { return nil }
 func (n *noopMailer) SendRaw(_, _, _ string) error                            { return nil }
+func (n *noopMailer) SendWithAttachments(_, _, _ string, _ []Attachment) error {
+	return nil
+}
 
 // ─── SMTP Dial & Send ─────────────────────────────────────────────────────────
 
 func dialAndSend(cfg *config.Config, to, subject, htmlBody string) error {
-	header := fmt.Sprintf(
-		"From: %s <%s>\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
-		cfg.SMTPFromName, cfg.SMTPFromEmail, to, subject,
-	)
-	return deliver(cfg, to, header+htmlBody)
+	return deliver(cfg, to, htmlMessage(cfg, to, subject, htmlBody))
+}
+
+// sendWithAttachments delivers an email with files (tests swap it to keep the email instead)
+var sendWithAttachments = func(cfg *config.Config, to, subject, htmlBody string, files []Attachment) error {
+	return deliver(cfg, to, attachmentMessage(cfg, to, subject, htmlBody, files))
 }
 
 // deliver sends a complete message (headers and body) over SMTP
