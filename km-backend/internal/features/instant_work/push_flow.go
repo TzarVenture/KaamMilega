@@ -21,9 +21,13 @@ import (
 // table in notification/instant_push.go, in English and Hindi.
 
 const (
-	arrivingWithinM = 500 // "almost there" when the worker is this close to the pin...
-	arrivingEtaMin  = 2   // ...or this many minutes away by road
+	arrivingWithinM = 500           // "almost there" when the worker is this close to the pin...
+	arrivingEtaMin  = 2             // ...or this many minutes away by road
+	nearRemembered  = 3 * time.Hour // how long a worker counts as close for the tracker
 )
+
+// nearKey is one worker on one booking (a replacement worker starts again)
+type nearKey struct{ job, worker primitive.ObjectID }
 
 // arrivingSoon: the worker is close enough for the one "almost there" alert. An ETA of 0 means
 // unknown, never "here".
@@ -65,7 +69,8 @@ func (s *InstantWorkServiceImpl) sendLive(job *InstantJob, status string, etaMin
 		EtaMinutes:      etaMinutes,
 		WorkerFirstName: firstName(job.CandidateName),
 		WorkerPhoto:     photo,
-		End:             status == notification.LiveFinished || status == notification.LiveCancelled,
+		// Searching (the worker dropped out) ends it too: a search that runs out sends nothing more
+		End: status == notification.LiveFinished || status == notification.LiveCancelled || status == notification.LiveSearching,
 	})
 }
 
@@ -130,8 +135,15 @@ func (s *InstantWorkServiceImpl) trackWorker(ctx context.Context, workerID primi
 	eta := etaMinutes(job.WorkerEta)
 	photo := s.workerPhoto(ctx, workerID)
 	status := notification.LiveOnTheWay
+	// Once close, the tracker stays "almost there" even if the worker drifts back over the line
+	// looking for parking (a status flip would skip the once-a-minute throttle)
+	key, now := nearKey{job: job.ID, worker: workerID}, time.Now()
+	if _, wasNear := s.near.get(key, now, nearRemembered); wasNear {
+		status = notification.LiveArriving
+	}
 	if arrivingSoon(distanceM(lat, lng, to.Lat, to.Lng), job.WorkerEta) {
 		status = notification.LiveArriving
+		s.near.put(key, true, now)
 		first, err := s.repo.ClaimArrivingAlert(ctx, job.ID)
 		if err != nil {
 			log.Printf("instant work: arriving alert for %s: %v", job.ID.Hex(), err)

@@ -57,7 +57,8 @@ func (s *InstantWorkServiceImpl) autoEndKaam(ctx context.Context) error {
 		if err != nil || job == nil || job.Status != JobStatusInProgress {
 			continue
 		}
-		ended, err := s.endGigAt(ctx, job, d.RemindedAt)
+		// No rating push: the "we ended your booking" push below explains the bill and must not be replaced
+		ended, err := s.endGigAt(ctx, job, d.RemindedAt, false)
 		if err != nil {
 			log.Printf("instant work: auto-ending %s: %v", id.Hex(), err) // the worker ended it meanwhile, most likely
 			continue

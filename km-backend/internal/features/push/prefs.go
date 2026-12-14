@@ -104,7 +104,9 @@ func categoryOn(cat string, legacy bool, p *Preferences) bool {
 	if !legacy {
 		return false
 	}
-	if p == nil {
+	// Every optional row off is how the old switch reads "off". The switch on again (the website)
+	// with nothing stored on means the member wants pushes back: all rows on.
+	if p == nil || (!isOn(p.JobAlerts) && !isOn(p.Chat) && !isOn(p.Promotions)) {
 		return true
 	}
 	switch cat {

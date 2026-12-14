@@ -462,7 +462,6 @@ func (s *Service) buildMessage(n *notification.Notification, tokens []string, la
 	}
 	if hasSpec && spec.Action != "" {
 		msg.APNS.Payload.Aps.Category = spec.Action
-		msg.Android.Notification.ClickAction = spec.Action
 	}
 	if image != "" {
 		msg.Android.Notification.ImageURL = image

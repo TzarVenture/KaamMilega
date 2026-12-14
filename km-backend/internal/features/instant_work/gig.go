@@ -209,11 +209,11 @@ func (s *InstantWorkServiceImpl) FinishSpotJob(ctx context.Context, recruiterID,
 // endGig records the end time and amount, then tries to pay. If the hirer's wallet is short the
 // job stays finished with the amount due, and the hirer pays it from Close after topping up.
 func (s *InstantWorkServiceImpl) endGig(ctx context.Context, job *InstantJob) (*InstantJob, error) {
-	return s.endGigAt(ctx, job, time.Now())
+	return s.endGigAt(ctx, job, time.Now(), true)
 }
 
 // endGigAt is endGig with the end time given (the server ending a forgotten kaam bills up to its reminder)
-func (s *InstantWorkServiceImpl) endGigAt(ctx context.Context, job *InstantJob, end time.Time) (*InstantJob, error) {
+func (s *InstantWorkServiceImpl) endGigAt(ctx context.Context, job *InstantJob, end time.Time, askRating bool) (*InstantJob, error) {
 	if job.StartedAt == nil {
 		return nil, ErrNotStarted
 	}
@@ -228,7 +228,7 @@ func (s *InstantWorkServiceImpl) endGigAt(ctx context.Context, job *InstantJob, 
 	case err == nil:
 		ended = paid
 		s.notifyGigPaid(ctx, ended)
-		if ended.PaymentMethod != PaymentCash {
+		if askRating && ended.PaymentMethod != PaymentCash {
 			s.notifyRate(ctx, ended)
 		}
 	case errors.Is(err, wallet.ErrInsufficient):

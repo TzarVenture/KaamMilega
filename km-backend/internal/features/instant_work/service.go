@@ -124,6 +124,7 @@ type InstantWorkServiceImpl struct {
 	promo         promo.Service
 	maps          maps.Service
 	etas          jobEtas
+	near          ttlCache[nearKey, bool] // worker already close to the booking: the tracker stays "arriving" (push_flow.go)
 	radarEtas     radarEtas
 	cards         ttlCache[cardKey, *WorkerProfile] // worker card per job, workerCardTTL
 	mailer        supportMailer                     // SOS and booking-report emails to support (safety.go)

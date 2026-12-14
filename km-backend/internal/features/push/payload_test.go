@@ -129,8 +129,8 @@ func TestActionButtonsAndScreen(t *testing.T) {
 		if m.Data["action_category"] != want[0] || m.APNS.Payload.Aps.Category != want[0] {
 			t.Errorf("%s: action data %q aps %q", key, m.Data["action_category"], m.APNS.Payload.Aps.Category)
 		}
-		if m.Android.Notification != nil && m.Android.Notification.ClickAction != want[0] {
-			t.Errorf("%s: click_action %q", key, m.Android.Notification.ClickAction)
+		if m.Android.Notification != nil && m.Android.Notification.ClickAction != "" {
+			t.Errorf("%s: no click_action until the app has intent filters, got %q", key, m.Android.Notification.ClickAction)
 		}
 		if m.Data["screen"] != want[1] || m.Data["msg"] != key {
 			t.Errorf("%s: screen %q msg %q", key, m.Data["screen"], m.Data["msg"])

@@ -70,6 +70,7 @@ func TestDeliverHonoursPreferences(t *testing.T) {
 		{"quiet hours never hold a booking", "instant_job_arrived", true, &Preferences{QuietHours: true}, night, true},
 		{"quiet hours end in the morning", notification.TypeChatMessage, true, &Preferences{QuietHours: true}, noon, true},
 		{"quiet hours off by default", notification.TypeChatMessage, true, &Preferences{Chat: on()}, night, true},
+		{"website switch back on after all rows off", notification.TypeChatMessage, true, &Preferences{JobAlerts: off(), Chat: off(), Promotions: off()}, noon, true},
 	}
 	for _, tc := range cases {
 		u := activeUser()
