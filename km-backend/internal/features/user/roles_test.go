@@ -1,6 +1,7 @@
 package user
 
 import (
+	"km-backend/internal/access"
 	"slices"
 	"testing"
 )
@@ -47,5 +48,19 @@ func TestAdminProfileEditCannotChangeRoles(t *testing.T) {
 	got := adminProfileUpdates(map[string]interface{}{"name": "Asha", "roles": []interface{}{"admin"}})
 	if _, has := got["roles"]; has || got["name"] != "Asha" {
 		t.Fatalf("updates = %v, want name only", got)
+	}
+}
+
+func TestOnlyRoleManagersEditAnAdminsProfile(t *testing.T) {
+	support := access.Grant{RoleKey: access.RoleSupportAgent, Perms: []access.Permission{access.UsersEdit}}
+	super := access.Grant{RoleKey: access.RoleSuperAdmin}
+	if canEditProfile([]string{"user", "admin"}, support) {
+		t.Fatal("support could edit an admin's profile")
+	}
+	if !canEditProfile([]string{"user", "admin"}, super) {
+		t.Fatal("super admin could not edit an admin's profile")
+	}
+	if !canEditProfile([]string{"user"}, support) {
+		t.Fatal("support could not edit a normal user's profile")
 	}
 }

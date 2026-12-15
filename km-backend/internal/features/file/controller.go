@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/storage"
@@ -86,7 +87,7 @@ func (ctrl *FileController) UploadFile(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(apperr.Body(err))
 	}
-	if kind.AdminOnly && !hasRole(c, "admin") {
+	if kind.AdminOnly && !access.Allows(c, access.ContentManage) {
 		return c.Status(fiber.StatusForbidden).JSON(apperr.Body(errKindAdminOnly))
 	}
 	if !kindLaunched(ctrl.Config, kind.Name) {
@@ -177,7 +178,7 @@ func (ctrl *FileController) FileLink(c *fiber.Ctx) error {
 	}
 
 	userID := fmt.Sprint(c.Locals("user_id"))
-	allowed, err := ctrl.FileService.CanRead(c.UserContext(), f, userID, hasRole(c, "admin"))
+	allowed, err := ctrl.FileService.CanRead(c.UserContext(), f, userID, access.Allows(c, access.UsersView))
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(apperr.Body(errStoreFailed))
 	}

@@ -963,7 +963,10 @@ func (ctrl *UserController) UpdateUserRoles(c *fiber.Ctx) error {
 	}
 
 	current, err := ctrl.service.GetProfile(c.Context(), targetUserID)
-	if err != nil || current == nil {
+	if err != nil && err.Error() != "user not found" {
+		return c.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
+	}
+	if current == nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "User not found"})
 	}
 	roles, err := nextRoles(current.Roles, req.Roles)
@@ -992,6 +995,12 @@ var assignableRoles = []string{RoleUser, RoleRecruiter, RoleExpert}
 func adminProfileUpdates(req map[string]interface{}) map[string]interface{} {
 	delete(req, "roles")
 	return req
+}
+
+// canEditProfile: a team member's (admin's) profile holds the mobile and email they sign in
+// with, so changing it could take over their access. Only someone who manages roles may edit it.
+func canEditProfile(targetRoles []string, g access.Grant) bool {
+	return !slices.Contains(targetRoles, RoleAdmin) || g.Has(access.RolesManage)
 }
 
 // errAdminRoleLocked: admin (staff) access is given and taken away by the staff team, not here.
@@ -1029,6 +1038,17 @@ func (ctrl *UserController) AdminUpdateUserProfile(c *fiber.Ctx) error {
 	var req map[string]interface{}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+
+	target, err := ctrl.service.GetProfile(c.Context(), targetUserID)
+	if err != nil && err.Error() != "user not found" {
+		return c.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
+	}
+	if target == nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "User not found"})
+	}
+	if g, _ := access.CurrentGrant(c); !canEditProfile(target.Roles, g) {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Only a Super admin can edit a team member's profile"})
 	}
 
 	user, err := ctrl.service.UpdateProfile(c.Context(), targetUserID, adminProfileUpdates(req))

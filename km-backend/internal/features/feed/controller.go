@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/features/analytics"
 
@@ -289,7 +290,7 @@ func (ctrl *FeedController) DeletePost(c *fiber.Ctx) error {
 	if !ok {
 		return c.Status(fiber.StatusNotFound).JSON(apperr.Body(errInvalidID))
 	}
-	if err := ctrl.service.DeletePost(c.UserContext(), uid, isAdmin(c), id); err != nil {
+	if err := ctrl.service.DeletePost(c.UserContext(), uid, access.Allows(c, access.ReportsModerate), id); err != nil {
 		return fail(c, err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)
@@ -514,7 +515,7 @@ func (ctrl *FeedController) DeleteComment(c *fiber.Ctx) error {
 	if !ok {
 		return c.Status(fiber.StatusNotFound).JSON(apperr.Body(ErrCommentNotFound))
 	}
-	if err := ctrl.service.DeleteComment(c.UserContext(), uid, isAdmin(c), postID, commentID); err != nil {
+	if err := ctrl.service.DeleteComment(c.UserContext(), uid, access.Allows(c, access.ReportsModerate), postID, commentID); err != nil {
 		return fail(c, err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)

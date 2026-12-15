@@ -59,7 +59,7 @@ func write(_ *fiber.Ctx, e Entry) {
 		log.Printf("AUDIT NOT STORED (no writer): %s %s/%s by user %s", e.Action, e.TargetType, e.TargetID, e.UserID)
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := w(ctx, e); err != nil {
 		log.Printf("AUDIT NOT STORED: %s %s/%s by user %s: %v", e.Action, e.TargetType, e.TargetID, e.UserID, err)

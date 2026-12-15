@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"km-backend/internal/middleware"
 
@@ -56,13 +57,6 @@ func SetResolver(r Resolver) {
 	defer resolverMu.Unlock()
 	resolver = r
 	cache = map[string]cachedGrant{}
-}
-
-// Forget drops a user's cached grant, so a change to their staff role applies on the next request.
-func Forget(userID string) {
-	resolverMu.Lock()
-	defer resolverMu.Unlock()
-	delete(cache, userID)
 }
 
 func resolve(ctx context.Context, userID string) (Grant, error) {
@@ -139,6 +133,18 @@ func isWrite(method string) bool {
 	return false
 }
 
+// Allows reports whether the signed-in user is staff whose role has p. It is for handlers outside
+// the admin routes that give staff extra power (for example deleting anyone's post). Any error
+// counts as no.
+func Allows(c *fiber.Ctx, p Permission) bool {
+	if !middleware.HasRole(c, "admin") {
+		return false
+	}
+	userID, _ := c.Locals("user_id").(string)
+	g, err := resolve(c.UserContext(), userID)
+	return err == nil && g.Has(p)
+}
+
 // CurrentGrant is the staff grant RequirePermission loaded for this request.
 func CurrentGrant(c *fiber.Ctx) (Grant, bool) {
 	g, ok := c.Locals(localGrant).(Grant)
@@ -202,8 +208,13 @@ func targetType(path string) string {
 }
 
 func truncate(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
+	// Cut back to the start of a character, so a multi-byte letter is never split (Postgres
+	// rejects broken UTF-8 and the audit row would be lost)
+	if len(s) <= n {
+		return s
 	}
-	return s
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }

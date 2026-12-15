@@ -1,9 +1,9 @@
 package interview
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
-	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -70,7 +70,7 @@ func (c *InterviewController) UpdateInterviewStatus(ctx *fiber.Ctx) error {
 		return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
 
-	interview, err := c.service.UpdateInterviewStatus(ctx.Context(), id, req.Status, userID, middleware.HasRole(ctx, "admin"))
+	interview, err := c.service.UpdateInterviewStatus(ctx.Context(), id, req.Status, userID, access.Allows(ctx, access.JobsModerate))
 	if err != nil {
 		return apperr.Respond(ctx, err)
 	}

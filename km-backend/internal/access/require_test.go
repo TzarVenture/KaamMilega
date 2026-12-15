@@ -196,3 +196,34 @@ func TestExplicitRecordReplacesTheAutomaticEntry(t *testing.T) {
 		t.Fatalf("before/after = %s / %s", w.entries[0].Before, w.entries[0].After)
 	}
 }
+
+func TestAllowsChecksTheStaffPermission(t *testing.T) {
+	w := newWorld(t)
+	w.grants["u1"] = Grant{StaffID: "s1", RoleKey: RoleSupportAgent, Perms: []Permission{UsersView}}
+	got := map[string]bool{}
+	app := fiber.New()
+	app.Get("/x", func(c *fiber.Ctx) error {
+		c.Locals("user_id", "u1")
+		c.Locals("roles", strings.Split(c.Get("X-Roles"), ","))
+		got[c.Get("X-Roles")+" view"] = Allows(c, UsersView)
+		got[c.Get("X-Roles")+" moderate"] = Allows(c, ReportsModerate)
+		return nil
+	})
+	for _, roles := range []string{"admin", "user"} {
+		req := httptest.NewRequest("GET", "/x", nil)
+		req.Header.Set("X-Roles", roles)
+		if _, err := app.Test(req, -1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !got["admin view"] || got["admin moderate"] || got["user view"] {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestTruncateNeverSplitsACharacter(t *testing.T) {
+	got := truncate("abé", 3) // é is two bytes; byte 3 falls inside it
+	if got != "ab" {
+		t.Fatalf("truncate = %q, want %q", got, "ab")
+	}
+}

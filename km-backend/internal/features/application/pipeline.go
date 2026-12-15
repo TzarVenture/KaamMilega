@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
-	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 	"go.mongodb.org/mongo-driver/bson"
@@ -393,7 +393,7 @@ func (c *ApplicationController) BulkStatus(ctx *fiber.Ctx) error {
 	if err := ctx.BodyParser(&req); err != nil {
 		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
 	}
-	res, err := c.service.BulkStatus(ctx.Context(), req.IDs, req.Status, userID, middleware.HasRole(ctx, "admin"))
+	res, err := c.service.BulkStatus(ctx.Context(), req.IDs, req.Status, userID, access.Allows(ctx, access.JobsModerate))
 	if err != nil {
 		return apperr.Respond(ctx, err)
 	}
