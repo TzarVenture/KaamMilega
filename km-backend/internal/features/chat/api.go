@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/middleware"
 
@@ -37,7 +38,6 @@ func (api *ChatApi) Setup(app *fiber.App) {
 	// Message fetching
 	group.Get("/:id/messages", api.controller.GetMessages)
 
-
 	// Flexible read receipts (supports PUT, POST, PATCH on /:id/read and /read)
 	group.Put("/:id/read", api.controller.MarkAsRead)
 	group.Post("/:id/read", api.controller.MarkAsRead)
@@ -60,10 +60,10 @@ func (api *ChatApi) Setup(app *fiber.App) {
 
 	// Admin Chat Moderation & Reports (F59)
 	adminReports := app.Group("/api/admin/chat-reports", middleware.AuthMiddleware(api.controller.config.JWTSecret), middleware.RequireRole("admin"))
-	adminReports.Get("", api.controller.GetAdminChatReports)
-	adminReports.Get("/", api.controller.GetAdminChatReports)
-	adminReports.Get("/:id", api.controller.GetAdminChatReportByID)
-	adminReports.Put("/:id/resolve", api.controller.ResolveAdminChatReport)
+	adminReports.Get("", access.RequirePermission(access.ReportsView), api.controller.GetAdminChatReports)
+	adminReports.Get("/", access.RequirePermission(access.ReportsView), api.controller.GetAdminChatReports)
+	adminReports.Get("/:id", access.RequirePermission(access.ReportsView), api.controller.GetAdminChatReportByID)
+	adminReports.Put("/:id/resolve", access.RequirePermission(access.ReportsModerate), api.controller.ResolveAdminChatReport)
 
 	app.Use("/api/ws/chats", func(c *fiber.Ctx) error {
 		if websocket.IsWebSocketUpgrade(c) {

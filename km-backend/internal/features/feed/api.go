@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/features/analytics"
@@ -49,7 +50,7 @@ func (a *FeedApi) Setup(app *fiber.App) {
 
 	// Moderators review reported posts
 	admin := app.Group("/api/admin/feed", auth, middleware.RequireRole("admin"))
-	admin.Get("/reports", a.controller.AdminReports)
-	admin.Get("/reports/:id", a.controller.AdminReportDetail)
-	admin.Post("/reports/:id/decision", a.controller.AdminModerate)
+	admin.Get("/reports", access.RequirePermission(access.ReportsView), a.controller.AdminReports)
+	admin.Get("/reports/:id", access.RequirePermission(access.ReportsView), a.controller.AdminReportDetail)
+	admin.Post("/reports/:id/decision", access.RequirePermission(access.ReportsModerate), a.controller.AdminModerate)
 }

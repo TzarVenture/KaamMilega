@@ -1,6 +1,7 @@
 package job
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/features/analytics"
 	"km-backend/internal/middleware"
@@ -49,7 +50,7 @@ func (api *JobApi) Setup(app *fiber.App) {
 
 	// Admin Job Moderation Routes
 	adminJobs := app.Group("/api/admin/jobs", jwtAuth, middleware.RequireRole("admin"))
-	adminJobs.Get("/", api.controller.GetJobs)
-	adminJobs.Patch("/:id/status", api.controller.AdminUpdateJobStatus)
-	adminJobs.Delete("/:id", api.controller.AdminDeleteJob)
+	adminJobs.Get("/", access.RequirePermission(access.JobsModerate), api.controller.GetJobs)
+	adminJobs.Patch("/:id/status", access.RequirePermission(access.JobsModerate), api.controller.AdminUpdateJobStatus)
+	adminJobs.Delete("/:id", access.RequirePermission(access.JobsModerate), api.controller.AdminDeleteJob)
 }

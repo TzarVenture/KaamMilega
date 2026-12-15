@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
@@ -30,13 +31,13 @@ func (a *Api) Setup(app *fiber.App) {
 	mine.Post("/claim", a.claim)
 
 	admin := app.Group("/api/admin/referrals", auth, middleware.RequireRole(user.RoleAdmin))
-	admin.Get("/", a.adminReferrals)
-	admin.Get("/settings", a.getSettings)
-	admin.Put("/settings", a.saveSettings)
-	admin.Get("/aggregators", a.aggregators)
-	admin.Post("/aggregators", a.setAggregator)
-	admin.Get("/payouts", a.payouts)
-	admin.Post("/payouts/:id/cash-paid", a.cashPaid)
+	admin.Get("/", access.RequirePermission(access.FinanceConfig), a.adminReferrals)
+	admin.Get("/settings", access.RequirePermission(access.FinanceConfig), a.getSettings)
+	admin.Put("/settings", access.RequirePermission(access.FinanceConfig), a.saveSettings)
+	admin.Get("/aggregators", access.RequirePermission(access.FinanceConfig), a.aggregators)
+	admin.Post("/aggregators", access.RequirePermission(access.FinanceConfig), a.setAggregator)
+	admin.Get("/payouts", access.RequirePermission(access.PayoutsManage), a.payouts)
+	admin.Post("/payouts/:id/cash-paid", access.RequirePermission(access.PayoutsManage), a.cashPaid)
 }
 
 func fail(c *fiber.Ctx, err error) error {

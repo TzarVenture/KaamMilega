@@ -1,6 +1,7 @@
 package setting
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
 
@@ -24,6 +25,6 @@ func (api *SettingApi) Setup(app *fiber.App) {
 	// admins only. They live under /api/admin so they never catch the member routes at
 	// /api/settings/me (user feature), which register after this one.
 	admin := app.Group("/api/admin/settings", middleware.AuthMiddleware(api.config.JWTSecret), middleware.RequireRole("admin"))
-	admin.Get("/:key", api.controller.GetValue)
-	admin.Post("/:key", api.controller.SetValue)
+	admin.Get("/:key", access.RequirePermission(access.SettingsManage), api.controller.GetValue)
+	admin.Post("/:key", access.RequirePermission(access.SettingsManage), api.controller.SetValue)
 }

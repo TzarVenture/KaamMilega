@@ -45,6 +45,7 @@ import (
 	"km-backend/internal/features/setting"
 	"km-backend/internal/features/skill"
 	"km-backend/internal/features/sms"
+	"km-backend/internal/features/staff"
 	"km-backend/internal/features/story"
 	"km-backend/internal/features/system"
 	"km-backend/internal/features/testimonial"
@@ -374,6 +375,9 @@ func appOptions() fx.Option {
 			AsRoute(question.NewQuestionApi),
 			AsRoute(chat.NewChatApi),
 			AsRoute(story.NewApi),
+			// Admin team: staff, roles and the audit log (GET /api/admin/audit-log)
+			staff.NewRepository,
+			AsRoute(staff.NewApi),
 			AsRoute(network.NewNetworkApi),
 			AsRoute(event.NewEventApi),
 			AsRoute(mentorship.NewMentorshipApi),
@@ -408,6 +412,8 @@ func appOptions() fx.Option {
 			},
 			// Every new notification also goes out as a push (browsers, Android, iOS)
 			push.Install,
+			// Every admin route checks the staff member's permissions and writes the audit log
+			staff.Install,
 			// Final account deletions after the grace period
 			account.RegisterDeletionWorker,
 			payment.RegisterWorker,

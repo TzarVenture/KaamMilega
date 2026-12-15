@@ -3,6 +3,7 @@ package app_waitlist
 import (
 	"time"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
@@ -26,5 +27,5 @@ func (a *Api) Setup(app *fiber.App) {
 	app.Post("/api/app-waitlist", middleware.Limit(5, 10*time.Minute, middleware.ByIP), a.ctrl.Join)
 
 	admin := app.Group("/api/admin/app-waitlist", jwtAuth, middleware.RequireRole("admin"))
-	admin.Get("/", a.ctrl.List)
+	admin.Get("/", access.RequirePermission(access.UsersView), a.ctrl.List)
 }

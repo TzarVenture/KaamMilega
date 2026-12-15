@@ -1,6 +1,7 @@
 package credential
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/features/user"
@@ -34,6 +35,6 @@ func (a *Api) Setup(app *fiber.App) {
 	g.Delete("/certifications/:id", auth, a.controller.DeleteCertification)
 
 	admin := app.Group("/api/admin/certifications", auth, middleware.RequireRole(user.RoleAdmin))
-	admin.Get("/", a.controller.ReviewQueue)
-	admin.Post("/:id/review", a.controller.Review)
+	admin.Get("/", access.RequirePermission(access.CredentialsVerify), a.controller.ReviewQueue)
+	admin.Post("/:id/review", access.RequirePermission(access.CredentialsVerify), a.controller.Review)
 }

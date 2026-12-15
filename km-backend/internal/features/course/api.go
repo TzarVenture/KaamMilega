@@ -1,6 +1,7 @@
 package course
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
@@ -39,10 +40,10 @@ func (a *CourseApi) Setup(app *fiber.App) {
 
 	// Admin alias routes
 	admin := app.Group("/api/admin/courses", jwtAuth, middleware.RequireRole("admin"))
-	admin.Get("", a.ctrl.GetCourses)
-	admin.Get("/", a.ctrl.GetCourses)
-	admin.Post("", a.ctrl.CreateCourse)
-	admin.Post("/", a.ctrl.CreateCourse)
-	admin.Put("/:id", a.ctrl.UpdateCourse)
-	admin.Delete("/:id", a.ctrl.DeleteCourse)
+	admin.Get("", access.RequirePermission(access.ContentManage), a.ctrl.GetCourses)
+	admin.Get("/", access.RequirePermission(access.ContentManage), a.ctrl.GetCourses)
+	admin.Post("", access.RequirePermission(access.ContentManage), a.ctrl.CreateCourse)
+	admin.Post("/", access.RequirePermission(access.ContentManage), a.ctrl.CreateCourse)
+	admin.Put("/:id", access.RequirePermission(access.ContentManage), a.ctrl.UpdateCourse)
+	admin.Delete("/:id", access.RequirePermission(access.ContentManage), a.ctrl.DeleteCourse)
 }

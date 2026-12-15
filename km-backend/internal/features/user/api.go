@@ -1,6 +1,7 @@
 package user
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/middleware"
 
@@ -79,15 +80,15 @@ func (api *UserApi) Setup(app *fiber.App) {
 
 	// Admin routes
 	admin := app.Group("/api/admin", middleware.AuthMiddleware(api.controller.config.JWTSecret), middleware.RequireRole(RoleAdmin))
-	admin.Get("/users", api.controller.GetAllUsers)
-	admin.Patch("/users/:id/roles", api.controller.UpdateUserRoles)
-	admin.Patch("/users/:id", api.controller.AdminUpdateUserProfile)
-	admin.Put("/experts/:id/approve", api.controller.ApproveExpert)
-	admin.Get("/expert-requests", api.controller.GetExpertRequests)
-	admin.Get("/reports/export/users", api.controller.ExportUsersCSV)
-	admin.Get("/reports/export/jobs", api.controller.ExportJobsCSV)
-	admin.Get("/reports/export/revenue", api.controller.ExportRevenueCSV)
-	admin.Get("/global-search", api.controller.GlobalSearch)
+	admin.Get("/users", access.RequirePermission(access.UsersView), api.controller.GetAllUsers)
+	admin.Patch("/users/:id/roles", access.RequirePermission(access.RolesManage), api.controller.UpdateUserRoles)
+	admin.Patch("/users/:id", access.RequirePermission(access.UsersEdit), api.controller.AdminUpdateUserProfile)
+	admin.Put("/experts/:id/approve", access.RequirePermission(access.ExpertsApprove), api.controller.ApproveExpert)
+	admin.Get("/expert-requests", access.RequirePermission(access.ExpertsApprove), api.controller.GetExpertRequests)
+	admin.Get("/reports/export/users", access.RequirePermission(access.UsersExport), api.controller.ExportUsersCSV)
+	admin.Get("/reports/export/jobs", access.RequirePermission(access.UsersExport), api.controller.ExportJobsCSV)
+	admin.Get("/reports/export/revenue", access.RequirePermission(access.PaymentsView), api.controller.ExportRevenueCSV)
+	admin.Get("/global-search", access.RequirePermission(access.UsersView), api.controller.GlobalSearch)
 
 	// Public user discovery & platform activity endpoints
 	app.Get("/api/experts", api.controller.GetExperts)

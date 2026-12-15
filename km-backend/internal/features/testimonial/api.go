@@ -1,6 +1,7 @@
 package testimonial
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
@@ -25,8 +26,8 @@ func (a *TestimonialApi) Setup(app *fiber.App) {
 
 	// Admin Endpoints for Testimonial Management
 	admin := app.Group("/api/admin/testimonials", jwtAuth, middleware.RequireRole("admin"))
-	admin.Get("/", a.ctrl.GetAdminTestimonials)
-	admin.Post("/", a.ctrl.CreateTestimonial)
-	admin.Put("/:id", a.ctrl.UpdateTestimonial)
-	admin.Delete("/:id", a.ctrl.DeleteTestimonial)
+	admin.Get("/", access.RequirePermission(access.ContentManage), a.ctrl.GetAdminTestimonials)
+	admin.Post("/", access.RequirePermission(access.ContentManage), a.ctrl.CreateTestimonial)
+	admin.Put("/:id", access.RequirePermission(access.ContentManage), a.ctrl.UpdateTestimonial)
+	admin.Delete("/:id", access.RequirePermission(access.ContentManage), a.ctrl.DeleteTestimonial)
 }

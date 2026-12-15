@@ -1,6 +1,7 @@
 package account
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/config"
 	"km-backend/internal/features/user"
 	"km-backend/internal/middleware"
@@ -31,6 +32,6 @@ func (api *Api) Setup(app *fiber.App) {
 	g.Get("/export", api.controller.Export)
 
 	admin := app.Group("/api/admin/users", middleware.AuthMiddleware(api.config.JWTSecret), middleware.RequireRole(user.RoleAdmin))
-	admin.Post("/:id/suspend", api.controller.SuspendUser)
-	admin.Delete("/:id/suspend", api.controller.LiftUserSuspension)
+	admin.Post("/:id/suspend", access.RequirePermission(access.UsersSuspend), api.controller.SuspendUser)
+	admin.Delete("/:id/suspend", access.RequirePermission(access.UsersSuspend), api.controller.LiftUserSuspension)
 }
