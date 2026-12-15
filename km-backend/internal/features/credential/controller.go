@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
 
 	"github.com/gofiber/fiber/v2"
@@ -72,7 +73,7 @@ func badBody(c *fiber.Ctx) error {
 // @Success 200 {object} ProfileCredentials
 // @Router /api/credentials/users/{id} [get]
 func (ctrl *Controller) Profile(c *fiber.Ctx) error {
-	res, err := ctrl.service.Profile(c.UserContext(), viewer(c), isAdmin(c), c.Params("id"))
+	res, err := ctrl.service.Profile(c.UserContext(), viewer(c), access.Allows(c, access.CredentialsVerify), c.Params("id"))
 	if err != nil {
 		return fail(c, err)
 	}
@@ -88,7 +89,7 @@ func (ctrl *Controller) Profile(c *fiber.Ctx) error {
 // @Success 200 {object} EndorserList
 // @Router /api/credentials/users/{id}/endorsers [get]
 func (ctrl *Controller) Endorsers(c *fiber.Ctx) error {
-	res, err := ctrl.service.Endorsers(c.UserContext(), viewer(c), isAdmin(c), c.Params("id"), c.Query("skill"))
+	res, err := ctrl.service.Endorsers(c.UserContext(), viewer(c), access.Allows(c, access.CredentialsVerify), c.Params("id"), c.Query("skill"))
 	if err != nil {
 		return fail(c, err)
 	}

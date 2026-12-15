@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/database"
@@ -500,7 +501,7 @@ func (u *ChunkedUploads) StartHandler(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
 	}
-	res, err := u.Start(c.UserContext(), uid, hasRole(c, "admin"), req)
+	res, err := u.Start(c.UserContext(), uid, access.Allows(c, access.ContentManage), req)
 	if err != nil {
 		return uploadFail(c, err)
 	}

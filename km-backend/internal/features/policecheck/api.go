@@ -1,6 +1,7 @@
 package policecheck
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/features/user"
@@ -26,6 +27,6 @@ func (a *Api) Setup(app *fiber.App) {
 	mine.Post("/", a.controller.Submit)
 
 	admin := app.Group("/api/admin/police-verifications", auth, middleware.RequireRole(user.RoleAdmin))
-	admin.Get("/", a.controller.Queue)
-	admin.Post("/:id/review", a.controller.Review)
+	admin.Get("/", access.RequirePermission(access.CredentialsVerify), a.controller.Queue)
+	admin.Post("/:id/review", access.RequirePermission(access.CredentialsVerify), a.controller.Review)
 }

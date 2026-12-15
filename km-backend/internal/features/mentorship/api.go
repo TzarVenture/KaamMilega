@@ -1,6 +1,7 @@
 package mentorship
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/middleware"
 
@@ -22,13 +23,13 @@ func (api *MentorshipApi) Setup(app *fiber.App) {
 	expertOnly := middleware.RequireRole("expert", "admin")
 
 	admin := app.Group("/api/admin/mentorship/reports", jwtAuth, middleware.RequireRole("admin"))
-	admin.Get("/", api.controller.GetReportedBookings)
-	admin.Post("/:id/resolve", api.controller.ResolveReport)
+	admin.Get("/", access.RequirePermission(access.ReportsView), api.controller.GetReportedBookings)
+	admin.Post("/:id/resolve", access.RequirePermission(access.ReportsModerate), api.controller.ResolveReport)
 
 	// Experts on hold after 10 reviews of 2 stars or less
 	held := app.Group("/api/admin/mentorship/experts-on-hold", jwtAuth, middleware.RequireRole("admin"))
-	held.Get("/", api.controller.ListHeldExperts)
-	held.Post("/:id/lift", api.controller.LiftExpertHold)
+	held.Get("/", access.RequirePermission(access.ExpertsApprove), api.controller.ListHeldExperts)
+	held.Post("/:id/lift", access.RequirePermission(access.ExpertsApprove), api.controller.LiftExpertHold)
 
 	// Public routes
 	app.Get("/api/mentorships", api.controller.ListMentorships)
@@ -40,7 +41,7 @@ func (api *MentorshipApi) Setup(app *fiber.App) {
 	// Login is checked per route, not on the group: Fiber runs group middleware for every
 	// request under the prefix, which made the public detail route below require a login too.
 	protected := app.Group("/api/mentorships")
-	
+
 	// Availability routes
 	protected.Put("/availability", jwtAuth, expertOnly, api.controller.UpdateAvailability)
 	protected.Get("/availability", jwtAuth, api.controller.GetAvailability)
@@ -48,7 +49,7 @@ func (api *MentorshipApi) Setup(app *fiber.App) {
 	// Expert only routes
 	protected.Post("/", jwtAuth, expertOnly, api.controller.CreateMentorship)
 	protected.Get("/expert/my", jwtAuth, api.controller.GetMyMentorships)
-	
+
 	// Booking & Payment routes (F76)
 	protected.Post("/book", jwtAuth, api.controller.BookSession)
 	protected.Post("/book-wallet", jwtAuth, api.controller.BookWithWallet)
@@ -61,7 +62,7 @@ func (api *MentorshipApi) Setup(app *fiber.App) {
 	protected.Post("/bookings/:id/confirm", jwtAuth, api.controller.ConfirmSession)
 	protected.Post("/bookings/:id/report", jwtAuth, api.controller.ReportSession)
 	protected.Post("/bookings/:id/review", jwtAuth, api.controller.SubmitBookingReview)
-	
+
 	// Dynamic ID routes must be defined last
 	app.Get("/api/mentorships/:id", api.controller.GetMentorship)
 	protected.Patch("/:id", jwtAuth, expertOnly, api.controller.UpdateMentorship)

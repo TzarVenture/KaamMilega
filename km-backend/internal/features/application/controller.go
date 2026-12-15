@@ -2,9 +2,9 @@ package application
 
 import (
 	"errors"
+	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
-	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -100,7 +100,7 @@ func (c *ApplicationController) GetJobApplications(ctx *fiber.Ctx) error {
 	if !ok {
 		return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	apps, err := c.service.GetJobApplicationsForOwner(ctx.Context(), jobID, userID, middleware.HasRole(ctx, "admin"))
+	apps, err := c.service.GetJobApplicationsForOwner(ctx.Context(), jobID, userID, access.Allows(ctx, access.JobsModerate))
 	if err != nil {
 		return apperr.Respond(ctx, err)
 	}
@@ -119,7 +119,7 @@ func (c *ApplicationController) UpdateApplicationStatus(ctx *fiber.Ctx) error {
 	if !ok {
 		return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	app, err := c.service.UpdateApplicationStatus(ctx.Context(), id, req.Status, userID, middleware.HasRole(ctx, "admin"))
+	app, err := c.service.UpdateApplicationStatus(ctx.Context(), id, req.Status, userID, access.Allows(ctx, access.JobsModerate))
 	if err != nil {
 		return apperr.Respond(ctx, err)
 	}

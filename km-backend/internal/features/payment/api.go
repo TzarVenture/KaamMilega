@@ -5,6 +5,7 @@ import (
 	"log"
 	"strings"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
@@ -41,8 +42,8 @@ func (a *paymentApi) Setup(app *fiber.App) {
 	app.Get("/api/payments/orders/:order_id", jwtAuth, a.controller.OrderStatus)
 
 	admin := app.Group("/api/admin/payments", jwtAuth, middleware.RequireRole("admin"))
-	admin.Get("/", a.controller.AdminList)
-	admin.Post("/:id/refund", a.controller.AdminRefund)
+	admin.Get("/", access.RequirePermission(access.PaymentsView), a.controller.AdminList)
+	admin.Post("/:id/refund", access.RequirePermission(access.RefundsRequest), a.controller.AdminRefund)
 }
 
 func errorStatus(err error) int {

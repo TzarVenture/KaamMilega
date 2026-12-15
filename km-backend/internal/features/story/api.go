@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
@@ -40,8 +41,8 @@ func (a *Api) Setup(app *fiber.App) {
 	g.Post("/:id/report", a.Report)
 
 	admin := app.Group("/api/admin/stories", auth, middleware.RequireRole("admin"))
-	admin.Get("/reports", a.AdminReports)
-	admin.Post("/:id/decision", a.AdminDecide)
+	admin.Get("/reports", access.RequirePermission(access.ReportsView), a.AdminReports)
+	admin.Post("/:id/decision", access.RequirePermission(access.ReportsModerate), a.AdminDecide)
 }
 
 func fail(c *fiber.Ctx, err error) error {

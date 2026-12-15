@@ -1,6 +1,7 @@
 package sms
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
 
@@ -18,5 +19,5 @@ func NewSMSApi(controller *SMSController, cfg *config.Config) *SMSApi {
 
 func (api *SMSApi) Setup(app *fiber.App) {
 	// Sends from our SMS account to any number, so only admins (it was open to anyone)
-	app.Post("/api/sms/send", middleware.AuthMiddleware(api.cfg.JWTSecret), middleware.RequireRole("admin"), api.controller.SendSMS)
+	app.Post("/api/sms/send", middleware.AuthMiddleware(api.cfg.JWTSecret), middleware.RequireRole("admin"), access.RequirePermission(access.SettingsManage), api.controller.SendSMS)
 }

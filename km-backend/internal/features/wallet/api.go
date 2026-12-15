@@ -1,6 +1,7 @@
 package wallet
 
 import (
+	"km-backend/internal/access"
 	common_api "km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
@@ -41,21 +42,21 @@ func (api *WalletApi) Setup(app *fiber.App) {
 
 	// Admin Dispute Routes (F73)
 	adminDisputes := app.Group("/api/admin/disputes", jwtAuth, middleware.RequireRole("admin"))
-	adminDisputes.Get("/", api.controller.GetAdminDisputes)
-	adminDisputes.Put("/:id/resolve", api.controller.ResolveAdminDispute)
+	adminDisputes.Get("/", access.RequirePermission(access.DisputesResolve), api.controller.GetAdminDisputes)
+	adminDisputes.Put("/:id/resolve", access.RequirePermission(access.DisputesResolve), api.controller.ResolveAdminDispute)
 
 	adminWithdrawals := app.Group("/api/admin/withdrawals", jwtAuth, middleware.RequireRole("admin"))
-	adminWithdrawals.Get("/", api.controller.GetAdminWithdrawals)
-	adminWithdrawals.Post("/:id/reveal-account", api.controller.RevealWithdrawalAccount)
-	adminWithdrawals.Put("/:id", api.controller.UpdateWithdrawal)
+	adminWithdrawals.Get("/", access.RequirePermission(access.PayoutsManage), api.controller.GetAdminWithdrawals)
+	adminWithdrawals.Post("/:id/reveal-account", access.RequirePermission(access.BankReveal), api.controller.RevealWithdrawalAccount)
+	adminWithdrawals.Put("/:id", access.RequirePermission(access.PayoutsManage), api.controller.UpdateWithdrawal)
 
 	adminTopupRefunds := app.Group("/api/admin/topup-refunds", jwtAuth, middleware.RequireRole("admin"))
-	adminTopupRefunds.Get("/", api.controller.GetAdminTopupRefunds)
-	adminTopupRefunds.Post("/:id/approve", api.controller.ApproveTopupRefund)
-	adminTopupRefunds.Post("/:id/reject", api.controller.RejectTopupRefund)
+	adminTopupRefunds.Get("/", access.RequirePermission(access.PayoutsManage), api.controller.GetAdminTopupRefunds)
+	adminTopupRefunds.Post("/:id/approve", access.RequirePermission(access.PayoutsManage), api.controller.ApproveTopupRefund)
+	adminTopupRefunds.Post("/:id/reject", access.RequirePermission(access.PayoutsManage), api.controller.RejectTopupRefund)
 
 	adminWallets := app.Group("/api/admin/wallets", jwtAuth, middleware.RequireRole("admin"))
-	adminWallets.Get("/overview", api.controller.GetFinanceOverview)
-	adminWallets.Get("/lookup", api.controller.LookupWallet)
-	adminWallets.Put("/:user_id/status", api.controller.SetWalletStatus)
+	adminWallets.Get("/overview", access.RequirePermission(access.PaymentsView), api.controller.GetFinanceOverview)
+	adminWallets.Get("/lookup", access.RequirePermission(access.PaymentsView), api.controller.LookupWallet)
+	adminWallets.Put("/:user_id/status", access.RequirePermission(access.PayoutsManage), api.controller.SetWalletStatus)
 }

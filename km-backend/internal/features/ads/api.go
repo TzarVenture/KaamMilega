@@ -1,6 +1,7 @@
 package ads
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/features/analytics"
@@ -29,11 +30,11 @@ func (a *Api) Setup(app *fiber.App) {
 	public.Get("/:id/click", optional, a.ctrl.Click)
 
 	admin := app.Group("/api/admin/ads", middleware.AuthMiddleware(a.cfg.JWTSecret), middleware.RequireRole("admin"))
-	admin.Get("/", a.ctrl.AdminList)
-	admin.Post("/", a.ctrl.AdminCreate)
-	admin.Get("/:id", a.ctrl.AdminGet)
-	admin.Put("/:id", a.ctrl.AdminUpdate)
-	admin.Patch("/:id/status", a.ctrl.AdminSetStatus)
-	admin.Delete("/:id", a.ctrl.AdminDelete)
-	admin.Get("/:id/stats", a.ctrl.AdminStats)
+	admin.Get("/", access.RequirePermission(access.AdsManage), a.ctrl.AdminList)
+	admin.Post("/", access.RequirePermission(access.AdsManage), a.ctrl.AdminCreate)
+	admin.Get("/:id", access.RequirePermission(access.AdsManage), a.ctrl.AdminGet)
+	admin.Put("/:id", access.RequirePermission(access.AdsManage), a.ctrl.AdminUpdate)
+	admin.Patch("/:id/status", access.RequirePermission(access.AdsManage), a.ctrl.AdminSetStatus)
+	admin.Delete("/:id", access.RequirePermission(access.AdsManage), a.ctrl.AdminDelete)
+	admin.Get("/:id/stats", access.RequirePermission(access.AdsManage), a.ctrl.AdminStats)
 }

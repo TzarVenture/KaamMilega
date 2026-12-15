@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 
+	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/features/payment"
@@ -250,6 +251,8 @@ func (ctrl *WalletController) RevealWithdrawalAccount(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	// A sensitive view gets its own audit action (the bank number itself is never stored)
+	access.Record(c, "withdrawal.view_sensitive", "withdrawal", c.Params("id"), nil, nil, "")
 	return c.JSON(account)
 }
 

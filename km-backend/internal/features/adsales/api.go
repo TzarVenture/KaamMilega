@@ -1,6 +1,7 @@
 package adsales
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/features/user"
@@ -31,12 +32,12 @@ func (a *Api) Setup(app *fiber.App) {
 	mine.Post("/:id/create-order", a.controller.CreateOrder)
 
 	admin := app.Group("/api/admin", auth, middleware.RequireRole(user.RoleAdmin))
-	admin.Get("/ad-packages", a.controller.AdminPackages)
-	admin.Post("/ad-packages", a.controller.CreatePackage)
-	admin.Put("/ad-packages/:id", a.controller.UpdatePackage)
-	admin.Get("/recruiter-ads", a.controller.AdminAds)
-	admin.Post("/recruiter-ads/:id/approve", a.controller.Approve)
-	admin.Post("/recruiter-ads/:id/reject", a.controller.Reject)
-	admin.Post("/recruiter-ads/:id/approve-change", a.controller.ApproveChange)
-	admin.Post("/recruiter-ads/:id/reject-change", a.controller.RejectChange)
+	admin.Get("/ad-packages", access.RequirePermission(access.AdsManage), a.controller.AdminPackages)
+	admin.Post("/ad-packages", access.RequirePermission(access.AdsManage), a.controller.CreatePackage)
+	admin.Put("/ad-packages/:id", access.RequirePermission(access.AdsManage), a.controller.UpdatePackage)
+	admin.Get("/recruiter-ads", access.RequirePermission(access.AdsManage), a.controller.AdminAds)
+	admin.Post("/recruiter-ads/:id/approve", access.RequirePermission(access.AdsManage), a.controller.Approve)
+	admin.Post("/recruiter-ads/:id/reject", access.RequirePermission(access.AdsManage), a.controller.Reject)
+	admin.Post("/recruiter-ads/:id/approve-change", access.RequirePermission(access.AdsManage), a.controller.ApproveChange)
+	admin.Post("/recruiter-ads/:id/reject-change", access.RequirePermission(access.AdsManage), a.controller.RejectChange)
 }

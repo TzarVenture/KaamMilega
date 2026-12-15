@@ -1,6 +1,7 @@
 package event
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
@@ -44,10 +45,9 @@ func (a *EventApi) Setup(app *fiber.App) {
 
 	// Admin Superpower Routes (Strictly Authenticated & Admin-Only)
 	adminEvents := app.Group("/api/admin/events", jwtAuth, middleware.RequireRole("admin"))
-	adminEvents.Get("/", a.ctrl.AdminGetAllEvents)
-	adminEvents.Post("/", a.ctrl.AdminCreateEvent)
-	adminEvents.Get("/:id", a.ctrl.AdminGetEventDetail)
-	adminEvents.Put("/:id", a.ctrl.AdminUpdateEvent)
-	adminEvents.Delete("/:id", a.ctrl.AdminDeleteEvent)
+	adminEvents.Get("/", access.RequirePermission(access.ContentManage), a.ctrl.AdminGetAllEvents)
+	adminEvents.Post("/", access.RequirePermission(access.ContentManage), a.ctrl.AdminCreateEvent)
+	adminEvents.Get("/:id", access.RequirePermission(access.ContentManage), a.ctrl.AdminGetEventDetail)
+	adminEvents.Put("/:id", access.RequirePermission(access.ContentManage), a.ctrl.AdminUpdateEvent)
+	adminEvents.Delete("/:id", access.RequirePermission(access.ContentManage), a.ctrl.AdminDeleteEvent)
 }
-

@@ -1,6 +1,7 @@
 package skill
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
@@ -26,7 +27,7 @@ func (api *SkillApi) Setup(app *fiber.App) {
 	group.Get("/", api.controller.GetSkills)
 
 	// Only admins change it (admin Professions page)
-	admin := []fiber.Handler{middleware.AuthMiddleware(api.config.JWTSecret), middleware.RequireRole("admin")}
+	admin := []fiber.Handler{middleware.AuthMiddleware(api.config.JWTSecret), middleware.RequireRole("admin"), access.RequirePermission(access.CatalogManage)}
 	group.Post("/seed", append(admin, api.controller.SeedSkills)...)
 	group.Patch("/:id", append(admin, api.controller.UpdateSkill)...)
 	group.Delete("/:id", append(admin, api.controller.DeleteSkill)...)

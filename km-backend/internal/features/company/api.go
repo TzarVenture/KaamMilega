@@ -1,6 +1,7 @@
 package company
 
 import (
+	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/middleware"
 
@@ -35,10 +36,10 @@ func (api *CompanyApi) Setup(app *fiber.App) {
 	// Group for admin company management
 	adminRoutes := app.Group("/api/admin/companies", middleware.AuthMiddleware(api.config.JWTSecret), middleware.RequireRole("admin"))
 
-	adminRoutes.Get("/", api.controller.GetCompanies)
-	adminRoutes.Post("/", api.controller.CreateCompany) // Create new profile
-	adminRoutes.Get("/:id", api.controller.GetCompany)
-	adminRoutes.Patch("/:id", api.controller.UpdateCompany)
-	adminRoutes.Put("/:id", api.controller.UpdateCompany)
-	adminRoutes.Delete("/:id", api.controller.DeleteCompany)
+	adminRoutes.Get("/", access.RequirePermission(access.CompaniesVerify), api.controller.GetCompanies)
+	adminRoutes.Post("/", access.RequirePermission(access.CompaniesVerify), api.controller.CreateCompany) // Create new profile
+	adminRoutes.Get("/:id", access.RequirePermission(access.CompaniesVerify), api.controller.GetCompany)
+	adminRoutes.Patch("/:id", access.RequirePermission(access.CompaniesVerify), api.controller.UpdateCompany)
+	adminRoutes.Put("/:id", access.RequirePermission(access.CompaniesVerify), api.controller.UpdateCompany)
+	adminRoutes.Delete("/:id", access.RequirePermission(access.CompaniesVerify), api.controller.DeleteCompany)
 }
