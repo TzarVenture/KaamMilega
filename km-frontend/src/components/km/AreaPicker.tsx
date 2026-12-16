@@ -32,9 +32,12 @@ export default function AreaPicker({ id, areas, selected, onToggle, label, empty
     const [q, setQ] = useState('');
     const ref = useRef<HTMLDivElement>(null);
     const button = useRef<HTMLButtonElement>(null);
+    const panel = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (!open) return;
+        // Near the bottom of a dialog or page the list would open out of view: bring all of it in
+        panel.current?.scrollIntoView({ block: 'nearest' });
         const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
         document.addEventListener('mousedown', onDown);
         return () => document.removeEventListener('mousedown', onDown);
@@ -73,7 +76,7 @@ export default function AreaPicker({ id, areas, selected, onToggle, label, empty
                 <CaretDownIcon size={14} className="shrink-0 text-km-text-secondary" aria-hidden="true" />
             </button>
             {open && (
-                <div className="absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-km-border bg-km-surface-card shadow-lg">
+                <div ref={panel} className="absolute left-0 right-0 top-full z-30 mt-1.5 scroll-mb-20 overflow-hidden rounded-xl border border-km-border bg-km-surface-card shadow-lg">
                     <div className="relative border-b border-km-border p-2">
                         <MagnifyingGlassIcon size={16} className="absolute left-5 top-1/2 -translate-y-1/2 text-km-text-secondary" aria-hidden="true" />
                         <input

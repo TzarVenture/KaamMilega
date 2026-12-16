@@ -33,6 +33,7 @@ import ProgressPanel from '@/components/profile/me/ProgressPanel';
 import JobsForYou from '@/components/profile/me/JobsForYou';
 import { AboutSection, EducationSection, ExperienceSection, ProjectsSection } from '@/components/profile/me/ProfileSections';
 import { ExpertsCard, ProfileLinkCard } from '@/components/profile/me/ProfileSidebar';
+import { InTab, ProfileTabBar, useProfileTab } from '@/components/profile/me/ProfileTabs';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -77,6 +78,7 @@ export default function ProfilePage() {
     // The score reloads after every change to the profile
     const completion = useProfileCompletion(user);
     const expertStatus = useExpertStatus();
+    const [tab, setTab] = useProfileTab(!!user);
 
     const load = () => {
         setLoading(true);
@@ -163,65 +165,95 @@ export default function ProfilePage() {
     return (
         <div className="min-h-screen bg-km-surface py-4 sm:py-6">
             <div className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 lg:grid-cols-12">
-                {/* Main column */}
-                <div className="min-w-0 space-y-5 lg:col-span-8">
+                {/* Main column. On a phone both columns become one list, shown a tab at a time */}
+                <div className="min-w-0 max-lg:contents lg:col-span-8 lg:space-y-5">
                     <ProfileHeader user={user} completion={completion} onAction={open} onOpenPanel={() => setPanelOpen(true)} />
 
                     {completion && <ProfileStrength completion={completion} onOpenPanel={() => setPanelOpen(true)} onAdd={open} />}
 
-                    <ProfileAnalytics userId={userId} />
+                    <ProfileTabBar tab={tab} onChange={setTab} />
 
-                    <AboutSection user={user} onEdit={() => show('about')} />
+                    <InTab name="overview" tab={tab} order="max-lg:order-3">
+                        <ProfileAnalytics userId={userId} />
+                    </InTab>
 
-                    <ExperienceSection
-                        user={user}
-                        onAdd={() => open('experience')}
-                        onEdit={(exp) => { setEditingExperience(exp); show('experience'); }}
-                        onDelete={(id) => remove(`/user/experience/${id}`, id, t('experience.confirmDelete'))}
-                        deletingId={deletingId}
-                    />
+                    <InTab name="details" tab={tab}>
+                        <AboutSection user={user} onEdit={() => show('about')} />
+                    </InTab>
 
-                    <EducationSection
-                        user={user}
-                        onAdd={() => open('education')}
-                        onEdit={(edu) => { setEditingEducation(edu); show('education'); }}
-                        onDelete={(id) => remove(`/user/education/${id}`, id, t('education.confirmDelete'))}
-                        deletingId={deletingId}
-                    />
+                    <InTab name="details" tab={tab}>
+                        <ExperienceSection
+                            user={user}
+                            onAdd={() => open('experience')}
+                            onEdit={(exp) => { setEditingExperience(exp); show('experience'); }}
+                            onDelete={(id) => remove(`/user/experience/${id}`, id, t('experience.confirmDelete'))}
+                            deletingId={deletingId}
+                        />
+                    </InTab>
+
+                    <InTab name="details" tab={tab}>
+                        <EducationSection
+                            user={user}
+                            onAdd={() => open('education')}
+                            onEdit={(edu) => { setEditingEducation(edu); show('education'); }}
+                            onDelete={(id) => remove(`/user/education/${id}`, id, t('education.confirmDelete'))}
+                            deletingId={deletingId}
+                        />
+                    </InTab>
 
                     {/* Skills (with endorsements) and certificates */}
-                    <ProfileCredentials
-                        userId={userId}
-                        skills={user.skills || []}
-                        isOwner
-                        onAddSkill={() => show('skill')}
-                        onRemoveSkill={removeSkill}
-                        removingSkill={deletingSkill}
-                    />
+                    <InTab name="details" tab={tab}>
+                        <ProfileCredentials
+                            userId={userId}
+                            skills={user.skills || []}
+                            isOwner
+                            onAddSkill={() => show('skill')}
+                            onRemoveSkill={removeSkill}
+                            removingSkill={deletingSkill}
+                        />
+                    </InTab>
 
-                    <ProjectsSection
-                        user={user}
-                        onAdd={() => open('project')}
-                        onEdit={(p) => { setEditingProject(p); show('project'); }}
-                        onDelete={(id) => remove(`/user/project/${id}`, id, t('projects.confirmDelete'))}
-                        deletingId={deletingId}
-                    />
+                    <InTab name="details" tab={tab}>
+                        <ProjectsSection
+                            user={user}
+                            onAdd={() => open('project')}
+                            onEdit={(p) => { setEditingProject(p); show('project'); }}
+                            onDelete={(id) => remove(`/user/project/${id}`, id, t('projects.confirmDelete'))}
+                            deletingId={deletingId}
+                        />
+                    </InTab>
 
                     {/* Resume recruiters can download, if the member allows it */}
-                    <ProfileResume />
+                    <InTab name="details" tab={tab}>
+                        <ProfileResume />
+                    </InTab>
 
-                    <JobsForYou city={user.city} skills={user.skills} areas={user.preferred_areas} />
+                    <InTab name="overview" tab={tab} order="max-lg:order-2">
+                        <JobsForYou city={user.city} skills={user.skills} areas={user.preferred_areas} />
+                    </InTab>
 
-                    <InterestsSection />
+                    <InTab name="network" tab={tab} order="max-lg:order-3">
+                        <InterestsSection />
+                    </InTab>
                 </div>
 
                 {/* Side column */}
-                <aside className="min-w-0 space-y-5 lg:col-span-4">
-                    <WalletSummaryCard />
-                    <ProfileLinkCard handle={profileHandle(user)} onEditUrl={() => setUrlModal(true)} />
-                    <ProfileViewers userId={userId} />
-                    <ExpertsCard selfId={userId} />
-                    <TopEmployersWidget />
+                <aside className="min-w-0 max-lg:contents lg:col-span-4 lg:space-y-5">
+                    <InTab name="overview" tab={tab} order="max-lg:order-1">
+                        <WalletSummaryCard />
+                    </InTab>
+                    <InTab name="overview" tab={tab} order="max-lg:order-5">
+                        <ProfileLinkCard handle={profileHandle(user)} onEditUrl={() => setUrlModal(true)} />
+                    </InTab>
+                    <InTab name="overview" tab={tab} order="max-lg:order-4">
+                        <ProfileViewers userId={userId} />
+                    </InTab>
+                    <InTab name="network" tab={tab} order="max-lg:order-1">
+                        <ExpertsCard selfId={userId} />
+                    </InTab>
+                    <InTab name="network" tab={tab} order="max-lg:order-2">
+                        <TopEmployersWidget />
+                    </InTab>
                 </aside>
             </div>
 
