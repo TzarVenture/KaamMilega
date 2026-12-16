@@ -3242,6 +3242,7 @@
     }
   },
   "myProfile": {
+    "tabs": { "label": "Profile sections", "overview": "Overview", "details": "Details", "network": "Network" },
     "loading": "Loading your profile",
     "loadError": "Your profile couldn't be loaded.",
     "retry": "Try again",

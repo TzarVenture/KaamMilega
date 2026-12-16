@@ -9,7 +9,7 @@ import { ArrowSquareOutIcon, BriefcaseIcon, FolderIcon, GraduationCapIcon, Penci
 /** Card shell shared by every profile section: title, one add/edit action, body */
 export function SectionCard({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
     return (
-        <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24 rounded-2xl border border-km-border bg-km-surface-card p-5 sm:p-6">
+        <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-32 lg:scroll-mt-24 rounded-2xl border border-km-border bg-km-surface-card p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
                 <h2 id={`${id}-title`} className="text-lg font-semibold text-km-heading">{title}</h2>
                 {action}

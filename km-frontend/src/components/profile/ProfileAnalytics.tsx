@@ -60,7 +60,7 @@ export default function ProfileAnalytics({ userId }: { userId: string }) {
   };
 
   return (
-    <section ref={section} id="analytics" aria-labelledby="analytics-title" className="scroll-mt-24 rounded-2xl border border-km-border bg-km-surface-card p-5 sm:p-6">
+    <section ref={section} id="analytics" aria-labelledby="analytics-title" className="scroll-mt-32 lg:scroll-mt-24 rounded-2xl border border-km-border bg-km-surface-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="analytics-title" className="text-xl font-semibold text-km-heading">{t('title')}</h2>
@@ -104,14 +104,14 @@ export default function ProfileAnalytics({ userId }: { userId: string }) {
         <div className="mt-5 space-y-4" role="status" aria-label={t('loading')}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {METRICS.map((m) => (
-              <div key={m} className="h-24 rounded-xl animate-shimmer" />
+              <div key={m} className="h-16 rounded-xl animate-shimmer sm:h-24" />
             ))}
           </div>
           <div className="h-44 rounded-xl animate-shimmer" />
         </div>
       ) : (
         <>
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
             {METRICS.map((m) => (
               <MetricTile key={m} metricKey={m} metric={data[m]} days={range} selected={metric === m} onSelect={() => setMetric(m)} />
             ))}
@@ -156,13 +156,13 @@ function MetricTile({ metricKey, metric, days, selected, onSelect }: { metricKey
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className={`rounded-xl border p-4 text-left transition-colors cursor-pointer ${
+      className={`grid grid-cols-[1fr_auto] items-center gap-x-3 rounded-xl border px-4 py-3 text-left transition-colors cursor-pointer sm:block sm:p-4 ${
         selected ? 'border-km-link bg-km-surface ring-1 ring-km-link' : 'border-km-border hover:bg-km-surface'
       }`}
     >
-      <span className="block text-2xl font-semibold tabular-nums text-km-heading">{f.number(total)}</span>
-      <span className="mt-0.5 block text-sm font-semibold text-km-text-primary">{t(`metric.${metricKey}.label`)}</span>
-      <span className="mt-1 flex items-center gap-1 text-[12px] text-km-text-secondary">{change}</span>
+      <span className="order-2 row-span-2 block text-2xl font-semibold tabular-nums text-km-heading">{f.number(total)}</span>
+      <span className="order-1 block text-sm font-semibold text-km-text-primary sm:mt-0.5">{t(`metric.${metricKey}.label`)}</span>
+      <span className="order-3 mt-0.5 flex items-center gap-1 text-[12px] text-km-text-secondary sm:mt-1">{change}</span>
     </button>
   );
 }
