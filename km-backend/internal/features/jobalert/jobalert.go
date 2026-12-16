@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 
 	"km-backend/internal/config"
 	"km-backend/internal/database"
+	"km-backend/internal/features/city"
 	"km-backend/internal/features/network"
 	"km-backend/internal/features/notification"
 
@@ -46,26 +48,39 @@ type candidate struct {
 	Headline  string             `bson:"headline"`
 	Skills    []string           `bson:"skills"`
 	LastAlert *time.Time         `bson:"job_alerts_last_run_at"`
+	// PreferredAreas are the areas they chose to work in
+	PreferredAreas []preferredArea `bson:"preferred_areas"`
+	// CityIDs are the cities their typed city stands for, under its present or an older name
+	CityIDs []primitive.ObjectID `bson:"-"`
 	// Following holds the companies (recruiter ids) the candidate follows
 	Following map[primitive.ObjectID]bool `bson:"-"`
 }
 
+type preferredArea struct {
+	AreaID primitive.ObjectID `bson:"area_id"`
+	CityID primitive.ObjectID `bson:"city_id"`
+}
+
 type jobDoc struct {
-	ID           primitive.ObjectID `bson:"_id"`
-	RecruiterID  primitive.ObjectID `bson:"recruiter_id"`
-	Title        string             `bson:"title"`
-	Company      string             `bson:"company"`
-	CityName     string             `bson:"city_name"`
-	Location     string             `bson:"location"`
-	SalaryMin    int                `bson:"salary_min"`
-	SalaryMax    int                `bson:"salary_max"`
-	Requirements []string           `bson:"requirements"`
-	CreatedAt    time.Time          `bson:"created_at"`
+	ID           primitive.ObjectID  `bson:"_id"`
+	RecruiterID  primitive.ObjectID  `bson:"recruiter_id"`
+	Title        string              `bson:"title"`
+	Company      string              `bson:"company"`
+	CityID       primitive.ObjectID  `bson:"city_id"`
+	CityName     string              `bson:"city_name"`
+	AreaID       *primitive.ObjectID `bson:"area_id"`
+	AreaName     string              `bson:"area_name"`
+	Location     string              `bson:"location"`
+	SalaryMin    int                 `bson:"salary_min"`
+	SalaryMax    int                 `bson:"salary_max"`
+	Requirements []string            `bson:"requirements"`
+	CreatedAt    time.Time           `bson:"created_at"`
 }
 
 type Service struct {
 	users   *mongo.Collection
 	jobs    *mongo.Collection
+	cities  *mongo.Collection
 	follows *mongo.Collection
 	mailer  notification.Mailer
 	now     func() time.Time
@@ -73,7 +88,7 @@ type Service struct {
 }
 
 func NewService(db *database.MongodbDB, mailer notification.Mailer, notify notification.NotificationService) *Service {
-	return &Service{users: db.DB.Collection("users"), jobs: db.DB.Collection("jobs"),
+	return &Service{users: db.DB.Collection("users"), jobs: db.DB.Collection("jobs"), cities: db.DB.Collection("cities"),
 		follows: db.DB.Collection(network.CompanyFollowsCollection), mailer: mailer, now: time.Now, notify: notify}
 }
 
@@ -118,10 +133,26 @@ func score(c candidate, j jobDoc) int {
 	if s == 0 {
 		return 0
 	}
-	if c.City != "" && strings.EqualFold(strings.TrimSpace(c.City), strings.TrimSpace(j.CityName)) {
-		s += 2
+	return s + placeScore(c, j)
+}
+
+// placeScore is 4 for a job in one of the areas they chose, 2 for a job in their city or in a
+// city of those areas
+func placeScore(c candidate, j jobDoc) int {
+	local := !j.CityID.IsZero() && slices.Contains(c.CityIDs, j.CityID)
+	for _, p := range c.PreferredAreas {
+		if j.AreaID != nil && *j.AreaID == p.AreaID {
+			return 4
+		}
+		local = local || (!j.CityID.IsZero() && p.CityID == j.CityID)
 	}
-	return s
+	if home := strings.TrimSpace(c.City); home != "" {
+		local = local || strings.EqualFold(home, strings.TrimSpace(j.CityName)) || strings.EqualFold(home, strings.TrimSpace(j.AreaName))
+	}
+	if local {
+		return 2
+	}
+	return 0
 }
 
 func salaryText(min, max int) string {
@@ -198,7 +229,7 @@ func (s *Service) Run(ctx context.Context) (int, error) {
 			{"job_alerts_last_run_at": bson.M{"$lte": cutoff}},
 		},
 	}, options.Find().SetLimit(usersPerRun).SetProjection(bson.M{
-		"name": 1, "email": 1, "city": 1, "headline": 1, "skills": 1, "job_alerts_last_run_at": 1,
+		"name": 1, "email": 1, "city": 1, "headline": 1, "skills": 1, "job_alerts_last_run_at": 1, "preferred_areas": 1,
 	}))
 	if err != nil {
 		return 0, err
@@ -208,6 +239,10 @@ func (s *Service) Run(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	if err := s.loadFollows(ctx, candidates); err != nil {
+		return 0, err
+	}
+
+	if err := s.loadCities(ctx, candidates); err != nil {
 		return 0, err
 	}
 
@@ -228,6 +263,8 @@ func (s *Service) Run(ctx context.Context) (int, error) {
 				loc := j.CityName
 				if loc == "" {
 					loc = j.Location
+				} else if j.AreaName != "" {
+					loc = j.AreaName + ", " + loc
 				}
 				items = append(items, notification.JobAlertItem{
 					Title: j.Title, Company: j.Company, Location: loc,
@@ -248,6 +285,28 @@ func (s *Service) Run(ctx context.Context) (int, error) {
 		}
 	}
 	return sent, nil
+}
+
+// loadCities finds the cities each candidate's typed city stands for
+func (s *Service) loadCities(ctx context.Context, candidates []candidate) error {
+	if s.cities == nil {
+		return nil
+	}
+	known := map[string][]primitive.ObjectID{}
+	for i := range candidates {
+		name := strings.ToLower(strings.TrimSpace(candidates[i].City))
+		ids, ok := known[name]
+		if !ok {
+			m, err := city.MatchName(ctx, s.cities, name)
+			if err != nil {
+				return err
+			}
+			ids = m.IDs
+			known[name] = ids
+		}
+		candidates[i].CityIDs = ids
+	}
+	return nil
 }
 
 // loadFollows fills in the companies each candidate follows, in one query for the whole run
@@ -303,7 +362,7 @@ func (s *Service) recentJobs(ctx context.Context, since time.Time) ([]jobDoc, er
 		"status":            bson.M{"$nin": []string{"Closed", "closed"}},
 		"hidden_by_account": bson.M{"$ne": true},
 	}, options.Find().SetSort(bson.D{{Key: "created_at", Value: -1}}).SetLimit(300).SetProjection(bson.M{
-		"title": 1, "recruiter_id": 1, "company": 1, "city_name": 1, "location": 1, "salary_min": 1, "salary_max": 1, "requirements": 1, "created_at": 1,
+		"title": 1, "recruiter_id": 1, "company": 1, "city_id": 1, "city_name": 1, "area_id": 1, "area_name": 1, "location": 1, "salary_min": 1, "salary_max": 1, "requirements": 1, "created_at": 1,
 	}))
 	if err != nil {
 		return nil, err

@@ -10,6 +10,7 @@ import (
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/database"
+	"km-backend/internal/features/city"
 	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
@@ -27,6 +28,7 @@ import (
 type TalentFilter struct {
 	Search     string // name, headline, skills, job titles held
 	City       string
+	CityNames  []string // every name City goes by (Gurugram, Gurgaon); empty: just City
 	Skill      string
 	OpenToWork bool
 	HasResume  bool
@@ -60,6 +62,7 @@ type TalentPage struct {
 }
 
 type TalentApi struct {
+	cities       *mongo.Collection
 	coll         *mongo.Collection
 	saved        *mongo.Collection
 	templates    *mongo.Collection
@@ -70,7 +73,7 @@ type TalentApi struct {
 
 func NewTalentApi(db *database.MongodbDB, cfg *config.Config) api.Route {
 	return &TalentApi{coll: db.DB.Collection("users"), saved: db.DB.Collection("saved_candidates"),
-		templates: db.DB.Collection("reply_templates"), jobs: db.DB.Collection("jobs"),
+		templates: db.DB.Collection("reply_templates"), jobs: db.DB.Collection("jobs"), cities: db.DB.Collection("cities"),
 		applications: db.DB.Collection("applications"), cfg: cfg}
 }
 
@@ -102,7 +105,7 @@ func talentQuery(f TalentFilter, searcher primitive.ObjectID) bson.M {
 		}})
 	}
 	if c := strings.TrimSpace(f.City); c != "" {
-		and = append(and, bson.M{"$or": []bson.M{{"city": re(c)}, {"open_to_work.locations": re(c)}}})
+		and = append(and, bson.M{"$or": cityCondition(append([]string{c}, f.CityNames...))})
 	}
 	if s := strings.TrimSpace(f.Skill); s != "" {
 		and = append(and, bson.M{"skills": re(s)})
@@ -114,6 +117,22 @@ func talentQuery(f TalentFilter, searcher primitive.ObjectID) bson.M {
 		and = append(and, bson.M{"resume_shared": true})
 	}
 	return bson.M{"$and": and}
+}
+
+// cityCondition matches people who live in, or want to work in, a city with any of these names
+func cityCondition(names []string) []bson.M {
+	var or []bson.M
+	seen := map[string]bool{}
+	for _, n := range names {
+		if k := strings.ToLower(n); seen[k] {
+			continue
+		} else {
+			seen[k] = true
+		}
+		re := primitive.Regex{Pattern: regexp.QuoteMeta(n), Options: "i"}
+		or = append(or, bson.M{"city": re}, bson.M{"open_to_work.locations": re}, bson.M{"preferred_areas.city_name": re}, bson.M{"preferred_areas.name": re})
+	}
+	return or
 }
 
 func (a *TalentApi) search(c *fiber.Ctx) error {
@@ -132,6 +151,11 @@ func (a *TalentApi) search(c *fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
 	defer cancel()
+	m, err := city.MatchName(ctx, a.cities, f.City)
+	if err != nil {
+		return apperr.Respond(c, err)
+	}
+	f.CityNames = m.Names
 	page, err := a.find(ctx, f, me)
 	if err != nil {
 		return apperr.Respond(c, err)

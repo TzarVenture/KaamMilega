@@ -94,6 +94,8 @@ type InstantWorkService interface {
 	CandidateRatings(ctx context.Context, candidateID primitive.ObjectID, before *primitive.ObjectID, limit int) (*RatingsPage, error)
 	ListServices(ctx context.Context) ([]InstantService, error)
 	CheckArea(ctx context.Context, lat, lng *float64) (*AreaCheck, error)
+	AllServiceAreas(ctx context.Context) ([]AdminServiceArea, error)
+	UpdateServiceArea(ctx context.Context, code string, ch ServiceAreaChange) (before, after *AdminServiceArea, err error)
 	CloseSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
 	CancelSpotJob(ctx context.Context, recruiterID primitive.ObjectID, jobID primitive.ObjectID) (*InstantJob, error)
 	// One-at-a-time offers (offer_queue.go)

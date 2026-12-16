@@ -3,6 +3,8 @@
 import { useTranslations } from 'next-intl';
 import { EDUCATION_LEVELS, EXPERIENCE_STEPS, GENDERS, JOB_TYPES, POSTED_STEPS, SALARY_STEPS, type JobSearch } from '@/lib/api/seeker';
 import { useJobText } from '@/components/jobs/useJobText';
+import AreaPicker from '@/components/km/AreaPicker';
+import { findCity, useAreas, useCities } from '@/lib/api/locations';
 import InstantMilegaPromo from '@/components/jobs/InstantMilegaPromo';
 
 interface Props {
@@ -43,9 +45,36 @@ export default function JobFilters({ value, onChange }: Props) {
     const t = useTranslations('seekerJobs.filters');
     const { jobType, education, gender } = useJobText();
     const types = value.types || [];
+    const ta = useTranslations('areas');
+    const { list: cities } = useCities();
+    const city = findCity(cities, value.city);
+    const { list: areas } = useAreas(city?.id);
+    const picked = value.areas || [];
+    const pickedNames = areas.filter((a) => picked.includes(a.id)).map((a) => a.name);
 
     return (
         <div>
+            <Group title={ta('label')}>
+                {areas.length > 0 ? (
+                    <AreaPicker
+                        key={city?.id}
+                        areas={areas}
+                        selected={picked}
+                        onToggle={(a) => {
+                            const next = picked.includes(a.id) ? picked.filter((x) => x !== a.id) : [...picked, a.id];
+                            onChange({ areas: next.length ? next : undefined });
+                        }}
+                        label={!picked.length ? ta('anyArea') : pickedNames.length === 1 && picked.length === 1 ? pickedNames[0] : ta('count', { count: picked.length })}
+                        empty={!picked.length}
+                        clearLabel={ta('anyArea')}
+                        onClear={() => onChange({ areas: undefined })}
+                        multiple
+                    />
+                ) : (
+                    <p className="text-sm text-km-text-secondary">{city ? ta('cityHasNone') : ta('cityFirst')}</p>
+                )}
+            </Group>
+
             <Group title={t('jobType')}>
                 {JOB_TYPES.map((jt) => (
                     <Pill

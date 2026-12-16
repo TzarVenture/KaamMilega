@@ -7,6 +7,7 @@ export interface SeekerJob {
     title: string;
     company: string;
     city_name: string;
+    area_name?: string;
     location: string;
     salary_min: number;
     salary_max: number;
@@ -37,6 +38,8 @@ export interface JobsPage {
 export interface JobSearch {
     q?: string;
     city?: string;
+    /** Area ids: the industrial areas or sectors to look in */
+    areas?: string[];
     types?: string[];
     salary?: number;
     exp?: number;
@@ -74,11 +77,13 @@ const num = (v: string | null) => {
 
 export function readSearch(sp: URLSearchParams): JobSearch {
     const types = (sp.get('type') || '').split(',').filter((t) => (JOB_TYPES as readonly string[]).includes(t));
+    const areas = (sp.get('area') || '').split(',').filter((a) => /^[0-9a-f]{24}$/.test(a)).slice(0, 20);
     const gender = sp.get('gender') || '';
     const edu = sp.get('edu') || '';
     return {
         q: sp.get('q')?.trim() || undefined,
         city: sp.get('city')?.trim() || undefined,
+        areas: areas.length ? areas : undefined,
         types: types.length ? types : undefined,
         salary: num(sp.get('salary')),
         exp: num(sp.get('exp')),
@@ -94,6 +99,7 @@ export function writeSearch(s: JobSearch): string {
     const sp = new URLSearchParams();
     if (s.q) sp.set('q', s.q);
     if (s.city) sp.set('city', s.city);
+    if (s.areas?.length) sp.set('area', s.areas.join(','));
     if (s.types?.length) sp.set('type', s.types.join(','));
     if (s.salary) sp.set('salary', String(s.salary));
     if (s.exp !== undefined) sp.set('exp', String(s.exp));
@@ -107,7 +113,7 @@ export function writeSearch(s: JobSearch): string {
 
 /** How many filters (not the search words, city or sort) are on */
 export function filterCount(s: JobSearch) {
-    return (s.types?.length || 0) + (s.salary ? 1 : 0) + (s.exp !== undefined ? 1 : 0) + (s.gender ? 1 : 0) + (s.edu ? 1 : 0) + (s.posted ? 1 : 0);
+    return (s.areas?.length || 0) + (s.types?.length || 0) + (s.salary ? 1 : 0) + (s.exp !== undefined ? 1 : 0) + (s.gender ? 1 : 0) + (s.edu ? 1 : 0) + (s.posted ? 1 : 0);
 }
 
 export type AppStatus = 'Applied' | 'Shortlisted' | 'Interviewing' | 'Hired' | 'Rejected' | 'Withdrawn';
@@ -186,6 +192,7 @@ export const seekerApi = {
         const params: Record<string, string | number> = { page: s.page || 1, limit };
         if (s.q) params.search = s.q;
         if (s.city) params.city = s.city;
+        if (s.areas?.length) params.area_ids = s.areas.join(',');
         if (s.types?.length) params.job_types = s.types.join(',');
         if (s.salary) params.salary_min = s.salary;
         if (s.exp !== undefined) params.experience = s.exp;

@@ -723,7 +723,7 @@ func (r *UserRepositoryImpl) GetPlatformStats(ctx context.Context) (map[string]i
 	jobseekers, _ := r.userColl.CountDocuments(ctx, bson.M{"roles": "user"})
 	recruiters, _ := r.userColl.CountDocuments(ctx, bson.M{"roles": "recruiter"})
 	experts, _ := r.userColl.CountDocuments(ctx, bson.M{"roles": "expert"})
-	cities, _ := r.db.DB.Collection("cities").CountDocuments(ctx, bson.M{})
+	cities, _ := r.db.DB.Collection("cities").CountDocuments(ctx, bson.M{"active": true})
 	skills, _ := r.db.DB.Collection("skills").CountDocuments(ctx, bson.M{})
 	jobs, _ := r.db.DB.Collection("jobs").CountDocuments(ctx, bson.M{})
 	applications, _ := r.db.DB.Collection("applications").CountDocuments(ctx, bson.M{})

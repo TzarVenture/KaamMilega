@@ -3,6 +3,8 @@ package job
 import (
 	"time"
 
+	"km-backend/internal/features/city"
+
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -15,6 +17,9 @@ type Job struct {
 	CityID      primitive.ObjectID `bson:"city_id,omitempty" json:"city_id"`
 	CityName    string             `bson:"city_name" json:"city_name"`
 	Location    string             `bson:"location" json:"location"` // Specific address if needed
+	// AreaID is the industrial area or sector in the city (optional); AreaName is its name
+	AreaID   *primitive.ObjectID `bson:"area_id,omitempty" json:"area_id,omitempty"`
+	AreaName string              `bson:"area_name,omitempty" json:"area_name,omitempty"`
 
 	SalaryMin   int    `bson:"salary_min" json:"salary_min"`
 	SalaryMax   int    `bson:"salary_max" json:"salary_max"`
@@ -59,6 +64,7 @@ type CreateJobRequest struct {
 	Description   string   `json:"description" validate:"required"`
 	Company       string   `json:"company" validate:"required"`
 	CityID        string   `json:"city_id" validate:"required"`
+	AreaID        string   `json:"area_id"`  // Optional area in the city
 	Location      string   `json:"location"` // Optional specific address
 	SalaryMin     int      `json:"salary_min"`
 	SalaryMax     int      `json:"salary_max"`
@@ -76,6 +82,7 @@ type UpdateJobRequest struct {
 	Description   string   `json:"description"`
 	Company       string   `json:"company"`
 	CityID        string   `json:"city_id"`
+	AreaID        *string  `json:"area_id"` // left out: kept; empty: cleared
 	Location      string   `json:"location"`
 	SalaryMin     *int     `json:"salary_min"` // Pointer to distinguish 0 from unset
 	SalaryMax     *int     `json:"salary_max"`
@@ -90,11 +97,14 @@ type UpdateJobRequest struct {
 }
 
 type JobFilter struct {
-	Search    string   // Search inside Title, Description, Company
-	CityIDs   []string // Multi-select
-	JobTypes  []string // Multi-select
-	Genders   []string // Multi-select
-	Education []string // Multi-select
+	Search  string   // Search inside Title, Description, Company
+	CityIDs []string // Multi-select
+	AreaIDs []string // Multi-select
+	// NamedCities is what the names in CityIDs stand for, filled in by the service
+	NamedCities map[string]city.NameMatch
+	JobTypes    []string // Multi-select
+	Genders     []string // Multi-select
+	Education   []string // Multi-select
 
 	// Range filters
 	SalaryMin     *int

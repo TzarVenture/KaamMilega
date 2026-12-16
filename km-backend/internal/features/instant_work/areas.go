@@ -50,18 +50,28 @@ func distanceKm(lat1, lng1, lat2, lng2 float64) float64 {
 	return 2 * earthKm * math.Asin(math.Min(1, math.Sqrt(a)))
 }
 
-// areaFor returns the area that holds the point, the first one in order when areas overlap.
-// ok is true when bookings are taken there (also when no areas are set up).
+// areaFor returns the area that holds the point. Where areas overlap it is the one the point is
+// deepest inside (its distance as a share of the radius), so a place in Noida is Noida and not the
+// wider Delhi NCR. ok is true when bookings are taken there (also when no areas are set up).
 func areaFor(areas []ServiceArea, lat, lng float64) (code string, ok bool) {
 	if len(areas) == 0 {
 		return "", true
 	}
-	for _, a := range areas {
-		if distanceKm(lat, lng, a.Lat, a.Lng) <= a.RadiusKm {
-			return a.Code, true
-		}
+	if a := holdingArea(areas, lat, lng); a != nil {
+		return a.Code, true
 	}
 	return "", false
+}
+
+func holdingArea(areas []ServiceArea, lat, lng float64) *ServiceArea {
+	var best *ServiceArea
+	depth := 1.0
+	for i, a := range areas {
+		if d := distanceKm(lat, lng, a.Lat, a.Lng) / a.RadiusKm; d <= 1 && (best == nil || d < depth) {
+			best, depth = &areas[i], d
+		}
+	}
+	return best
 }
 
 // CheckArea lists the active areas and, when a point is given, whether bookings are taken there

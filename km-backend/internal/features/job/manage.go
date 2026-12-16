@@ -155,6 +155,12 @@ func (s *JobService) Duplicate(ctx context.Context, id, userID string) (*Job, er
 	if !j.CityID.IsZero() {
 		req.CityID = j.CityID.Hex()
 	}
+	// An area switched off since is left out of the copy rather than refusing it
+	if j.AreaID != nil {
+		if _, _, err := s.jobArea(ctx, j.CityID, j.AreaID.Hex()); err == nil {
+			req.AreaID = j.AreaID.Hex()
+		}
+	}
 	return s.CreateJob(ctx, req, userID)
 }
 

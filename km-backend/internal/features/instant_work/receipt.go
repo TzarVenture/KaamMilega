@@ -177,10 +177,8 @@ func (s *InstantWorkServiceImpl) areaName(ctx context.Context, job *InstantJob) 
 		return ""
 	}
 	lng, lat := job.Location.Coordinates[0], job.Location.Coordinates[1]
-	for _, a := range areas {
-		if distanceKm(lat, lng, a.Lat, a.Lng) <= a.RadiusKm {
-			return a.Name
-		}
+	if a := holdingArea(areas, lat, lng); a != nil {
+		return a.Name
 	}
 	return ""
 }

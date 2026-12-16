@@ -21,6 +21,7 @@ import { isAuthenticated } from '@/lib/auth';
 import { errorText, notify } from '@/lib/notify';
 import { uploadFile } from '@/lib/upload';
 import { seekerApi, type ApplyState, type SeekerJob } from '@/lib/api/seeker';
+import { jobPlace } from '@/lib/api/locations';
 
 const NOTE_MAX = 500;
 const FILE_MAX = 5 * 1024 * 1024;
@@ -123,7 +124,7 @@ export default function JobDetailPage() {
     const open = job.open !== false;
     const isSaved = saved.has(job.id);
     const status = apply.applied ? apply.status || 'Applied' : null;
-    const place = [job.location, job.city_name].filter(Boolean).join(', ');
+    const place = [job.location, jobPlace(job)].filter(Boolean).join(', ');
     const myName = me?.name || [me?.first_name, me?.last_name].filter(Boolean).join(' ');
 
     const startApply = async () => {

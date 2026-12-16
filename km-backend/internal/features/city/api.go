@@ -26,4 +26,11 @@ func (api *CityApi) Setup(app *fiber.App) {
 	app.Post("/api/cities", append(admin, api.controller.CreateCity)...)
 	app.Patch("/api/cities/:id", append(admin, api.controller.UpdateCity)...)
 	app.Delete("/api/cities/:id", append(admin, api.controller.DeleteCity)...)
+	app.Get("/api/admin/cities", append(admin, api.controller.AdminCities)...)
+
+	// Areas inside a city
+	app.Get("/api/cities/:id/areas", api.controller.ListAreas)
+	app.Get("/api/admin/cities/:id/areas", append(admin, api.controller.AdminAreas)...)
+	app.Post("/api/admin/cities/:id/areas", append(admin, api.controller.AddArea)...)
+	app.Patch("/api/admin/areas/:id", append(admin, api.controller.UpdateArea)...)
 }

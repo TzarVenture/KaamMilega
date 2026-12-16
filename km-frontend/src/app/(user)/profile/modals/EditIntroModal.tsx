@@ -3,6 +3,8 @@ import ModalWrapper from '@/components/ui/ModalWrapper';
 import api from '@/lib/axios';
 import { notify } from "@/lib/notify";
 import { useTranslations } from 'next-intl';
+import PreferredAreasField from './PreferredAreasField';
+import { savePreferredAreas, type PreferredArea } from '@/lib/api/locations';
 
 interface EditIntroModalProps {
     isOpen: boolean;
@@ -23,6 +25,7 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
     });
     // City suggestions for the box (any city can still be typed)
     const [cities, setCities] = useState<string[]>([]);
+    const [areas, setAreas] = useState<PreferredArea[]>([]);
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
@@ -35,6 +38,7 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
                 headline: user.headline || '',
                 city: user.city || '',
             });
+            setAreas(user.preferred_areas || []);
         }
     }, [user, isOpen]);
 
@@ -52,8 +56,15 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
         e.preventDefault();
         setLoading(true);
         try {
-            const response = await api.patch('/user/profile', { ...formData, city: formData.city.trim() });
-            onSuccess(response);
+            const response = (await api.patch('/user/profile', { ...formData, city: formData.city.trim() })) as Record<string, unknown>;
+            const ids = areas.map((a) => a.area_id);
+            const before = ((user.preferred_areas || []) as PreferredArea[]).map((a) => a.area_id);
+            if (ids.join() !== before.join()) {
+                const saved = await savePreferredAreas(ids);
+                onSuccess({ ...response, preferred_areas: saved.preferred_areas });
+            } else {
+                onSuccess(response);
+            }
             onClose();
             notify.success(t('intro.saved'));
         } catch (error) {
@@ -151,6 +162,8 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
                         {[...new Set(cities)].map((c) => <option key={c} value={c} />)}
                     </datalist>
                 </div>
+
+                <PreferredAreasField homeCity={formData.city} value={areas} onChange={setAreas} />
 
                 {/* Footer Action */}
                 <div className="flex justify-end pt-4 border-t border-gray-100">

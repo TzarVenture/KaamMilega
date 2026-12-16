@@ -603,7 +603,7 @@ var erasedUserFields = []string{
 	"marital_status", "education_level", "work_experience", "city", "state", "country",
 	"job_categories", "experience_detail", "email_verified_at", "otp_verified_at",
 	"education", "experience", "skills", "projects", "portfolio_url", "portfolio_label",
-	"bookmarked_jobs", "open_to_work", "providing_services",
+	"bookmarked_jobs", "open_to_work", "providing_services", "preferred_areas",
 	"company_logo", "company_website", "company_cover", "company_about", "company_city", "company_size",
 	"gst", "company_documents",
 	"expert_category", "expert_bio", "expert_pricing", "expert_documents",

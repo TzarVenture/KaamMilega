@@ -56,7 +56,7 @@ function JobCityWiseContent() {
     const fetchCities = async () => {
         setIsLoading(true);
         try {
-            const response: any = await api.get(`/cities?limit=100&search=${searchTerm}`);
+            const response: any = await api.get(`/admin/cities?limit=100&search=${searchTerm}`);
             if (response && Array.isArray(response)) {
                 setCities(response);
             } else if (response && response.data) {

@@ -65,14 +65,15 @@ func fail(c *fiber.Ctx, err error) error {
 			"price_inr":     passPriceINR,
 			"quota_total":   passQuota,
 		})
-	case errors.Is(err, ErrJobNotFound), errors.Is(err, ErrNoPassToRefund), errors.Is(err, ErrGroupNotFound):
+	case errors.Is(err, ErrJobNotFound), errors.Is(err, ErrNoPassToRefund), errors.Is(err, ErrGroupNotFound), errors.Is(err, ErrServiceAreaNotFound):
 		status = fiber.StatusNotFound
 	case errors.Is(err, ErrUnauthorizedJob):
 		status = fiber.StatusForbidden
 	case errors.Is(err, ErrGigUnavailable), errors.Is(err, ErrAlreadyOnGig), errors.Is(err, ErrOpenJobExists),
 		errors.Is(err, ErrJobWrongState), errors.Is(err, ErrJobNotCompleted), errors.Is(err, ErrPassAlreadyActive),
 		errors.Is(err, ErrSelfClaim), errors.Is(err, ErrAlreadyRated), errors.Is(err, ErrOfferGone), errors.Is(err, ErrCashNeedsCredits), errors.Is(err, ErrTooManyScheduled),
-		errors.Is(err, ErrPassUsed), errors.Is(err, ErrPassRefundTooLate), errors.Is(err, ErrPassAlreadyRefunded), errors.Is(err, promo.ErrCashbackSpent), errors.Is(err, wallet.ErrRefundDisputeOpen):
+		errors.Is(err, ErrPassUsed), errors.Is(err, ErrPassRefundTooLate), errors.Is(err, ErrPassAlreadyRefunded), errors.Is(err, promo.ErrCashbackSpent), errors.Is(err, wallet.ErrRefundDisputeOpen),
+		errors.Is(err, ErrServiceAreaLast):
 		status = fiber.StatusConflict
 	case errors.Is(err, maps.ErrUnavailable), errors.Is(err, maps.ErrDailyLimit), errors.Is(err, maps.ErrDisabled):
 		status = fiber.StatusServiceUnavailable

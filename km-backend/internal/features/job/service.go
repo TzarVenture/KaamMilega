@@ -39,19 +39,40 @@ const planKindJobPost = "job_post"
 type JobService struct {
 	repo      JobRepository
 	cityRepo  city.CityRepository
+	areas     *city.AreaRepository
 	appRepo   ApplicationCounter
 	employers EmployerLookup
 	quota     PlanQuota
 }
 
-func NewJobService(repo JobRepository, cityRepo city.CityRepository, appRepo ApplicationCounter, employers EmployerLookup, quota PlanQuota) *JobService {
+func NewJobService(repo JobRepository, cityRepo city.CityRepository, areas *city.AreaRepository, appRepo ApplicationCounter, employers EmployerLookup, quota PlanQuota) *JobService {
 	return &JobService{
 		repo:      repo,
 		cityRepo:  cityRepo,
+		areas:     areas,
 		appRepo:   appRepo,
 		employers: employers,
 		quota:     quota,
 	}
+}
+
+// jobArea is the active area a job asks for, checked to be in the job's city. Empty is no area.
+func (s *JobService) jobArea(ctx context.Context, cityID primitive.ObjectID, areaID string) (*primitive.ObjectID, string, error) {
+	if areaID = strings.TrimSpace(areaID); areaID == "" {
+		return nil, "", nil
+	}
+	id, err := primitive.ObjectIDFromHex(areaID)
+	if err != nil {
+		return nil, "", ErrAreaInvalid
+	}
+	a, err := s.areas.FindArea(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	if a == nil || !a.Active || a.CityID != cityID {
+		return nil, "", ErrAreaInvalid
+	}
+	return &a.ID, a.Name, nil
 }
 
 // addEmployers marks each job with its employer's verification and logo. A failed
@@ -90,10 +111,14 @@ func (s *JobService) CreateJob(ctx context.Context, req *CreateJobRequest, recru
 	var cityID primitive.ObjectID
 	var cityName string
 	c, cerr := s.cityRepo.FindByID(ctx, req.CityID)
-	if cerr != nil || c == nil {
+	if cerr != nil || c == nil || !c.Active {
 		return nil, ErrCityInvalid
 	}
 	cityID, cityName = c.ID, c.Name
+	areaID, areaName, err := s.jobArea(ctx, cityID, req.AreaID)
+	if err != nil {
+		return nil, err
+	}
 
 	// The job is posted under the company on the employer's profile, never a typed-in name
 	if s.employers != nil {
@@ -112,6 +137,8 @@ func (s *JobService) CreateJob(ctx context.Context, req *CreateJobRequest, recru
 		Location:    req.Location,
 		CityID:      cityID,
 		CityName:    cityName,
+		AreaID:      areaID,
+		AreaName:    areaName,
 		SalaryMin:   req.SalaryMin,
 		SalaryMax:   req.SalaryMax,
 
@@ -157,6 +184,20 @@ func (s *JobService) GetJob(ctx context.Context, id string) (*Job, error) {
 }
 
 func (s *JobService) GetAllJobs(ctx context.Context, filter JobFilter) ([]Job, int64, error) {
+	for _, v := range filter.CityIDs {
+		name := strings.TrimSpace(v)
+		if name == "" || primitive.IsValidObjectID(name) {
+			continue
+		}
+		m, err := s.cityRepo.MatchName(ctx, name)
+		if err != nil {
+			return nil, 0, err
+		}
+		if filter.NamedCities == nil {
+			filter.NamedCities = map[string]city.NameMatch{}
+		}
+		filter.NamedCities[name] = m
+	}
 	jobs, total, err := s.repo.FindAll(ctx, filter)
 	if err != nil {
 		return nil, 0, err
@@ -209,13 +250,19 @@ func (s *JobService) UpdateJob(ctx context.Context, id string, req *UpdateJobReq
 		existingJob.Location = req.Location
 	}
 
-	if req.CityID != "" {
+	// The edit form sends the job's own city and area back: those stay, even when switched off since
+	if req.CityID != "" && req.CityID != existingJob.CityID.Hex() {
 		c, err := s.cityRepo.FindByID(ctx, req.CityID)
-		if err != nil || c == nil {
+		if err != nil || c == nil || !c.Active {
 			return nil, ErrCityInvalid
 		}
-		existingJob.CityID = c.ID
-		existingJob.CityName = c.Name
+		existingJob.CityID, existingJob.CityName = c.ID, c.Name
+		existingJob.AreaID, existingJob.AreaName = nil, "" // it was in the old city
+	}
+	if req.AreaID != nil && (existingJob.AreaID == nil || *req.AreaID != existingJob.AreaID.Hex()) {
+		if existingJob.AreaID, existingJob.AreaName, err = s.jobArea(ctx, existingJob.CityID, *req.AreaID); err != nil {
+			return nil, err
+		}
 	}
 
 	if req.SalaryMin != nil {

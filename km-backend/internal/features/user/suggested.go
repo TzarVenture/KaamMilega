@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"km-backend/internal/common/apperr"
+	"km-backend/internal/features/city"
 
 	"github.com/gofiber/fiber/v2"
 	"go.mongodb.org/mongo-driver/bson"
@@ -16,7 +17,7 @@ import (
 )
 
 // Suggested candidates: job seekers whose skills or wanted roles match one of the employer's
-// jobs, people in the job's city first. Only people talent search could show are suggested, and
+// jobs, people in the job's area first, then its city. Only people talent search could show are suggested, and
 // people who already applied are left out.
 
 const suggestedLimit = 12
@@ -31,9 +32,12 @@ var titleStopWords = map[string]bool{
 }
 
 type suggestJob struct {
-	Title        string   `bson:"title"`
-	CityName     string   `bson:"city_name"`
-	Requirements []string `bson:"requirements"`
+	Title        string              `bson:"title"`
+	CityID       primitive.ObjectID  `bson:"city_id"`
+	CityName     string              `bson:"city_name"`
+	AreaID       *primitive.ObjectID `bson:"area_id"`
+	AreaName     string              `bson:"area_name"`
+	Requirements []string            `bson:"requirements"`
 }
 
 // matchTerms are the words and phrases a candidate's profile is matched on: the job title's
@@ -65,8 +69,8 @@ func matchTerms(j suggestJob) []string {
 	return out
 }
 
-// suggestQuery is talent search's filter plus the match on terms and, when given, the city
-func suggestQuery(me primitive.ObjectID, terms []string, city string, exclude []primitive.ObjectID) bson.M {
+// suggestQuery is talent search's filter plus the match on terms and, when given, the place
+func suggestQuery(me primitive.ObjectID, terms []string, place bson.M, exclude []primitive.ObjectID) bson.M {
 	filter := talentQuery(TalentFilter{}, me)
 	and := filter["$and"].([]bson.M)
 	re := func(s string) primitive.Regex { return primitive.Regex{Pattern: regexp.QuoteMeta(s), Options: "i"} }
@@ -76,14 +80,37 @@ func suggestQuery(me primitive.ObjectID, terms []string, city string, exclude []
 			bson.M{"open_to_work.job_titles": re(t)}, bson.M{"experience.title": re(t)})
 	}
 	and = append(and, bson.M{"$or": or})
-	if c := strings.TrimSpace(city); c != "" {
-		and = append(and, bson.M{"$or": []bson.M{{"city": re(c)}, {"open_to_work.locations": re(c)}}})
+	if place != nil {
+		and = append(and, place)
 	}
 	if len(exclude) > 0 {
 		and = append(and, bson.M{"_id": bson.M{"$nin": exclude}})
 	}
 	filter["$and"] = and
 	return filter
+}
+
+// suggestPlaces is where to look, nearest first: the job's area, its city, then anywhere (nil)
+func (a *TalentApi) suggestPlaces(ctx context.Context, j suggestJob) ([]bson.M, error) {
+	var places []bson.M
+	if j.AreaID != nil {
+		exact := primitive.Regex{Pattern: "^\\s*" + regexp.QuoteMeta(j.AreaName) + "\\s*$", Options: "i"}
+		places = append(places, bson.M{"$or": []bson.M{
+			{"preferred_areas.area_id": *j.AreaID}, {"city": exact}, {"open_to_work.locations": exact},
+		}})
+	}
+	if name := strings.TrimSpace(j.CityName); name != "" {
+		m, err := city.MatchName(ctx, a.cities, name)
+		if err != nil {
+			return nil, err
+		}
+		in := cityCondition(append([]string{name}, m.Names...))
+		if !j.CityID.IsZero() {
+			in = append(in, bson.M{"preferred_areas.city_id": j.CityID})
+		}
+		places = append(places, bson.M{"$or": in})
+	}
+	return append(places, nil), nil
 }
 
 // GET /api/recruiter/jobs/:id/suggested
@@ -128,12 +155,15 @@ func (a *TalentApi) suggested(c *fiber.Ctx) error {
 			"name": 1, "username": 1, "headline": 1, "profile_image": 1, "city": 1, "skills": 1,
 			"experience": 1, "open_to_work": 1, "resume_shared": 1, "verification_status": 1,
 		})
-	// People in the job's city first, then anyone else who matches
-	for _, city := range []string{j.CityName, ""} {
-		if len(out.Items) >= suggestedLimit || (city == "" && j.CityName == "" && len(out.Items) > 0) {
+	places, err := a.suggestPlaces(ctx, j)
+	if err != nil {
+		return apperr.Respond(c, err)
+	}
+	for _, place := range places {
+		if len(out.Items) >= suggestedLimit {
 			break
 		}
-		cur, err := a.coll.Find(ctx, suggestQuery(me, terms, city, exclude), opts.SetLimit(int64(suggestedLimit-len(out.Items))))
+		cur, err := a.coll.Find(ctx, suggestQuery(me, terms, place, exclude), opts.SetLimit(int64(suggestedLimit-len(out.Items))))
 		if err != nil {
 			return apperr.Respond(c, err)
 		}
@@ -144,9 +174,6 @@ func (a *TalentApi) suggested(c *fiber.Ctx) error {
 		for i := range users {
 			out.Items = append(out.Items, talentCard(&users[i]))
 			exclude = append(exclude, users[i].ID)
-		}
-		if j.CityName == "" {
-			break
 		}
 	}
 	out.Total = int64(len(out.Items))

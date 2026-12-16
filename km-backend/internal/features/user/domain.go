@@ -76,6 +76,9 @@ type User struct {
 	EmailVerifiedAt  *time.Time `bson:"email_verified_at,omitempty" json:"email_verified_at,omitempty"`
 	IsConsultant     bool       `bson:"is_consultant,omitempty" json:"is_consultant,omitempty"`
 
+	// PreferredAreas are the areas they want to work in (preferred_areas.go); only they see the list
+	PreferredAreas []PreferredArea `bson:"preferred_areas,omitempty" json:"preferred_areas,omitempty"`
+
 	// New Profile Fields
 	Education         []Education                   `bson:"education,omitempty" json:"education,omitempty"`
 	Experience        []Experience                  `bson:"experience,omitempty" json:"experience,omitempty"`

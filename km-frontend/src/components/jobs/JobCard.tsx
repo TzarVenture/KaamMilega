@@ -10,6 +10,7 @@ import CompanyLogo from '@/components/ui/CompanyLogo';
 import ChatWithHRButton from '@/components/jobs/ChatWithHRButton';
 import { useJobText } from '@/components/jobs/useJobText';
 import { EDUCATION_LEVELS, writeSearch, type AppStatus, type JobSearch, type SeekerJob } from '@/lib/api/seeker';
+import { jobPlace } from '@/lib/api/locations';
 
 /** Which filter a tag on the card applies when clicked */
 export interface JobTag {
@@ -58,7 +59,7 @@ export default function JobCard({ job, applied, saved, onToggleSave, onTag, isTa
     const tags: { tag: JobTag; label: string; Icon?: typeof MapPinIcon }[] = [];
     if (job.job_type) tags.push({ tag: { kind: 'type', value: job.job_type }, label: jobType(job.job_type) });
     tags.push({ tag: { kind: 'exp', value: String(job.experience_min || 0) }, label: experience(job.experience_min, job.experience_max), Icon: BriefcaseIcon });
-    if (job.city_name) tags.push({ tag: { kind: 'city', value: job.city_name }, label: job.city_name, Icon: MapPinIcon });
+    if (job.city_name) tags.push({ tag: { kind: 'city', value: job.city_name }, label: jobPlace(job), Icon: MapPinIcon });
     if (job.education && (EDUCATION_LEVELS as readonly string[]).includes(job.education)) {
         tags.push({ tag: { kind: 'edu', value: job.education }, label: education(job.education), Icon: GraduationCapIcon });
     }

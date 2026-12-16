@@ -17,6 +17,8 @@ import api from "@/lib/axios";
 import CompanyLogo from "@/components/ui/CompanyLogo";
 import { btn, cx } from "@/components/admin/ui";
 import { inrNumber } from "@/components/recruiter/jobFormat";
+import AreaPicker from "@/components/km/AreaPicker";
+import { jobPlace, useAreas } from "@/lib/api/locations";
 
 /** Same limits as the server (km-backend/internal/features/job/validate.go) */
 export const LIMITS = { titleMin: 3, titleMax: 100, descMin: 30, descMax: 5000, items: 20, itemMax: 200, salaryMax: 10_000_000, expMax: 50, locationMax: 200 };
@@ -30,6 +32,9 @@ export interface JobFormValues {
     title: string;
     city_id: string;
     city_name: string;
+    /** The industrial area or sector in the city; optional */
+    area_id: string;
+    area_name: string;
     location: string;
     job_type: string;
     salary_min: string;
@@ -44,7 +49,7 @@ export interface JobFormValues {
 }
 
 export const EMPTY_JOB: JobFormValues = {
-    title: "", city_id: "", city_name: "", location: "", job_type: "Full-time",
+    title: "", city_id: "", city_name: "", area_id: "", area_name: "", location: "", job_type: "Full-time",
     salary_min: "", salary_max: "", experience_min: "", experience_max: "",
     education: "", gender: "", description: "", requirements: [], we_offer: [],
 };
@@ -55,6 +60,7 @@ export function toPayload(v: JobFormValues) {
     return {
         title: v.title.trim(),
         city_id: v.city_id,
+        area_id: v.area_id,
         location: v.location.trim(),
         job_type: v.job_type,
         salary_min: n(v.salary_min),
@@ -69,7 +75,7 @@ export function toPayload(v: JobFormValues) {
     };
 }
 
-type Field = "title" | "city" | "location" | "salary" | "experience" | "description" | "lists";
+type Field = "title" | "city" | "area" | "location" | "salary" | "experience" | "description" | "lists";
 
 function validate(v: JobFormValues): Partial<Record<Field, string>> {
     const e: Partial<Record<Field, string>> = {};
@@ -91,6 +97,7 @@ export function fieldOfCode(code?: string): Field | null {
     switch (code) {
         case "JOB_TITLE_INVALID": return "title";
         case "JOB_CITY_REQUIRED": case "JOB_CITY_INVALID": return "city";
+        case "JOB_AREA_INVALID": return "area";
         case "JOB_LOCATION_INVALID": return "location";
         case "JOB_SALARY_INVALID": return "salary";
         case "JOB_EXPERIENCE_INVALID": return "experience";
@@ -294,7 +301,7 @@ function Preview({ v, company, logo }: { v: JobFormValues; company: string; logo
                 </div>
             </div>
             <ul className="mt-4 space-y-2 text-sm text-km-text-primary">
-                <li className="flex items-center gap-2"><MapPinIcon size={16} className="shrink-0 text-km-text-secondary" aria-hidden="true" />{v.city_name || t("preview.cityPlaceholder")}</li>
+                <li className="flex items-center gap-2"><MapPinIcon size={16} className="shrink-0 text-km-text-secondary" aria-hidden="true" />{jobPlace(v) || t("preview.cityPlaceholder")}</li>
                 <li className="flex items-center gap-2"><ClockIcon size={16} className="shrink-0 text-km-text-secondary" aria-hidden="true" />{t(`type.${v.job_type}`)}</li>
                 <li className="flex items-center gap-2"><CurrencyInrIcon size={16} className="shrink-0 text-km-text-secondary" aria-hidden="true" />{salary ? t("preview.perMonth", { amount: salary }) : t("preview.salaryHidden")}</li>
                 <li className="flex items-center gap-2"><BriefcaseIcon size={16} className="shrink-0 text-km-text-secondary" aria-hidden="true" />{exp}</li>
@@ -323,10 +330,12 @@ export default function JobForm({ initial, onSubmit, submitLabel, onCancel, onCh
     serverField?: string | null;
 }) {
     const t = useTranslations("recruiterJobForm");
+    const ta = useTranslations("areas");
     const [v, setV] = useState<JobFormValues>(initial);
     const [tried, setTried] = useState(false);
     const [busy, setBusy] = useState(false);
     const [company, setCompany] = useState<{ name: string; logo?: string }>({ name: "" });
+    const { list: areas } = useAreas(v.city_id);
 
     useEffect(() => {
         api.get("/user/profile")
@@ -405,9 +414,28 @@ export default function JobForm({ initial, onSubmit, submitLabel, onCancel, onCh
                         <div>
                             <Label htmlFor="job-city">{t("field.city")}</Label>
                             <CityPicker value={v.city_id} name={v.city_name} invalid={!!show("city")} placeholder={t("placeholder.city")} searchLabel={t("placeholder.searchCity")} emptyLabel={t("noCity")}
-                                onPick={(c) => setV((prev) => ({ ...prev, city_id: c.id, city_name: c.name }))} />
+                                onPick={(c) => setV((prev) => (c.id === prev.city_id ? prev : { ...prev, city_id: c.id, city_name: c.name, area_id: "", area_name: "" }))} />
                             <FieldError id="job-city-err" text={show("city")} />
                         </div>
+                        {(areas.length > 0 || v.area_id) && (
+                            <div>
+                                <Label htmlFor="job-area" optional={t("optional")}>{ta("label")}</Label>
+                                <AreaPicker
+                                    id="job-area"
+                                    key={v.city_id}
+                                    areas={areas}
+                                    selected={v.area_id ? [v.area_id] : []}
+                                    onToggle={(a) => setV((prev) => ({ ...prev, area_id: a.id, area_name: a.name }))}
+                                    label={v.area_name || ta("choose")}
+                                    empty={!v.area_id}
+                                    clearLabel={ta("noArea")}
+                                    onClear={() => setV((prev) => ({ ...prev, area_id: "", area_name: "" }))}
+                                    invalid={!!show("area")}
+                                    describedBy="job-area-err"
+                                />
+                                <FieldError id="job-area-err" text={show("area")} />
+                            </div>
+                        )}
                         <div>
                             <Label htmlFor="job-location" optional={t("optional")}>{t("field.location")}</Label>
                             <input id="job-location" value={v.location} maxLength={LIMITS.locationMax} onChange={(e) => set("location", e.target.value)} placeholder={t("placeholder.location")} className={cx(input, border(!!show("location")))} />

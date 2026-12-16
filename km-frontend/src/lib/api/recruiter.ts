@@ -33,6 +33,8 @@ export interface MyJob {
     company?: string;
     city_id?: string;
     city_name?: string;
+    area_id?: string;
+    area_name?: string;
     location?: string;
     salary_min?: number;
     salary_max?: number;

@@ -2753,7 +2753,8 @@
       "salary": "The maximum can't be less than the minimum.",
       "experience": "Use 0 to 50 years, with the maximum not below the minimum.",
       "description": "Write at least 30 characters about the job.",
-      "lists": "Use up to 20 items of 200 characters each."
+      "lists": "Use up to 20 items of 200 characters each.",
+      "area": "Choose an area from the list for this city."
     },
     "type": {
       "Full-time": "Full-time",
@@ -3895,5 +3896,25 @@
       "saved": "Certificate saved",
       "saveFailed": "Couldn’t save the certificate"
     }
+  },
+  "areas": {
+    "label": "Industrial area or sector",
+    "choose": "Choose an area",
+    "search": "Search area or sector",
+    "none": "No area with that name",
+    "noArea": "No specific area",
+    "anyArea": "Any area",
+    "count": "Areas chosen: {count}",
+    "cityFirst": "Enter one of our cities in the search box, like Noida or Pune, to choose areas in it.",
+    "cityHasNone": "This city has no areas to choose yet.",
+    "preferred": "Areas where you want to work",
+    "city": "City of the areas",
+    "chooseCity": "Choose a city",
+    "add": "Add areas",
+    "remove": "Remove {name}",
+    "hint": "Jobs in these areas come first in your job alerts and suggestions.",
+    "full": "You have chosen {count} areas, the most you can have. Remove one to add another.",
+    "prefers": "Wants to work in {names}",
+    "prefersMore": "Wants to work in {names} and {count} more"
   }
 }
