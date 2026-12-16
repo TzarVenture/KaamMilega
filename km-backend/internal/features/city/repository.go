@@ -152,6 +152,7 @@ func (r *CityRepositoryImpl) FindCities(ctx context.Context, filter CityFilter) 
 		Active    bool               `bson:"active"`
 		Cluster   string             `bson:"cluster"`
 		Coverage  string             `bson:"coverage"`
+		Aliases   []string           `bson:"aliases"`
 		JobsCount int                `bson:"jobs_count"`
 		CreatedAt time.Time          `bson:"created_at"`
 		UpdatedAt time.Time          `bson:"updated_at"`
@@ -177,6 +178,7 @@ func (r *CityRepositoryImpl) FindCities(ctx context.Context, filter CityFilter) 
 			Active:         rc.Active,
 			Cluster:        rc.Cluster,
 			Coverage:       rc.Coverage,
+			Aliases:        rc.Aliases,
 			Vacancies:      vacanciesStr,
 			JobsCount:      rc.JobsCount,
 			TotalVacancies: rc.JobsCount,

@@ -57,13 +57,12 @@ const EditIntroModal = ({ isOpen, onClose, user, onSuccess }: EditIntroModalProp
         setLoading(true);
         try {
             const response = (await api.patch('/user/profile', { ...formData, city: formData.city.trim() })) as Record<string, unknown>;
+            onSuccess(response); // saved already, even if the areas fail below
             const ids = areas.map((a) => a.area_id);
             const before = ((user.preferred_areas || []) as PreferredArea[]).map((a) => a.area_id);
             if (ids.join() !== before.join()) {
                 const saved = await savePreferredAreas(ids);
                 onSuccess({ ...response, preferred_areas: saved.preferred_areas });
-            } else {
-                onSuccess(response);
             }
             onClose();
             notify.success(t('intro.saved'));

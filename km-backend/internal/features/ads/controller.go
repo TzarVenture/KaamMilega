@@ -93,8 +93,8 @@ func (ctrl *Controller) Serve(c *fiber.Ctx) error {
 	who := Audience{Groups: []string{"guest"}}
 	if id, ok := memberID(c); ok {
 		who.Groups = roles(c)
-		if city, err := ctrl.svc.UserCity(c.Context(), id); err == nil {
-			who.City = city
+		if city, names, err := ctrl.svc.UserCity(c.Context(), id); err == nil {
+			who.City, who.CityNames = city, names
 		}
 	}
 	picked, err := ctrl.svc.Pick(c.Context(), placement, viewerKey(c), who, n)

@@ -7,8 +7,9 @@
 //	go run ./cmd/load_locations -env .env
 //	go run ./cmd/load_locations -env .env -confirm -backup cities-before.json
 //
-// Running it again changes nothing and keeps what admins have edited since. It would switch off a
-// city an admin has added later, so run it only to load this list.
+// Running it again adds nothing twice and keeps what admins have changed on areas. It does set the 13
+// cities back to this list (name, state, cluster, coverage, switched on) and switches off any city an
+// admin has added later, so run it only to load this list.
 package main
 
 import (

@@ -27,7 +27,7 @@ function EditModal({ area, onClose, onSaved }: { area: ServiceArea; onClose: () 
         e.preventDefault();
         const [radius, lat, lng] = [form.radius_km, form.lat, form.lng].map((s) => (s.trim() ? Number(s) : NaN));
         if (!form.name.trim()) return setError('Enter a name.');
-        if (!(radius > 0 && radius <= 200)) return setError('Enter a distance from 1 to 200 km.');
+        if (!(radius >= 1 && radius <= 200)) return setError('Enter a distance from 1 to 200 km.');
         if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return setError('Check the latitude and longitude of the centre.');
         setBusy(true);
         try {

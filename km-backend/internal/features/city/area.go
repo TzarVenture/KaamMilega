@@ -60,8 +60,9 @@ type AreaChange struct {
 }
 
 type AreaRepository struct {
-	coll *mongo.Collection
-	jobs *mongo.Collection
+	coll  *mongo.Collection
+	jobs  *mongo.Collection
+	users *mongo.Collection
 }
 
 var areaIndexes = []mongo.IndexModel{
@@ -71,7 +72,7 @@ var areaIndexes = []mongo.IndexModel{
 func NewAreaRepository(db *database.MongodbDB) *AreaRepository {
 	coll := db.DB.Collection(areasCollection)
 	database.SyncIndexesInBackground(coll, areaIndexes)
-	return &AreaRepository{coll: coll, jobs: db.DB.Collection("jobs")}
+	return &AreaRepository{coll: coll, jobs: db.DB.Collection("jobs"), users: db.DB.Collection("users")}
 }
 
 func cleanName(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -143,7 +144,8 @@ func (r *AreaRepository) Add(ctx context.Context, cityID primitive.ObjectID, nam
 	return a, nil
 }
 
-// Update applies an admin's edit. A new name is copied to the jobs in the area.
+// Update applies an admin's edit. A new name is copied to the jobs in the area
+// and to the people who chose it.
 func (r *AreaRepository) Update(ctx context.Context, id primitive.ObjectID, ch AreaChange) (*Area, error) {
 	set := bson.M{"updated_at": time.Now()}
 	if ch.Name != nil {
@@ -174,6 +176,16 @@ func (r *AreaRepository) Update(ctx context.Context, id primitive.ObjectID, ch A
 		if _, err := r.jobs.UpdateMany(ctx, bson.M{"area_id": id}, bson.M{"$set": bson.M{"area_name": a.Name}}); err != nil {
 			return nil, err
 		}
+		if _, err := r.users.UpdateMany(ctx, bson.M{"preferred_areas.area_id": id}, bson.M{"$set": bson.M{"preferred_areas.$[a].name": a.Name}},
+			options.Update().SetArrayFilters(options.ArrayFilters{Filters: []any{bson.M{"a.area_id": id}}})); err != nil {
+			return nil, err
+		}
 	}
 	return &a, nil
+}
+
+// SwitchOffCity switches off every area of a city, when the city is removed
+func (r *AreaRepository) SwitchOffCity(ctx context.Context, cityID primitive.ObjectID) error {
+	_, err := r.coll.UpdateMany(ctx, bson.M{"city_id": cityID}, bson.M{"$set": bson.M{"active": false, "updated_at": time.Now()}})
+	return err
 }

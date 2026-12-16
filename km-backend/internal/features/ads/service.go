@@ -25,7 +25,7 @@ type Service interface {
 	List(ctx context.Context, search string) ([]*Campaign, error)
 	// Daily is the campaign's last n days, oldest first, with empty days filled in
 	Daily(ctx context.Context, id primitive.ObjectID, n int) ([]DayStats, error)
-	UserCity(ctx context.Context, userID primitive.ObjectID) (string, error)
+	UserCity(ctx context.Context, userID primitive.ObjectID) (city string, names []string, err error)
 
 	// RunPaid starts a recruiter's approved ad. The campaign's ID is set by the caller, so a retry
 	// adds nothing new.
@@ -263,6 +263,6 @@ func (s *service) Daily(ctx context.Context, id primitive.ObjectID, n int) ([]Da
 	return out, nil
 }
 
-func (s *service) UserCity(ctx context.Context, userID primitive.ObjectID) (string, error) {
+func (s *service) UserCity(ctx context.Context, userID primitive.ObjectID) (string, []string, error) {
 	return s.repo.UserCity(ctx, userID)
 }

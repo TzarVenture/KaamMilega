@@ -131,7 +131,7 @@ function Label({ htmlFor, children, optional }: { htmlFor?: string; children: Re
 const FieldError = ({ id, text }: { id: string; text?: string }) =>
     text ? <p id={id} className="mt-1.5 text-xs text-red-600 dark:text-red-400">{text}</p> : null;
 
-type City = { id: string; name: string; state?: string };
+type City = { id: string; name: string; state?: string; aliases?: string[] };
 
 function CityPicker({ value, name, onPick, invalid, placeholder, searchLabel, emptyLabel }: {
     value: string; name: string; onPick: (c: City) => void; invalid?: boolean; placeholder: string; searchLabel: string; emptyLabel: string;
@@ -163,7 +163,7 @@ function CityPicker({ value, name, onPick, invalid, placeholder, searchLabel, em
 
     const shown = useMemo(() => {
         const s = q.trim().toLowerCase();
-        return (s ? cities.filter((c) => c.name.toLowerCase().includes(s) || c.state?.toLowerCase().includes(s)) : cities).slice(0, 80);
+        return (s ? cities.filter((c) => c.name.toLowerCase().includes(s) || c.state?.toLowerCase().includes(s) || c.aliases?.some((a) => a.toLowerCase().includes(s))) : cities).slice(0, 80);
     }, [cities, q]);
 
     return (

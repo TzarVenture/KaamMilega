@@ -23,7 +23,7 @@ type City struct {
 	// Coverage says what kind of work the city has, e.g. "Industrial + logistics"
 	Coverage string `bson:"coverage,omitempty" json:"coverage,omitempty"`
 	// Aliases are other names people know the city by (Gurgaon for Gurugram)
-	Aliases        []string  `bson:"aliases,omitempty" json:"-"`
+	Aliases        []string  `bson:"aliases,omitempty" json:"aliases,omitempty"`
 	Vacancies      string    `bson:"vacancies,omitempty" json:"vacancies"`
 	JobsCount      int       `bson:"jobs_count,omitempty" json:"jobs_count"`
 	TotalVacancies int       `bson:"total_vacancies,omitempty" json:"total_vacancies"`

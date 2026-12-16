@@ -3,6 +3,7 @@ package city
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -181,6 +182,43 @@ func TestAreasAdminAndPublic(t *testing.T) {
 	}
 	if code, _ := s.do("", "GET", "/api/cities/nonsense/areas", ""); code != 404 {
 		t.Errorf("bad city id: %d", code)
+	}
+}
+
+func TestAreaRenameReachesProfilesAndCityRemovalIsRecorded(t *testing.T) {
+	s := newSite(t)
+	ctx := context.Background()
+	city := addCity(t, s.db, "Gurugram", "Haryana", bson.M{"aliases": []string{"Gurgaon"}}).Hex()
+	if _, out := s.do("", "GET", "/api/cities", ""); !strings.Contains(fmt.Sprint(out), "Gurgaon") {
+		t.Errorf("public list should have the city's other names: %v", out)
+	}
+	_, area := s.do("editor", "POST", "/api/admin/cities/"+city+"/areas", `{"name":"Udyog Vihar"}`)
+	id, _ := primitive.ObjectIDFromHex(area["id"].(string))
+	users := s.db.DB.Collection("users")
+	other := primitive.NewObjectID()
+	if _, err := users.InsertOne(ctx, bson.M{"preferred_areas": []bson.M{{"area_id": other, "name": "Sector 1"}, {"area_id": id, "name": "Udyog Vihar"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := s.do("editor", "PATCH", "/api/admin/areas/"+id.Hex(), `{"name":"Udyog Vihar Phase 1"}`); code != 200 {
+		t.Fatalf("rename: %d %v", code, out)
+	}
+	var u struct {
+		Areas []struct {
+			Name string `bson:"name"`
+		} `bson:"preferred_areas"`
+	}
+	if err := users.FindOne(ctx, bson.M{}).Decode(&u); err != nil || len(u.Areas) != 2 || u.Areas[0].Name != "Sector 1" || u.Areas[1].Name != "Udyog Vihar Phase 1" {
+		t.Errorf("profile after rename: %+v %v", u, err)
+	}
+
+	if code, _ := s.do("editor", "DELETE", "/api/cities/"+city, ""); code != 204 {
+		t.Fatalf("remove: %d", code)
+	}
+	if last := s.audit[len(s.audit)-1]; last.Action != "city.delete" || last.TargetID != city {
+		t.Errorf("remove audit: %+v", last)
+	}
+	if left, err := NewAreaRepository(s.db).FindActive(ctx, []primitive.ObjectID{id}); err != nil || len(left) != 0 {
+		t.Errorf("areas of a removed city are still on: %v %v", left, err)
 	}
 }
 

@@ -7,6 +7,8 @@ export interface City {
     id: string;
     name: string;
     state?: string;
+    /** Other names for it, e.g. Gurgaon for Gurugram */
+    aliases?: string[];
 }
 
 export interface Area {
@@ -57,7 +59,7 @@ export const useAreas = (cityId?: string) => useList<Area>(cityId ? `/cities/${c
 /** The city a typed name (or an id from a link) stands for */
 export function findCity(cities: City[], typed?: string) {
     const s = (typed || '').trim().toLowerCase();
-    return s ? cities.find((c) => c.name.toLowerCase() === s || c.id === s) : undefined;
+    return s ? cities.find((c) => c.name.toLowerCase() === s || c.id === s) || cities.find((c) => c.aliases?.some((a) => a.toLowerCase() === s)) : undefined;
 }
 
 export const savePreferredAreas = (ids: string[]) =>

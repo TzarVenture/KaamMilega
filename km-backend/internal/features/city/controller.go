@@ -111,8 +111,18 @@ func (c *CityController) UpdateCity(ctx *fiber.Ctx) error {
 
 func (c *CityController) DeleteCity(ctx *fiber.Ctx) error {
 	id := ctx.Params("id")
-	if err := c.service.DeleteCity(ctx.Context(), id); err != nil {
+	before, err := c.service.GetCity(ctx.Context(), id)
+	if err == nil {
+		err = c.service.DeleteCity(ctx.Context(), id)
+	}
+	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
+	}
+	if before != nil {
+		access.Record(ctx, "city.delete", "city", id, before, nil, "")
+		if err := c.areas.SwitchOffCity(ctx.Context(), before.ID); err != nil {
+			return ctx.Status(fiber.StatusInternalServerError).JSON(apperr.Body(err))
+		}
 	}
 	return ctx.SendStatus(fiber.StatusNoContent)
 }

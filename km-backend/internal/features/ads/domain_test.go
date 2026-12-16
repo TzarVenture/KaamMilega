@@ -71,6 +71,15 @@ func TestFitsChecksSlotAudienceAndCity(t *testing.T) {
 	if c.Fits("feed_sidebar", guest, now) {
 		t.Fatal("city-limited campaign shown to someone whose city is unknown")
 	}
+
+	// A renamed city: the campaign and the profile may each have either name
+	c.Cities = []string{"Gurugram"}
+	if !c.Fits("feed_sidebar", Audience{Groups: []string{"user"}, City: "Gurgaon", CityNames: []string{"Gurugram", "Gurgaon"}}, now) {
+		t.Fatal("campaign should reach people with the city's older name")
+	}
+	if c.Fits("feed_sidebar", member, now) {
+		t.Fatal("campaign shown in another city")
+	}
 }
 
 func validInput() *CampaignInput {

@@ -161,6 +161,8 @@ func (c *Campaign) State(now time.Time) string {
 type Audience struct {
 	Groups []string
 	City   string
+	// CityNames are the other names that city goes by (Gurgaon for Gurugram)
+	CityNames []string
 }
 
 // Fits reports whether the campaign may show in this slot to this person now
@@ -180,10 +182,19 @@ func (c *Campaign) Fits(placement string, who Audience, now time.Time) bool {
 			return false
 		}
 	}
-	if len(c.Cities) > 0 && (who.City == "" || !containsFold(c.Cities, who.City)) {
+	return len(c.Cities) == 0 || who.livesIn(c.Cities)
+}
+
+func (a Audience) livesIn(cities []string) bool {
+	if a.City == "" {
 		return false
 	}
-	return true
+	for _, name := range append([]string{a.City}, a.CityNames...) {
+		if containsFold(cities, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func containsFold(list []string, v string) bool {
