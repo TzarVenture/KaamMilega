@@ -10,6 +10,8 @@ interface City {
     name: string;
     state?: string;
     country?: string;
+    cluster?: string;
+    coverage?: string;
 }
 
 interface CityModalProps {
@@ -24,6 +26,8 @@ const CityModal = ({ isOpen, onClose, onSuccess, city }: CityModalProps) => {
         name: '',
         state: '',
         country: '',
+        cluster: '',
+        coverage: '',
     });
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -34,12 +38,16 @@ const CityModal = ({ isOpen, onClose, onSuccess, city }: CityModalProps) => {
                 name: city.name,
                 state: city.state || '',
                 country: city.country || '',
+                cluster: city.cluster || '',
+                coverage: city.coverage || '',
             });
         } else {
             setFormData({
                 name: '',
                 state: '',
                 country: '',
+                cluster: '',
+                coverage: '',
             });
         }
         setError(null);
@@ -108,6 +116,34 @@ const CityModal = ({ isOpen, onClose, onSuccess, city }: CityModalProps) => {
                         placeholder="e.g. India"
                         value={formData.country}
                         onChange={(e) => setFormData({ ...formData, country: e.target.value })}
+                        className={field.input}
+                    />
+                </div>
+
+                <div className="space-y-2">
+                    <label htmlFor="city-cluster" className={field.label}>Cluster</label>
+                    <select
+                        id="city-cluster"
+                        value={formData.cluster}
+                        onChange={(e) => setFormData({ ...formData, cluster: e.target.value })}
+                        className={field.input}
+                    >
+                        <option value="">No cluster</option>
+                        <option value="north">North</option>
+                        <option value="west">West</option>
+                    </select>
+                    <p className={field.hint}>Only the admin team sees the cluster.</p>
+                </div>
+
+                <div className="space-y-2">
+                    <label htmlFor="city-coverage" className={field.label}>Coverage</label>
+                    <input
+                        id="city-coverage"
+                        type="text"
+                        maxLength={120}
+                        placeholder="e.g. Industrial + logistics"
+                        value={formData.coverage}
+                        onChange={(e) => setFormData({ ...formData, coverage: e.target.value })}
                         className={field.input}
                     />
                 </div>

@@ -1,4 +1,4 @@
-h1:7F8JpG2A3kYW1mUtBSrrtwVdQhL8EG0GmPDIGUoJ5hk=
+h1:pTIAqFnvEq0C2eSuL6gUdKDKbW5LGLsE7DvniGggz/U=
 20261116000001_money_and_purchases.sql h1:GNRihfxX28ShXy0SAyIOWI624XdGsLCl/Q9ibTdcgo4=
 20261117000001_events_soft_delete.sql h1:LzFYVkGUn7k7Q4j4dsPOdDJJfayTC3ehPxANanLosb4=
 20261117000002_mentorships_soft_delete.sql h1:pzZ8fi6J1wus0Y1GicxPfuIffM9jB2VX4wB3kI5jrkg=
@@ -32,3 +32,4 @@ h1:7F8JpG2A3kYW1mUtBSrrtwVdQhL8EG0GmPDIGUoJ5hk=
 20261214000004_instant_arriving_alert.sql h1:djlRfys7ETGakWTy/2X+A4/4CpypBJB79a5MHWweKSc=
 20261214000005_instant_bill_emails.sql h1:a3zPmA6Vjoy9h88iX5xESeKJ75Nlu88Hbbhpks2mXEg=
 20261215000001_admin_permissions_audit.sql h1:CA/USaQKiykRBZmqR283zscskYWml+HJhyKqcNGhLws=
+20261216000001_instant_client_markets.sql h1:xxMMhiFKPWnNFe4mEK2UdRJOgKIEyDj62SQM/uAOZuA=

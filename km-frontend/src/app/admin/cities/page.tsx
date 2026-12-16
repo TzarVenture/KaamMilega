@@ -1,23 +1,30 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { MapPinIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { useRouter } from 'next/navigation';
+import { FactoryIcon, MapPinIcon, PencilSimpleIcon, PlusIcon, PowerIcon, TrashIcon } from '@phosphor-icons/react';
 import CityModal from '@/components/modals/admin/CityModal';
 import Pagination from '@/components/ui/Pagination';
 import api from '@/lib/axios';
 import { notify } from "@/lib/notify";
-import { AdminPageHeader, AdminPanel, ConfirmDialog, EmptyState, MenuItem, RowMenu, SearchInput, SkeletonRows, btn, table } from '@/components/admin/ui';
+import { AdminPageHeader, AdminPanel, ConfirmDialog, EmptyState, MenuItem, RowMenu, SearchInput, SkeletonRows, StatusBadge, btn, table } from '@/components/admin/ui';
 
 interface City {
     id: string;
     name: string;
     state?: string;
     country?: string;
+    active?: boolean;
+    cluster?: string;
+    coverage?: string;
 }
+
+const CLUSTERS: Record<string, string> = { north: 'North', west: 'West' };
 
 const PAGE_SIZE = 10;
 
 export default function CitiesPage() {
+    const router = useRouter();
     const [cities, setCities] = useState<City[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -30,9 +37,9 @@ export default function CitiesPage() {
     const fetchCities = useCallback(async () => {
         setIsLoading(true);
         try {
-            const response = await api.get<unknown, City[] | { data?: City[] }>('/cities');
+            const response = await api.get<unknown, City[] | { data?: City[] }>('/admin/cities');
             const list = Array.isArray(response) ? response : (response?.data || []);
-            setCities(list.map((c) => ({ id: c.id, name: c.name, state: c.state, country: c.country })));
+            setCities(list.map((c) => ({ id: c.id, name: c.name, state: c.state, country: c.country, active: c.active, cluster: c.cluster, coverage: c.coverage })));
         } catch (error) {
             console.error('Failed to fetch cities:', error);
             notify.error("Couldn't load cities");
@@ -68,6 +75,18 @@ export default function CitiesPage() {
             notify.error(error, "Couldn't remove this city");
         } finally {
             setDeleting(false);
+        }
+    };
+
+    // A city that is off can't be picked any more; jobs and profiles that have it keep it
+    const toggle = async (city: City) => {
+        const active = !city.active;
+        try {
+            await api.patch(`/cities/${city.id}`, { active });
+            setCities((prev) => prev.map((c) => (c.id === city.id ? { ...c, active } : c)));
+            notify.success(`${city.name} switched ${active ? 'on' : 'off'}`);
+        } catch (error) {
+            notify.error(error, `Couldn't switch ${city.name} ${active ? 'on' : 'off'}`);
         }
     };
 
@@ -107,6 +126,9 @@ export default function CitiesPage() {
                                     <th className={table.th}>City</th>
                                     <th className={table.th}>State</th>
                                     <th className={table.th}>Country</th>
+                                    <th className={table.th}>Cluster</th>
+                                    <th className={table.th}>Coverage</th>
+                                    <th className={table.th}>Status</th>
                                     <th className={`${table.th} text-right`}><span className="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
@@ -116,11 +138,16 @@ export default function CitiesPage() {
                                         <td className={`${table.td} font-medium text-km-heading`}>{city.name}</td>
                                         <td className={`${table.td} text-km-text-secondary`}>{city.state || '–'}</td>
                                         <td className={`${table.td} text-km-text-secondary`}>{city.country || '–'}</td>
+                                        <td className={`${table.td} text-km-text-secondary`}>{CLUSTERS[city.cluster || ''] || '–'}</td>
+                                        <td className={`${table.td} text-km-text-secondary`}>{city.coverage || '–'}</td>
+                                        <td className={table.td}><StatusBadge tone={city.active ? 'green' : 'neutral'}>{city.active ? 'On' : 'Off'}</StatusBadge></td>
                                         <td className={`${table.td} text-right`}>
                                             <RowMenu label={`Actions for ${city.name}`}>
                                                 {() => (
                                                     <>
                                                         <MenuItem icon={PencilSimpleIcon} onClick={() => openModal(city)}>Edit city</MenuItem>
+                                                        <MenuItem icon={FactoryIcon} onClick={() => router.push(`/admin/areas?city=${city.id}`)}>View areas</MenuItem>
+                                                        <MenuItem icon={PowerIcon} onClick={() => toggle(city)}>{city.active ? 'Switch off' : 'Switch on'}</MenuItem>
                                                         <MenuItem icon={TrashIcon} danger onClick={() => setDeleteTarget(city)}>Remove city</MenuItem>
                                                     </>
                                                 )}

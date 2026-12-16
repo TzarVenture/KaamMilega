@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"km-backend/internal/common/apperr"
@@ -154,6 +155,15 @@ func (s *JobService) Duplicate(ctx context.Context, id, userID string) (*Job, er
 	}
 	if !j.CityID.IsZero() {
 		req.CityID = j.CityID.Hex()
+	}
+	// An area switched off since is left out of the copy rather than refusing it
+	if j.AreaID != nil {
+		_, _, err := s.jobArea(ctx, j.CityID, j.AreaID.Hex())
+		if err == nil {
+			req.AreaID = j.AreaID.Hex()
+		} else if !errors.Is(err, ErrAreaInvalid) {
+			return nil, err
+		}
 	}
 	return s.CreateJob(ctx, req, userID)
 }

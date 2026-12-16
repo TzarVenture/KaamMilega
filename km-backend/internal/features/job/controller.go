@@ -93,6 +93,11 @@ func (c *JobController) GetJobs(ctx *fiber.Ctx) error {
 		cityIDs = append(cityIDs, ctx.Query("cityName"))
 	}
 
+	areaIDs := parseList("area_ids")
+	if len(areaIDs) == 0 {
+		areaIDs = parseList("area_id")
+	}
+
 	jobTypes := parseList("job_types")
 	if len(jobTypes) == 0 {
 		jobTypes = parseList("job_type")
@@ -112,6 +117,7 @@ func (c *JobController) GetJobs(ctx *fiber.Ctx) error {
 	filter := JobFilter{
 		Search:           ctx.Query("search"),
 		CityIDs:          cityIDs,
+		AreaIDs:          areaIDs,
 		JobTypes:         jobTypes,
 		Genders:          genders,
 		Education:        education,

@@ -73,3 +73,28 @@ func TestFollowedCompanyJobsAlwaysQualify(t *testing.T) {
 		t.Fatalf("picked %+v; want the followed company's job first, then the skill match", got)
 	}
 }
+
+func TestPreferredAreasRankJobs(t *testing.T) {
+	noida, gurugram := primitive.NewObjectID(), primitive.NewObjectID()
+	sector1, sector2 := primitive.NewObjectID(), primitive.NewObjectID()
+	c := candidate{City: "Gurgaon", CityIDs: []primitive.ObjectID{gurugram}, Skills: []string{"Driving"},
+		PreferredAreas: []preferredArea{{AreaID: sector1, CityID: noida}}}
+	job := func(title, cityName string, cityID primitive.ObjectID, areaID *primitive.ObjectID) jobDoc {
+		return jobDoc{Title: title, CityName: cityName, CityID: cityID, AreaID: areaID}
+	}
+	inArea := score(c, job("Driving", "Noida", noida, &sector1))
+	inAreaCity := score(c, job("Driving", "Noida", noida, &sector2))
+	inCity := score(c, job("Driving", "Gurugram", gurugram, nil))
+	far := score(c, job("Driving", "Pune", primitive.NewObjectID(), nil))
+	if !(inArea > inAreaCity && inAreaCity == inCity && inCity > far && far > 0) {
+		t.Errorf("area %d, area's city %d, own city %d, far %d", inArea, inAreaCity, inCity, far)
+	}
+	if s := score(c, job("Accountant", "Noida", noida, &sector1)); s != 0 {
+		t.Errorf("a job in a preferred area still has to fit the person: %d", s)
+	}
+	// Thane was a city of its own; it is now an area of Mumbai
+	thane := candidate{City: "Thane", Skills: []string{"Driving"}}
+	if score(thane, jobDoc{Title: "Driving", CityName: "Mumbai", AreaName: "Thane"}) <= score(thane, jobDoc{Title: "Driving", CityName: "Mumbai"}) {
+		t.Error("a job in the area named like the person's city counts as local")
+	}
+}

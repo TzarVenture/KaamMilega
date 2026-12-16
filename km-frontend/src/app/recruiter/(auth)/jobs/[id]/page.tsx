@@ -17,6 +17,7 @@ import {
 } from "@phosphor-icons/react";
 import { notify } from "@/lib/notify";
 import { STAGES, STAGE_COLOR, jobStatus, recruiterApi, type Applicant, type MyJob } from "@/lib/api/recruiter";
+import { jobPlace } from "@/lib/api/locations";
 import { AdminPanel, EmptyState, LogoTile, SkeletonRows, btn, cx } from "@/components/admin/ui";
 import JobStatusChip from "@/components/recruiter/JobStatusChip";
 import StageBar from "@/components/recruiter/StageBar";
@@ -111,7 +112,7 @@ export default function JobHubPage() {
     const status = jobStatus(job.status);
     const salary = salaryRange(job.salary_min, job.salary_max);
     const date = (iso: string) => format.dateTime(new Date(iso), { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
-    const meta = [job.city_name || job.location, job.job_type, salary ? t("salaryMonth", { amount: salary }) : t("salaryNotSet"), t("posted", { date: date(job.created_at) })].filter(Boolean);
+    const meta = [jobPlace(job) || job.location, job.job_type, salary ? t("salaryMonth", { amount: salary }) : t("salaryNotSet"), t("posted", { date: date(job.created_at) })].filter(Boolean);
     const appsHref = `/recruiter/applications?job_id=${job.id}`;
     const stageTotal = STAGES.reduce((a, s) => a + (job.stage_counts?.[s] ?? 0), 0);
 

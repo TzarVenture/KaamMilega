@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
     ArrowSquareOutIcon, BriefcaseIcon, CameraIcon, CaretDownIcon, CheckIcon, CopyIcon, DotsThreeIcon, EnvelopeSimpleIcon,
-    FolderIcon, GlobeIcon, GraduationCapIcon, MapPinIcon, PencilSimpleIcon, PlusIcon, StarIcon, TextAlignLeftIcon, UsersIcon, WrenchIcon,
+    FolderIcon, GlobeIcon, GraduationCapIcon, FactoryIcon, MapPinIcon, PencilSimpleIcon, PlusIcon, StarIcon, TextAlignLeftIcon, UsersIcon, WrenchIcon,
 } from '@phosphor-icons/react';
 import CustomImage from '@/components/ui/CustomImage';
 import UserAvatar from '@/components/ui/UserAvatar';
 import UserBadges from '@/components/ui/UserBadges';
 import type { ProfileCompletion } from '@/lib/profileStrength';
+import type { PreferredArea } from '@/lib/api/locations';
 import ProgressRing from './ProgressRing';
 
 /** Every dialog the header can open */
@@ -58,6 +59,7 @@ export default function ProfileHeader({ user, completion, onAction, onOpenPanel 
     const [copied, setCopied] = useState(false);
 
     const name = user.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : user.name;
+    const ta = useTranslations('areas');
     const city = [user.city, user.state].filter(Boolean).join(', ');
     const handle = profileHandle(user);
     const portfolio = user.portfolio_url ? (user.portfolio_url.startsWith('http') ? user.portfolio_url : `https://${user.portfolio_url}`) : '';
@@ -172,6 +174,15 @@ export default function ProfileHeader({ user, completion, onAction, onOpenPanel 
                                 <MapPinIcon size={16} aria-hidden="true" />
                                 {t('header.addCity')}
                             </button>
+                        )}
+                        {user.preferred_areas?.length > 0 && (
+                            <span className="inline-flex items-center gap-1.5">
+                                <FactoryIcon size={16} className="shrink-0" aria-hidden="true" />
+                                {ta(user.preferred_areas.length > 2 ? 'prefersMore' : 'prefers', {
+                                    names: user.preferred_areas.slice(0, 2).map((a: PreferredArea) => a.name).join(', '),
+                                    count: user.preferred_areas.length - 2,
+                                })}
+                            </span>
                         )}
                         <Link href="/network" className="inline-flex items-center gap-1.5 hover:text-km-heading hover:underline">
                             <UsersIcon size={16} aria-hidden="true" />

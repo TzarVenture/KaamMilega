@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { BriefcaseIcon, CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon, PlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { jobStatus, recruiterApi, type MyJob, type MyJobsPage } from "@/lib/api/recruiter";
+import { jobPlace } from "@/lib/api/locations";
 import { EmptyState, FilterTabs, SearchInput, SkeletonRows, btn, cx } from "@/components/admin/ui";
 import JobStatusChip from "@/components/recruiter/JobStatusChip";
 import StageBar from "@/components/recruiter/StageBar";
@@ -152,7 +153,7 @@ function JobsList() {
                         {data.jobs.map((job) => {
                             const salary = salaryRange(job.salary_min, job.salary_max);
                             const meta = [
-                                job.city_name || job.location,
+                                jobPlace(job) || job.location,
                                 job.job_type,
                                 salary ? t("salaryMonth", { amount: salary }) : t("salaryNotSet"),
                             ].filter(Boolean).join(" · ");

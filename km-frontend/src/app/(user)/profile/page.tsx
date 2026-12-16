@@ -210,7 +210,7 @@ export default function ProfilePage() {
                     {/* Resume recruiters can download, if the member allows it */}
                     <ProfileResume />
 
-                    <JobsForYou city={user.city} skills={user.skills} />
+                    <JobsForYou city={user.city} skills={user.skills} areas={user.preferred_areas} />
 
                     <InterestsSection />
                 </div>

@@ -83,6 +83,7 @@ func listFilter(filter JobFilter) bson.M {
 			{"company": regex},
 			{"location": regex},
 			{"city_name": regex},
+			{"area_name": regex},
 		}})
 	}
 
@@ -104,13 +105,35 @@ func listFilter(filter JobFilter) bson.M {
 			cityOr = append(cityOr, bson.M{"city_id": bson.M{"$in": oids}})
 		}
 		for _, n := range names {
-			cityOr = append(cityOr, bson.M{"city_name": bson.M{"$regex": regexp.QuoteMeta(n), "$options": "i"}})
-			cityOr = append(cityOr, bson.M{"location": bson.M{"$regex": regexp.QuoteMeta(n), "$options": "i"}})
+			like := bson.M{"$regex": regexp.QuoteMeta(n), "$options": "i"}
+			byName := []bson.M{{"city_name": like}, {"location": like}, {"area_name": like}}
+			// A name we know also finds the city's jobs by id, whatever the city was called when
+			// they were posted, and leaves out a different city with a longer name
+			known := filter.NamedCities[n]
+			if len(known.IDs) > 0 {
+				byName = append(byName, bson.M{"city_id": bson.M{"$in": known.IDs}})
+			}
+			if len(known.Others) > 0 {
+				cityOr = append(cityOr, bson.M{"$or": byName, "city_id": bson.M{"$nin": known.Others}})
+			} else {
+				cityOr = append(cityOr, byName...)
+			}
 		}
 
 		if len(cityOr) > 0 {
 			andConditions = append(andConditions, bson.M{"$or": cityOr})
 		}
+	}
+
+	// Areas
+	if len(filter.AreaIDs) > 0 {
+		oids := []primitive.ObjectID{}
+		for _, id := range filter.AreaIDs {
+			if oid, err := primitive.ObjectIDFromHex(strings.TrimSpace(id)); err == nil {
+				oids = append(oids, oid)
+			}
+		}
+		andConditions = append(andConditions, bson.M{"area_id": bson.M{"$in": oids}})
 	}
 
 	// Job Types
@@ -301,6 +324,8 @@ func (r *JobRepositoryImpl) Update(ctx context.Context, id string, job *Job) (*J
 			"location":       job.Location,
 			"city_id":        job.CityID,
 			"city_name":      job.CityName,
+			"area_id":        job.AreaID,
+			"area_name":      job.AreaName,
 			"salary_min":     job.SalaryMin,
 			"salary_max":     job.SalaryMax,
 			"salary_range":   job.SalaryRange, // Keep if updated

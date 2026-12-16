@@ -32,6 +32,8 @@ const PORTAL_PAGES = [
     { name: 'Job Vacancies', href: '/admin/jobs', icon: BriefcaseIcon, category: 'Operations', keywords: 'postings listings careers roles' },
     { name: 'Events & Workshops', href: '/admin/events', icon: CalendarBlankIcon, category: 'Operations', keywords: 'webinars tickets bookings' },
     { name: 'Cities Management', href: '/admin/cities', icon: MapPinIcon, category: 'Master Data', keywords: 'locations states areas' },
+    { name: 'Areas', href: '/admin/areas', icon: MapPinIcon, category: 'Master Data', keywords: 'industrial sectors localities midc gidc' },
+    { name: 'Service areas', href: '/admin/service-areas', icon: MapPinIcon, category: 'Master Data', keywords: 'instant milega radius booking' },
     { name: 'Job City Wise', href: '/admin/job-city', icon: MapPinIcon, category: 'Master Data', keywords: 'city jobs distribution' },
     { name: 'Professions & Skills', href: '/admin/professions', icon: GraduationCapIcon, category: 'Master Data', keywords: 'trades catalog tags roles' },
     { name: 'Learn Videos', href: '/admin/learn-videos', icon: VideoCameraIcon, category: 'Content', keywords: 'courses training youtube' },

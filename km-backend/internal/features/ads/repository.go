@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"km-backend/internal/database"
+	"km-backend/internal/features/city"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -34,7 +35,8 @@ type Repository interface {
 	RecordClick(ctx context.Context, id primitive.ObjectID, viewer, day string) error
 	Daily(ctx context.Context, id primitive.ObjectID, fromDay string) ([]DayStats, error)
 
-	UserCity(ctx context.Context, userID primitive.ObjectID) (string, error)
+	// UserCity is the city on the profile, and every name that city goes by
+	UserCity(ctx context.Context, userID primitive.ObjectID) (city string, names []string, err error)
 
 	// Insert adds a campaign with its ID already set; adding the same one again changes nothing
 	Insert(ctx context.Context, c *Campaign) error
@@ -47,6 +49,7 @@ type mongoRepository struct {
 	daily     *mongo.Collection
 	views     *mongo.Collection
 	users     *mongo.Collection
+	cities    *mongo.Collection
 }
 
 func NewRepository(db *database.MongodbDB) Repository {
@@ -55,6 +58,7 @@ func NewRepository(db *database.MongodbDB) Repository {
 		daily:     db.DB.Collection(DailyCollection),
 		views:     db.DB.Collection(ViewsCollection),
 		users:     db.DB.Collection("users"),
+		cities:    db.DB.Collection("cities"),
 	}
 	ctx := context.Background()
 	database.SyncIndexes(ctx, r.campaigns, []mongo.IndexModel{
@@ -269,15 +273,19 @@ func (r *mongoRepository) Daily(ctx context.Context, id primitive.ObjectID, from
 	return rows, nil
 }
 
-func (r *mongoRepository) UserCity(ctx context.Context, userID primitive.ObjectID) (string, error) {
+func (r *mongoRepository) UserCity(ctx context.Context, userID primitive.ObjectID) (string, []string, error) {
 	var u struct {
 		City string `bson:"city"`
 	}
 	err := r.users.FindOne(ctx, bson.M{"_id": userID}, options.FindOne().SetProjection(bson.M{"city": 1})).Decode(&u)
 	if errors.Is(err, mongo.ErrNoDocuments) {
-		return "", nil
+		return "", nil, nil
 	}
-	return u.City, err
+	if err != nil {
+		return "", nil, err
+	}
+	m, err := city.MatchName(ctx, r.cities, u.City)
+	return u.City, m.Names, err
 }
 
 func (r *mongoRepository) Insert(ctx context.Context, c *Campaign) error {

@@ -12,6 +12,7 @@ import PageHero, { HERO_SHELL, HeroAccent } from '@/components/km/PageHero';
 import AdSlot from '@/components/ads/AdSlot';
 import JobCard, { type JobTag } from '@/components/jobs/JobCard';
 import JobFilters from '@/components/jobs/JobFilters';
+import { findCity, useAreas, useCities } from '@/lib/api/locations';
 import { useJobText } from '@/components/jobs/useJobText';
 import { useSeekerJobs } from '@/components/jobs/useSeekerJobs';
 import {
@@ -52,6 +53,10 @@ function JobsPageContent() {
     const params = useSearchParams();
     const search = useMemo(() => readSearch(new URLSearchParams(params.toString())), [params]);
 
+    const ta = useTranslations('areas');
+    const { list: cities } = useCities();
+    const { list: areas } = useAreas(findCity(cities, search.city)?.id);
+
     const [data, setData] = useState<JobsPage | null>(null);
     const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -65,6 +70,8 @@ function JobsPageContent() {
     useEffect(() => { setQ(search.q || ''); setCity(search.city || ''); }, [search.q, search.city]);
 
     const go = (next: JobSearch, scroll = true) => {
+        // Areas belong to a city: another city starts without them
+        if (next.city !== search.city && next.areas === search.areas) next = { ...next, areas: undefined };
         const qs = writeSearch(next);
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
         if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -141,6 +148,10 @@ function JobsPageContent() {
     const chips: { label: string; clear: Partial<JobSearch> }[] = [];
     if (search.q) chips.push({ label: `"${search.q}"`, clear: { q: undefined } });
     if (search.city) chips.push({ label: search.city, clear: { city: undefined } });
+    if (search.areas) {
+        const name = search.areas.length === 1 ? areas.find((a) => a.id === search.areas?.[0])?.name : undefined;
+        chips.push({ label: name || ta('count', { count: search.areas.length }), clear: { areas: undefined } });
+    }
     (search.types || []).forEach((jt) => chips.push({ label: jobType(jt), clear: { types: (search.types || []).filter((x) => x !== jt) } }));
     if (search.salary) chips.push({ label: t('filters.salaryAtLeast', { amount: rupees(search.salary) }), clear: { salary: undefined } });
     if (search.exp !== undefined) chips.push({ label: search.exp === 0 ? t('filters.fresher') : t('filters.years', { count: search.exp }), clear: { exp: undefined } });
@@ -241,7 +252,7 @@ function JobsPageContent() {
                         <div className="mb-4 flex items-center justify-between">
                             <h2 className="text-base font-bold text-km-heading">{t('filters.title')}</h2>
                             {count > 0 && (
-                                <button type="button" onClick={() => change({ types: undefined, salary: undefined, exp: undefined, gender: undefined, edu: undefined, posted: undefined })} className="text-sm font-semibold text-km-link hover:underline">
+                                <button type="button" onClick={() => change({ areas: undefined, types: undefined, salary: undefined, exp: undefined, gender: undefined, edu: undefined, posted: undefined })} className="text-sm font-semibold text-km-link hover:underline">
                                     {t('filters.clear')}
                                 </button>
                             )}

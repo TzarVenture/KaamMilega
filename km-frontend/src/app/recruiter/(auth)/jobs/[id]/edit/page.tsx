@@ -20,6 +20,8 @@ function fromJob(j: MyJob): JobFormValues {
         title: j.title || "",
         city_id: j.city_id || "",
         city_name: j.city_name || "",
+        area_id: j.area_id || "",
+        area_name: j.area_name || "",
         location: j.location || "",
         job_type: (JOB_TYPES as readonly string[]).includes(j.job_type || "") ? (j.job_type as string) : "Full-time",
         salary_min: str(j.salary_min),

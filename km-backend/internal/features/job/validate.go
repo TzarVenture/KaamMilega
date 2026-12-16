@@ -27,6 +27,7 @@ var (
 	ErrTitleInvalid       = apperr.New("JOB_TITLE_INVALID", "job title must be 3 to 100 characters")
 	ErrDescriptionInvalid = apperr.New("JOB_DESCRIPTION_INVALID", "job description must be 30 to 5000 characters")
 	ErrCityRequired       = apperr.New("JOB_CITY_REQUIRED", "please choose the city of the job")
+	ErrAreaInvalid        = apperr.New("JOB_AREA_INVALID", "please choose an area from the list for this city")
 	ErrCityInvalid        = apperr.New("JOB_CITY_INVALID", "that city is not on KaamMilega")
 	ErrJobTypeInvalid     = apperr.New("JOB_TYPE_INVALID", "job type must be Full-time, Part-time, Contract, Freelance or Internship")
 	ErrSalaryInvalid      = apperr.New("JOB_SALARY_INVALID", "salary must be 0 or more, and the maximum not below the minimum")
