@@ -491,3 +491,12 @@ func (e *kycEnv) freeWorkerAs(t *testing.T, w primitive.ObjectID, lat, lng float
 		t.Fatal(err)
 	}
 }
+
+// A recruiter's verified company is not worker KYC
+func TestKYCCompanyVerificationIsNotWorkerKYC(t *testing.T) {
+	e := setupKYC(t)
+	w := primitive.NewObjectID()
+	e.passWithCredits(t, w, passQuota)
+	e.users.set(w, func(u *user.User) { u.VerificationStatus = "verified"; u.CompanyName = "Acme Pvt Ltd" })
+	wantCodes(t, e.eligibility(t, w, "house_cleaning"), ReasonKYCMissing)
+}

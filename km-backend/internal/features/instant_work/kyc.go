@@ -215,9 +215,15 @@ func InstallKYC(svc InstantWorkService, k *KYCService) {
 
 func (k *KYCService) required() bool { return k.cfg == nil || !k.cfg.InstantKYCOptional }
 
-// legacyVerified: checked by hand before this flow, or an approved Expert
+// legacyVerified: checked by hand before this flow, or an approved Expert. verification_status
+// is also what company verification sets on a recruiter, so it only counts for users without a
+// company: a verified company is not a checked worker.
 func legacyVerified(u *user.User) bool {
-	return u != nil && (u.VerificationStatus == "verified" || u.ExpertApprovalStatus == user.ExpertStatusApproved)
+	if u == nil {
+		return false
+	}
+	handChecked := u.VerificationStatus == "verified" && strings.TrimSpace(u.CompanyName) == ""
+	return handChecked || u.ExpertApprovalStatus == user.ExpertStatusApproved
 }
 
 // basicReasons are the account checks every service needs (level basic)
