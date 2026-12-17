@@ -23,6 +23,7 @@ import {
     GraduationCapIcon,
     CertificateIcon,
     IdentificationBadgeIcon,
+    IdentificationCardIcon,
     ListIcon,
     MapPinAreaIcon,
     MapPinIcon,
@@ -73,6 +74,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
             { name: 'Expert requests', icon: IdentificationBadgeIcon, href: '/admin/expert-requests' },
             { name: 'Certificates', icon: CertificateIcon, href: '/admin/certifications' },
             { name: 'Police verification', icon: PoliceCarIcon, href: '/admin/police-verifications' },
+            { name: 'Worker KYC', icon: IdentificationCardIcon, href: '/admin/worker-kyc' },
         ],
     },
     {
