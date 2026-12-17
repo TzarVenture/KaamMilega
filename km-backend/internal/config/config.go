@@ -40,12 +40,16 @@ type Config struct {
 	// InstantLiveEnabled (ENABLE_INSTANT_LIVE_UPDATES) sends the hirer's Android phones the data-only
 	// live tracker updates. Off until an app build that shows them is live.
 	InstantLiveEnabled bool
+	// InstantKYCOptional is INSTANT_KYC_REQUIRED=false (default true): worker KYC reasons are
+	// reported but do not stop going online or accepting kaam. Only for the app team's test server,
+	// never live.
+	InstantKYCOptional bool
 	// Google Maps (address search, routes and arrival times) through GOOGLE_MAPS_SERVER_KEY.
 	// MAPS_ENABLED=true turns it on; MAPS_DAILY_LIMIT caps Google calls a day (a bill guard).
 	MapsEnabled         bool
 	GoogleMapsServerKey string
 	MapsDailyLimit      int
-	FSURL            string // URL path prefix for file access
+	FSURL               string // URL path prefix for file access
 	// Media storage: STORAGE_DRIVER=r2 keeps uploads on Cloudflare R2, anything else on local disk
 	StorageDriver     string
 	R2AccountID       string
@@ -112,6 +116,7 @@ func LoadConfig() (*Config, error) {
 		StoriesEnabled:          getEnv("ENABLE_STORIES", "false") == "true",
 		InstantOfferRingEnabled: getEnv("ENABLE_INSTANT_OFFER_RING", "false") == "true",
 		InstantLiveEnabled:      getEnv("ENABLE_INSTANT_LIVE_UPDATES", "false") == "true",
+		InstantKYCOptional:      getEnv("INSTANT_KYC_REQUIRED", "true") == "false",
 		MapsEnabled:             getEnv("MAPS_ENABLED", "false") == "true",
 		GoogleMapsServerKey:     getEnv("GOOGLE_MAPS_SERVER_KEY", ""),
 		MapsDailyLimit:          positiveInt("MAPS_DAILY_LIMIT", 20000),

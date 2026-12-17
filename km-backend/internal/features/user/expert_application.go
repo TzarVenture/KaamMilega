@@ -147,6 +147,9 @@ func validAadhaar(n string) bool {
 	return c == 0
 }
 
+// ValidAadhaar is validAadhaar for other packages (Instant Milega worker KYC)
+func ValidAadhaar(n string) bool { return validAadhaar(n) }
+
 func containsString(list []string, v string) bool {
 	for _, s := range list {
 		if s == v {

@@ -118,7 +118,7 @@ type checkedUsers struct{ user.UserRepository }
 
 func (checkedUsers) FindUserByID(ctx context.Context, id string) (*user.User, error) {
 	return &user.User{
-		Name: "Sunita Devi", Mobile: "9000000001", ProfileImage: "https://cdn.example/sunita.jpg",
+		Name: "Sunita Devi", Mobile: "9000000001", VerificationStatus: "verified", ProfileImage: "https://cdn.example/sunita.jpg",
 		PoliceVerification: &user.PoliceVerification{Status: user.PoliceStatusApproved, ExpiresAt: time.Now().AddDate(1, 0, 0)},
 	}, nil
 }

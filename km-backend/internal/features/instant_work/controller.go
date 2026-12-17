@@ -57,6 +57,18 @@ func fail(c *fiber.Ctx, err error) error {
 			body["distance_m"] = math.Round(far.DistanceM)
 		}
 		return c.Status(fiber.StatusUnprocessableEntity).JSON(body)
+	case errors.As(err, new(*EligibilityError)):
+		var el *EligibilityError
+		errors.As(err, &el)
+		body := apperr.Body(err)
+		body["reasons"] = el.Reasons
+		return c.Status(fiber.StatusBadRequest).JSON(body)
+	case errors.Is(err, ErrKYCSelfReview):
+		status = fiber.StatusForbidden
+	case errors.Is(err, ErrKYCInProgress), errors.Is(err, ErrKYCWrongState):
+		status = fiber.StatusConflict
+	case errors.Is(err, ErrKYCNotFound):
+		status = fiber.StatusNotFound
 	case errors.Is(err, ErrPassRequired), errors.Is(err, ErrPassQuotaExhausted):
 		return c.Status(fiber.StatusPaymentRequired).JSON(fiber.Map{
 			"error":         err.Error(),
