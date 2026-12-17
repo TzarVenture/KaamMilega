@@ -188,7 +188,7 @@ func (r *kycRepository) SetServiceKYCLevel(ctx context.Context, code, level stri
 
 func (r *kycRepository) LastPassExpiry(ctx context.Context, userID primitive.ObjectID) (*time.Time, error) {
 	var at []time.Time
-	if err := r.conn(ctx).Raw(`SELECT max(expires_at) FROM instant_passes WHERE user_id = ? HAVING max(expires_at) IS NOT NULL`,
+	if err := r.conn(ctx).Raw(`SELECT max(expires_at) FROM instant_passes WHERE user_id = ? AND expires_at <= now() HAVING max(expires_at) IS NOT NULL`,
 		userID.Hex()).Scan(&at).Error; err != nil {
 		return nil, err
 	}

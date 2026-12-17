@@ -36,10 +36,10 @@ func NewKYCApi(ctrl *KYCController, cfg *config.Config) common_api.Route {
 func (api *KYCApi) Setup(app *fiber.App) {
 	jwtAuth := middleware.AuthMiddleware(api.config.JWTSecret)
 
-	worker := app.Group("/api/instant-work", jwtAuth)
-	worker.Get("/eligibility", api.ctrl.Eligibility)
-	worker.Get("/kyc", api.ctrl.MyKYC)
-	worker.Post("/kyc", api.ctrl.SubmitKYC)
+	// Per route, not a group: a group would add jwtAuth to every /api/instant-work route a second time
+	app.Get("/api/instant-work/eligibility", jwtAuth, api.ctrl.Eligibility)
+	app.Get("/api/instant-work/kyc", jwtAuth, api.ctrl.MyKYC)
+	app.Post("/api/instant-work/kyc", jwtAuth, api.ctrl.SubmitKYC)
 
 	admin := app.Group("/api/admin/instant-kyc", jwtAuth)
 	admin.Get("/", access.RequirePermission(access.WorkersVerify), api.ctrl.Queue)

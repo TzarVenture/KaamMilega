@@ -2,6 +2,7 @@ package instant_work
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -222,7 +223,7 @@ func legacyVerified(u *user.User) bool {
 // basicReasons are the account checks every service needs (level basic)
 func basicReasons(u *user.User, now time.Time) []EligibilityReason {
 	var out []EligibilityReason
-	if u == nil || u.AccountStatus == user.AccountSuspended || u.AccountStatus == user.AccountDeleted ||
+	if u == nil || (u.AccountStatus == user.AccountSuspended && (u.SuspendedUntil == nil || now.Before(*u.SuspendedUntil))) || u.AccountStatus == user.AccountDeleted ||
 		u.AccountStatus == user.AccountDeactivated || u.AccountStatus == user.AccountPendingDeletion {
 		msg := "your account is not active. Contact support"
 		if u != nil && u.AccountStatus == user.AccountSuspended && u.SuspendedUntil != nil && now.Before(*u.SuspendedUntil) {
@@ -361,8 +362,9 @@ func (k *KYCService) Status(ctx context.Context, userID primitive.ObjectID) (*KY
 	if len(resp.BasicMissing) == 0 {
 		resp.Level = KYCLevelBasic
 	}
-	if rec == nil && legacyVerified(u) {
-		resp.Status, resp.Legacy = KYCVerified, true
+	resp.Legacy = legacyVerified(u)
+	if rec == nil && resp.Legacy {
+		resp.Status = KYCVerified
 	}
 	if resp.Level == KYCLevelBasic && (st == KYCVerified || resp.Legacy) {
 		resp.Level = KYCLevelFull
@@ -742,4 +744,31 @@ func (s *InstantWorkServiceImpl) WorkerEligibility(ctx context.Context, userID p
 		return nil, fmt.Errorf("instant work: KYC not installed")
 	}
 	return s.kyc.Check(ctx, userID, svc, true)
+}
+
+// maxOfferSkips is how many unqualified workers one offer round may take offline before it
+// leaves the rest for the next round
+const maxOfferSkips = 5
+
+// workerQualifies runs the account and KYC check for an offer (the pass is in the offer query)
+func (s *InstantWorkServiceImpl) workerQualifies(ctx context.Context, workerID primitive.ObjectID, skill string) (bool, error) {
+	if s.kyc == nil {
+		return true, nil
+	}
+	u, err := s.userRepo.FindUserByID(ctx, workerID.Hex())
+	if err != nil {
+		return false, err
+	}
+	svc, err := s.repo.GetService(ctx, strings.ToLower(skill))
+	if err != nil {
+		return false, err
+	}
+	if svc == nil {
+		svc = &InstantService{Code: strings.ToLower(skill)}
+	}
+	err = s.kycAllows(ctx, workerID, u, svc)
+	if errors.Is(err, ErrVerificationRequired) {
+		return false, nil
+	}
+	return err == nil, err
 }

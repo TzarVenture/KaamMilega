@@ -63,7 +63,25 @@ func (s *InstantWorkServiceImpl) offerNext(ctx context.Context, jobID primitive.
 			}
 		}
 		if job.OffersMade < maxQueuedOffers {
-			if worker, err = s.repo.NextOfferWorker(ctx, job); err != nil {
+			// A worker whose KYC lapsed while online (expired, rejected, or the service now needs
+			// more) is taken offline and skipped, so the booking doesn't wait on an offer they can't take
+			for tries := 0; tries < maxOfferSkips; tries++ {
+				if worker, err = s.repo.NextOfferWorker(ctx, job); err != nil || worker == nil {
+					break
+				}
+				ok, err := s.workerQualifies(ctx, worker.UserID, job.Skill)
+				if err != nil {
+					return err
+				}
+				if ok {
+					break
+				}
+				if err := s.repo.SetWorkerFreeNow(ctx, worker.UserID, false); err != nil {
+					return err
+				}
+				worker = nil
+			}
+			if err != nil {
 				return err
 			}
 			if worker != nil {

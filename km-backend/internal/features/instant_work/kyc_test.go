@@ -460,3 +460,34 @@ func TestKYCAdminPermissionAndAudit(t *testing.T) {
 		t.Fatalf("no audit row for the approval: %+v", audit)
 	}
 }
+
+// A worker online without valid KYC (it expired mid-shift) is skipped and taken offline; the
+// booking goes to the next qualified worker straight away
+func TestOfferSkipsWorkerWhoseKYCLapsed(t *testing.T) {
+	e := setupKYC(t)
+	// Both go online as hand-verified; then the nearest one loses it (as if KYC lapsed)
+	lapsed, ok := primitive.NewObjectID(), primitive.NewObjectID()
+	e.users.set(lapsed, func(u *user.User) { u.VerificationStatus = "verified" })
+	e.users.set(ok, func(u *user.User) { u.VerificationStatus = "verified" })
+	e.freeWorkerAs(t, lapsed, 19.071, 72.871)
+	e.freeWorkerAs(t, ok, 19.09, 72.89)
+	e.users.set(lapsed, func(u *user.User) { u.VerificationStatus = "" })
+
+	job := e.openJob(t)
+	if offeredTo(job) != ok {
+		t.Fatalf("offer went to %v, want the qualified worker", job.OfferedTo)
+	}
+	var free bool
+	e.pg.DB.Raw(`SELECT is_free_now FROM instant_workers WHERE user_id = ?`, lapsed.Hex()).Scan(&free)
+	if free {
+		t.Fatal("the worker without KYC should be taken offline")
+	}
+}
+
+func (e *kycEnv) freeWorkerAs(t *testing.T, w primitive.ObjectID, lat, lng float64) {
+	t.Helper()
+	e.passWithCredits(t, w, passQuota)
+	if _, err := e.svc.ToggleAvailability(e.ctx, w, ToggleAvailabilityRequest{IsFreeNow: true, Skill: "house_cleaning", Lat: lat, Lng: lng}); err != nil {
+		t.Fatal(err)
+	}
+}
