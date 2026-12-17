@@ -102,6 +102,8 @@ type InstantWorkService interface {
 	DeclineOffer(ctx context.Context, workerID, jobID primitive.ObjectID) error
 	AdvanceOffers(ctx context.Context) (int, error)
 	ScheduledBookings(ctx context.Context, recruiterID primitive.ObjectID) ([]InstantJob, error)
+	// Worker KYC: every reason the worker can't go online for a service (kyc.go)
+	WorkerEligibility(ctx context.Context, userID primitive.ObjectID, skill string) (*Eligibility, error)
 	// Bookings for several workers (group.go)
 	GetGroup(ctx context.Context, recruiterID, groupID primitive.ObjectID) (*BookingGroup, error)
 	CancelGroup(ctx context.Context, recruiterID, groupID primitive.ObjectID) (*BookingGroup, error)
@@ -132,6 +134,7 @@ type InstantWorkServiceImpl struct {
 	mailer        supportMailer                     // SOS and booking-report emails to support (safety.go)
 	store         storage.Storage                   // booking photos, private bucket (photos.go)
 	liveOut       func(notification.LiveUpdate)     // the hirer's live tracker (push_flow.go)
+	kyc           *KYCService                       // worker KYC and eligibility (kyc.go), set by InstallKYC
 }
 
 func NewInstantWorkService(
@@ -308,9 +311,9 @@ func (s *InstantWorkServiceImpl) ToggleAvailability(ctx context.Context, userID 
 	if err != nil {
 		return nil, err
 	}
-	// Workers go into people's homes: only a verified account (KYC) goes online
-	if u == nil || !(u.VerificationStatus == "verified" || u.ExpertApprovalStatus == user.ExpertStatusApproved) {
-		return nil, ErrVerificationRequired
+	// Workers go into people's homes: only an active account with the service's KYC level goes online
+	if err := s.kycAllows(ctx, userID, u, svcRow); err != nil {
+		return nil, err
 	}
 	worker := &InstantWorker{
 		UserID:         userID,
@@ -620,6 +623,17 @@ func (s *InstantWorkServiceImpl) ClaimSpotGig(ctx context.Context, candidateID p
 
 	u, err := s.userRepo.FindUserByID(ctx, candidateID.Hex())
 	if err != nil {
+		return nil, err
+	}
+	// The same account and KYC check as going online, for the booking's service
+	svcRow, err := s.repo.GetService(ctx, strings.ToLower(job.Skill))
+	if err != nil {
+		return nil, err
+	}
+	if svcRow == nil {
+		svcRow = &InstantService{Code: strings.ToLower(job.Skill)}
+	}
+	if err := s.kycAllows(ctx, candidateID, u, svcRow); err != nil {
 		return nil, err
 	}
 	name := displayName(u, "Worker")

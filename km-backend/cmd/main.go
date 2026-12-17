@@ -258,6 +258,7 @@ func appOptions() fx.Option {
 			mentorship.NewMentorshipRepository,
 			course.NewCourseRepository,
 			instant_work.NewInstantWorkRepository,
+			instant_work.NewKYCRepository,
 			notification.NewNotificationRepository,
 			notification.NewNotificationHub,
 			testimonial.NewTestimonialRepository,
@@ -301,6 +302,7 @@ func appOptions() fx.Option {
 			course.NewCourseService,
 			maps.NewService,
 			instant_work.NewInstantWorkService,
+			instant_work.NewKYCService,
 			testimonial.NewTestimonialService,
 			account.NewService,
 			credential.NewService,
@@ -345,6 +347,7 @@ func appOptions() fx.Option {
 			mentorship.NewMentorshipController,
 			course.NewCourseController,
 			instant_work.NewInstantWorkController,
+			instant_work.NewKYCController,
 			notification.NewNotificationController,
 			testimonial.NewTestimonialController,
 			app_waitlist.NewController,
@@ -385,6 +388,7 @@ func appOptions() fx.Option {
 			AsRoute(mentorship.NewMentorshipApi),
 			AsRoute(course.NewCourseApi),
 			AsRoute(instant_work.NewInstantWorkApi),
+			AsRoute(instant_work.NewKYCApi),
 			AsRoute(maps.NewApi),
 			AsRoute(notification.NewNotificationApi),
 			AsRoute(testimonial.NewTestimonialApi),
@@ -428,6 +432,7 @@ func appOptions() fx.Option {
 			reminder.RegisterWorker,
 			// Instant Milega: moves one-at-a-time booking offers on every few seconds
 			instant_work.RegisterOfferWorker,
+			instant_work.InstallKYC,
 			// Referral rewards: first payments, 30-day releases, aggregator groups
 			referral.RegisterWorker,
 			// Clears video uploads that were started but never finished

@@ -178,7 +178,12 @@ func (ctrl *FileController) FileLink(c *fiber.Ctx) error {
 	}
 
 	userID := fmt.Sprint(c.Locals("user_id"))
-	allowed, err := ctrl.FileService.CanRead(c.UserContext(), f, userID, access.Allows(c, access.UsersView))
+	// Worker KYC photos (ID, licence, selfie) are for verification staff only
+	staffPerm := access.UsersView
+	if f.Kind == "kyc_document" || f.Kind == "kyc_selfie" {
+		staffPerm = access.WorkersVerify
+	}
+	allowed, err := ctrl.FileService.CanRead(c.UserContext(), f, userID, access.Allows(c, staffPerm))
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(apperr.Body(errStoreFailed))
 	}

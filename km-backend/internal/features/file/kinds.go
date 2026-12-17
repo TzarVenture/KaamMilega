@@ -65,6 +65,10 @@ var kinds = map[string]Kind{
 	"resume":           {Visibility: storage.Private, Extensions: documentExts, MaxSize: 5 << 20},
 	"company_document": {Visibility: storage.Private, Extensions: idProofExts, MaxSize: MaxUploadSize},
 	"expert_document":  {Visibility: storage.Private, Extensions: idProofExts, MaxSize: MaxUploadSize},
+	// Instant Milega worker KYC: ID and driving licence photos, and the selfie; only the worker
+	// and staff with workers.verify open them
+	"kyc_document": {Visibility: storage.Private, Extensions: idProofExts, MaxSize: 5 << 20},
+	"kyc_selfie":   {Visibility: storage.Private, Extensions: []string{".jpg", ".jpeg", ".png"}, MaxSize: 5 << 20},
 	// Proof of a certificate on a profile; only the member and admins open it
 	"certificate": {Visibility: storage.Private, Extensions: idProofExts, MaxSize: 5 << 20},
 	// Police verification certificate for the Police checked badge; only the member and admins open it
