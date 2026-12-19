@@ -41,11 +41,11 @@ func (api *KYCApi) Setup(app *fiber.App) {
 	app.Get("/api/instant-work/kyc", jwtAuth, api.ctrl.MyKYC)
 	app.Post("/api/instant-work/kyc", jwtAuth, api.ctrl.SubmitKYC)
 
-	admin := app.Group("/api/admin/instant-kyc", jwtAuth)
+	admin := app.Group("/api/admin/instant-kyc", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.WorkersVerify), api.ctrl.Queue)
 	admin.Get("/:userId", access.RequirePermission(access.WorkersVerify), api.ctrl.Detail)
 	admin.Put("/:userId/decision", access.RequirePermission(access.WorkersVerify), api.ctrl.Decide)
-	app.Put("/api/admin/instant-services/:code/kyc-level", jwtAuth, access.RequirePermission(access.CatalogManage), api.ctrl.SetServiceLevel)
+	app.Put("/api/admin/instant-services/:code/kyc-level", access.StaffAuth(), access.RequirePermission(access.CatalogManage), api.ctrl.SetServiceLevel)
 }
 
 // Eligibility godoc
@@ -108,6 +108,8 @@ func (ctrl *KYCController) SubmitKYC(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	access.Notify(access.Alert{Kind: "kyc.submitted", Permission: access.WorkersVerify, Title: "New worker ID check",
+		Body: "A worker sent their ID and selfie for review.", Link: "/admin/worker-kyc", TargetType: "user", TargetID: userID.Hex()})
 	return c.Status(fiber.StatusCreated).JSON(st)
 }
 

@@ -1,6 +1,8 @@
 package wallet
 
 import (
+	"km-backend/internal/access"
+
 	"context"
 	"encoding/json"
 	"errors"
@@ -602,6 +604,8 @@ func (ctrl *WalletController) RequestTopupRefund(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	access.Notify(access.Alert{Kind: "topup_refund.requested", Permission: access.PayoutsManage, Title: "New top-up refund request",
+		Body: "A member asked for unused wallet money back.", Link: "/admin/topup-refunds", TargetType: "user", TargetID: userID})
 	return c.Status(fiber.StatusCreated).JSON(refund)
 }
 

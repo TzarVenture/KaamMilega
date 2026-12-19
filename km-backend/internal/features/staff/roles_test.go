@@ -17,19 +17,36 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
-// rolesApp mounts the roles, audit and home handlers behind the real permission check; the test
-// stands in for AuthMiddleware with an X-User header.
+// staffSignIn stands in for a signed-in browser: it opens a real staff session for the account in
+// the X-User header, puts its cookie on the request and runs the real StaffAuth.
+func staffSignIn(h *harness) fiber.Handler {
+	auth := access.StaffAuth()
+	return func(c *fiber.Ctx) error {
+		uid := c.Get("X-User")
+		if m, err := h.repo.MemberByUserID(c.UserContext(), uid); err == nil && m != nil {
+			sid, err := h.repo.CreateSession(c.UserContext(), m.ID, "", "", "", time.Now().Add(access.StaffSessionMax), false)
+			if err != nil {
+				return err
+			}
+			tok, err := access.IssueStaffToken(testSecret, uid, m.ID, sid, time.Now())
+			if err != nil {
+				return err
+			}
+			c.Request().Header.SetCookie(access.StaffCookie, tok)
+		}
+		return auth(c)
+	}
+}
+
+// rolesApp mounts the roles, audit and home handlers behind the real staff sign-in and permission
+// check, signed in as the X-User account.
 func rolesApp(h *harness) (*fiber.App, *RolesApi) {
 	cfg := &config.Config{JWTSecret: testSecret, FrontendURL: "https://example.test"}
 	roles := &RolesApi{repo: h.repo, mailer: h.mail, cfg: cfg, goAsync: func(f func()) { f() }}
 	audit := &Api{repo: h.repo, cfg: cfg}
 	home := &HomeApi{repo: h.repo, cfg: cfg}
 	app := fiber.New()
-	user := func(c *fiber.Ctx) error {
-		c.Locals("user_id", c.Get("X-User"))
-		c.Locals("roles", []string{"admin"})
-		return c.Next()
-	}
+	user := staffSignIn(h)
 	app.Get("/api/admin/roles", user, access.RequirePermission(access.RolesManage), roles.list)
 	app.Post("/api/admin/roles", user, access.RequirePermission(access.RolesManage), roles.create)
 	app.Put("/api/admin/roles/:id", user, access.RequirePermission(access.RolesManage), roles.update)
@@ -225,11 +242,7 @@ func TestStaffRoleChangeEmailsSuperAdmins(t *testing.T) {
 	agent := h.member(t, access.RoleSupportAgent, "9000000107", "a@example.test")
 	m := &ManageApi{repo: h.repo, accounts: h.accounts, mailer: h.mail, cfg: &config.Config{FrontendURL: "https://example.test"}, goAsync: func(f func()) { f() }}
 	app := fiber.New()
-	app.Put("/api/admin/staff/:id/role", func(c *fiber.Ctx) error {
-		c.Locals("user_id", c.Get("X-User"))
-		c.Locals("roles", []string{"admin"})
-		return c.Next()
-	}, access.RequirePermission(access.StaffManage), m.setRole)
+	app.Put("/api/admin/staff/:id/role", staffSignIn(h), access.RequirePermission(access.StaffManage), m.setRole)
 
 	if code, _, raw := do(t, app, http.MethodPut, "/api/admin/staff/"+agent.ID+"/role", super.UserID,
 		map[string]string{"role_id": roleID(t, h, access.RoleSuperAdmin)}); code != 200 {

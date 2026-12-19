@@ -82,38 +82,6 @@ func (a *StaffAccounts) GrantAdmin(ctx context.Context, userID string) error {
 	return ErrStaleUser
 }
 
-// SignIn issues the ordinary sign-in token for a staff member who just passed the staff codes, and
-// returns the account for the website's session. A blocked account gets ErrStaffAccountBlocked.
-func (a *StaffAccounts) SignIn(ctx context.Context, userID string) (string, any, error) {
-	if a.svc == nil {
-		return "", nil, errors.New("user service not available")
-	}
-	u, err := a.repo.FindUserByID(ctx, userID)
-	if err != nil {
-		return "", nil, err
-	}
-	if u == nil {
-		return "", nil, ErrStaffAccountBlocked
-	}
-	if err := a.usable(ctx, u); err != nil {
-		return "", nil, err
-	}
-	token, err := a.svc.GenerateToken(u)
-	if err != nil {
-		return "", nil, err
-	}
-	return token, u, nil
-}
-
-// RevokeSessions signs the account out everywhere (disable or force logout of a staff member).
-func (a *StaffAccounts) RevokeSessions(ctx context.Context, userID string) error {
-	if _, err := a.repo.BumpSessionVersion(ctx, userID); err != nil {
-		return err
-	}
-	middleware.InvalidateSession(userID)
-	return nil
-}
-
 func (a *StaffAccounts) usable(ctx context.Context, u *User) error {
 	if u.AccountStatus == AccountSuspended && a.svc != nil {
 		if err := a.svc.checkSuspension(ctx, u); err != nil {

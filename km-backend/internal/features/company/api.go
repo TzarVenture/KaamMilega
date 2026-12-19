@@ -3,7 +3,6 @@ package company
 import (
 	"km-backend/internal/access"
 	"km-backend/internal/common/api"
-	"km-backend/internal/middleware"
 
 	"km-backend/internal/config"
 
@@ -34,7 +33,7 @@ func (api *CompanyApi) Setup(app *fiber.App) {
 	publicRoutes.Get("/:id", api.controller.GetPublicCompany) // after /top, so "top" isn't read as an id
 
 	// Group for admin company management
-	adminRoutes := app.Group("/api/admin/companies", middleware.AuthMiddleware(api.config.JWTSecret), middleware.RequireRole("admin"))
+	adminRoutes := app.Group("/api/admin/companies", access.StaffAuth())
 
 	adminRoutes.Get("/", access.RequirePermission(access.CompaniesVerify), api.controller.GetCompanies)
 	adminRoutes.Post("/", access.RequirePermission(access.CompaniesVerify), api.controller.CreateCompany) // Create new profile

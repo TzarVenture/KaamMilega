@@ -59,7 +59,7 @@ func (api *ChatApi) Setup(app *fiber.App) {
 	group.Post("/:id/report", api.controller.CreateReport)
 
 	// Admin Chat Moderation & Reports (F59)
-	adminReports := app.Group("/api/admin/chat-reports", middleware.AuthMiddleware(api.controller.config.JWTSecret), middleware.RequireRole("admin"))
+	adminReports := app.Group("/api/admin/chat-reports", access.StaffAuth())
 	adminReports.Get("", access.RequirePermission(access.ReportsView), api.controller.GetAdminChatReports)
 	adminReports.Get("/", access.RequirePermission(access.ReportsView), api.controller.GetAdminChatReports)
 	adminReports.Get("/:id", access.RequirePermission(access.ReportsView), api.controller.GetAdminChatReportByID)

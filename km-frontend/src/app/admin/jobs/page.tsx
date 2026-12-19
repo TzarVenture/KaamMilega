@@ -129,11 +129,11 @@ function JobsContent() {
         setView('candidates');
         setIsLoadingCandidates(true);
         try {
-            const applications = (await api.get<unknown, ApiRecord[]>(`/applications/job/${job.id}`)) || [];
+            const applications = (await api.get<unknown, ApiRecord[]>(`/admin/jobs/${job.id}/applications`)) || [];
             const enriched = await Promise.all(applications.map(async (app): Promise<Applicant> => {
                 const base = { id: app.id, userId: app.candidate_id, status: app.status || 'Applied' };
                 try {
-                    const user = await api.get<unknown, ApiRecord>(`/user/${app.candidate_id}`);
+                    const user = await api.get<unknown, ApiRecord>(`/admin/users/${app.candidate_id}/profile`);
                     return {
                         ...base,
                         name: user.name || 'Candidate',

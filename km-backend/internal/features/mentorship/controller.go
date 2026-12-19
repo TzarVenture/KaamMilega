@@ -1,6 +1,8 @@
 package mentorship
 
 import (
+	"km-backend/internal/access"
+
 	"github.com/gofiber/fiber/v2"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
@@ -292,8 +294,6 @@ func (c *MentorshipController) GetExpertReviews(ctx *fiber.Ctx) error {
 	return ctx.JSON(resp)
 }
 
-
-
 // ConfirmSession lets the mentee confirm the session happened, which pays the mentor
 func (c *MentorshipController) ConfirmSession(ctx *fiber.Ctx) error {
 	userID := ctx.Locals("user_id").(string)
@@ -313,6 +313,8 @@ func (c *MentorshipController) ReportSession(ctx *fiber.Ctx) error {
 	if err := c.service.ReportSession(ctx.Context(), userID, ctx.Params("id"), req.Reason); err != nil {
 		return apperr.Respond(ctx, err)
 	}
+	access.Notify(access.Alert{Kind: "session.reported", Permission: access.ReportsView, Title: "A mentorship session was reported",
+		Body: "The session's payment is on hold until an admin decides.", Link: "/admin/session-reports", TargetType: "booking", TargetID: ctx.Params("id")})
 	return ctx.JSON(fiber.Map{"status": BookingReported})
 }
 

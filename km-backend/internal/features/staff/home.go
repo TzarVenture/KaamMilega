@@ -8,7 +8,6 @@ import (
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
 	"km-backend/internal/database"
-	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 	"go.mongodb.org/mongo-driver/bson"
@@ -89,7 +88,7 @@ func NewHomeApi(repo *Repository, mongo *database.MongodbDB, cfg *config.Config)
 }
 
 func (h *HomeApi) Setup(app *fiber.App) {
-	app.Get("/api/admin/home", middleware.AuthMiddleware(h.cfg.JWTSecret), middleware.RequireRole("admin"),
+	app.Get("/api/admin/home", access.StaffAuth(),
 		access.RequirePermission(access.DashboardView), h.home)
 }
 

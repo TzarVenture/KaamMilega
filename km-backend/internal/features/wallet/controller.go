@@ -150,6 +150,8 @@ func (ctrl *WalletController) RequestWithdrawal(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	access.Notify(access.Alert{Kind: "withdrawal.requested", Permission: access.PayoutsManage, Title: "New payout request",
+		Body: "A member asked to withdraw money from their wallet.", Link: "/admin/payouts", TargetType: "user", TargetID: userID})
 	return c.JSON(res)
 }
 
@@ -183,6 +185,8 @@ func (ctrl *WalletController) CreateDispute(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	access.Notify(access.Alert{Kind: "dispute.opened", Permission: access.DisputesResolve, Title: "New payment dispute",
+		Body: "A member disputed a wallet transaction.", Link: "/admin/disputes", TargetType: "user", TargetID: userID})
 	return c.Status(fiber.StatusCreated).JSON(dispute)
 }
 

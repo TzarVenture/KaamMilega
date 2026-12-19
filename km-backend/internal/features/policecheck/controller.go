@@ -1,6 +1,8 @@
 package policecheck
 
 import (
+	"km-backend/internal/access"
+
 	"km-backend/internal/common/apperr"
 
 	"github.com/gofiber/fiber/v2"
@@ -55,6 +57,8 @@ func (ctrl *Controller) Submit(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	access.Notify(access.Alert{Kind: "police.submitted", Permission: access.CredentialsVerify, Title: "New police certificate to check",
+		Body: "A member sent a police verification certificate.", Link: "/admin/police-verifications", TargetType: "user", TargetID: userID(c)})
 	return c.JSON(res)
 }
 

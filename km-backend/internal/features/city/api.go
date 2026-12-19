@@ -3,7 +3,6 @@ package city
 import (
 	"km-backend/internal/access"
 	"km-backend/internal/common/api"
-	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -22,7 +21,7 @@ func (api *CityApi) Setup(app *fiber.App) {
 	app.Get("/api/cities/:id", api.controller.GetCity)
 
 	// Changing the city list is for admins (these were open to anyone)
-	admin := []fiber.Handler{middleware.AuthMiddleware(api.controller.config.JWTSecret), middleware.RequireRole("admin"), access.RequirePermission(access.CatalogManage)}
+	admin := []fiber.Handler{access.StaffAuth(), access.RequirePermission(access.CatalogManage)}
 	app.Post("/api/cities", append(admin, api.controller.CreateCity)...)
 	app.Patch("/api/cities/:id", append(admin, api.controller.UpdateCity)...)
 	app.Delete("/api/cities/:id", append(admin, api.controller.DeleteCity)...)

@@ -28,8 +28,8 @@ func (api *InstantWorkApi) Setup(app *fiber.App) {
 	jwtAuth := middleware.AuthMiddleware(api.config.JWTSecret)
 
 	// The cities where bookings are taken, for admins
-	app.Get("/api/admin/instant/service-areas", jwtAuth, middleware.RequireRole("admin"), access.RequirePermission(access.CatalogManage), api.controller.AdminServiceAreas)
-	app.Patch("/api/admin/instant/service-areas/:code", jwtAuth, middleware.RequireRole("admin"), access.RequirePermission(access.CatalogManage), api.controller.AdminUpdateServiceArea)
+	app.Get("/api/admin/instant/service-areas", access.StaffAuth(), access.RequirePermission(access.CatalogManage), api.controller.AdminServiceAreas)
+	app.Patch("/api/admin/instant/service-areas/:code", access.StaffAuth(), access.RequirePermission(access.CatalogManage), api.controller.AdminUpdateServiceArea)
 
 	group := app.Group("/api/instant-work", jwtAuth, logSlowRequests)
 

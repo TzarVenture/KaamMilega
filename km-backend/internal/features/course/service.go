@@ -252,24 +252,7 @@ func (s *CourseServiceImpl) RecordView(ctx context.Context, id string, viewerID 
 	return s.repo.IncrementViews(ctx, objID)
 }
 
-func (s *CourseServiceImpl) isUserAdmin(ctx context.Context, userID string) bool {
-	if userID == "" {
-		return false
-	}
-	u, err := s.userRepo.FindUserByID(ctx, userID)
-	if err != nil || u == nil {
-		return false
-	}
-	for _, r := range u.Roles {
-		lower := strings.ToLower(strings.TrimSpace(r))
-		if lower == "admin" || lower == "superadmin" || lower == "administrator" {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *CourseServiceImpl) UpdateCourse(ctx context.Context, id string, expertID string, req UpdateCourseRequest) (*Course, error) {
+func (s *CourseServiceImpl) UpdateCourse(ctx context.Context, id string, expertID string, asStaff bool, req UpdateCourseRequest) (*Course, error) {
 	courseObjID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {
 		return nil, errors.New("invalid course ID")
@@ -283,8 +266,9 @@ func (s *CourseServiceImpl) UpdateCourse(ctx context.Context, id string, expertI
 		return nil, errors.New("course not found")
 	}
 
-	isAdmin := s.isUserAdmin(ctx, expertID)
-	if course.ExpertID.Hex() != expertID && !isAdmin {
+	// Only the admin area (a staff session) may change someone else's course; an account's
+	// admin label alone never does
+	if course.ExpertID.Hex() != expertID && !asStaff {
 		return nil, errors.New("unauthorized: you can only update your own courses")
 	}
 
@@ -328,7 +312,7 @@ func (s *CourseServiceImpl) UpdateCourse(ctx context.Context, id string, expertI
 	return course, nil
 }
 
-func (s *CourseServiceImpl) DeleteCourse(ctx context.Context, id string, expertID string) error {
+func (s *CourseServiceImpl) DeleteCourse(ctx context.Context, id string, expertID string, asStaff bool) error {
 	courseObjID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {
 		return errors.New("invalid course ID")
@@ -342,8 +326,7 @@ func (s *CourseServiceImpl) DeleteCourse(ctx context.Context, id string, expertI
 		return errors.New("course not found")
 	}
 
-	isAdmin := s.isUserAdmin(ctx, expertID)
-	if course.ExpertID.Hex() != expertID && !isAdmin {
+	if course.ExpertID.Hex() != expertID && !asStaff {
 		return errors.New("unauthorized: you can only delete your own courses")
 	}
 

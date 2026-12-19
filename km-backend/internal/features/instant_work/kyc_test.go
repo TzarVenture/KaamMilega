@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -423,18 +424,13 @@ func TestKYCAdminPermissionAndAudit(t *testing.T) {
 
 	ctrl := NewKYCController(e.kyc, e.svc)
 	app := fiber.New()
-	var as string
-	app.Use(func(c *fiber.Ctx) error {
-		c.Locals("user_id", as)
-		c.Locals("roles", []string{"admin"})
-		return c.Next()
-	})
-	app.Put("/admin/:userId/decision", access.RequirePermission(access.WorkersVerify), ctrl.Decide)
+	fakeStaffSessions(t, "kyc-secret")
+	app.Put("/admin/:userId/decision", access.StaffAuth(), access.RequirePermission(access.WorkersVerify), ctrl.Decide)
 	put := func(who string) int {
-		as = who
 		body, _ := json.Marshal(KYCDecisionRequest{Action: "approve"})
 		req := httptest.NewRequest("PUT", "/admin/"+w.Hex()+"/decision", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: access.StaffCookie, Value: staffCookie(t, "kyc-secret", who)})
 		resp, err := app.Test(req, 10000)
 		if err != nil {
 			t.Fatal(err)

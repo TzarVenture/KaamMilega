@@ -31,7 +31,7 @@ func (a *Api) Setup(app *fiber.App) {
 	mine.Post("/:id/pay-with-wallet", a.controller.PayWithWallet)
 	mine.Post("/:id/create-order", a.controller.CreateOrder)
 
-	admin := app.Group("/api/admin", auth, middleware.RequireRole(user.RoleAdmin))
+	admin := app.Group("/api/admin", access.StaffAuth())
 	admin.Get("/ad-packages", access.RequirePermission(access.AdsManage), a.controller.AdminPackages)
 	admin.Post("/ad-packages", access.RequirePermission(access.AdsManage), a.controller.CreatePackage)
 	admin.Put("/ad-packages/:id", access.RequirePermission(access.AdsManage), a.controller.UpdatePackage)

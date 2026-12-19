@@ -1,5 +1,6 @@
 import { unregisterPushOnSignOut } from "@/lib/push/push";
 import api from "./axios";
+import { isAdminPath } from "./authPaths";
 
 export interface StoredUser {
     id?: string;
@@ -87,10 +88,14 @@ export async function clearSession() {
 }
 
 /**
- * Checks if the user is authenticated (checks stored profile and role cookie).
+ * Checks if the user is authenticated (checks stored profile and role cookie). Always false on
+ * admin pages: the admin area uses the staff sign-in only, so member features (notifications,
+ * chat counts, push, language sync) stay off there even when the same browser is signed in as a
+ * member.
  */
 export function isAuthenticated(): boolean {
     if (typeof window === "undefined") return false;
+    if (isAdminPath(window.location.pathname)) return false;
     try {
         const hasUser = Boolean(localStorage.getItem("user"));
         if (hasUser) return true;

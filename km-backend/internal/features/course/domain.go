@@ -76,6 +76,7 @@ type CourseService interface {
 	GetCourses(ctx context.Context, filter CourseFilter) (*CourseListResponse, error)
 	GetMyCourses(ctx context.Context, expertID string, page, limit int) (*CourseListResponse, error)
 	RecordView(ctx context.Context, id string, viewerID string) (int64, error)
-	UpdateCourse(ctx context.Context, id string, expertID string, req UpdateCourseRequest) (*Course, error)
-	DeleteCourse(ctx context.Context, id string, expertID string) error
+	// asStaff: a signed-in admin team member with content rights, who may change any course
+	UpdateCourse(ctx context.Context, id string, expertID string, asStaff bool, req UpdateCourseRequest) (*Course, error)
+	DeleteCourse(ctx context.Context, id string, expertID string, asStaff bool) error
 }

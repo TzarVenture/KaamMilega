@@ -545,6 +545,8 @@ func (ctrl *FeedController) Report(c *fiber.Ctx) error {
 	if err := ctrl.service.Report(c.UserContext(), uid, id, req); err != nil {
 		return fail(c, err)
 	}
+	access.Notify(access.Alert{Kind: "post.reported", Permission: access.ReportsView, Title: "A post was reported",
+		Body: "Someone reported a post in the feed.", Link: "/admin/post-reports", TargetType: "post", TargetID: id.Hex()})
 	return c.SendStatus(fiber.StatusNoContent)
 }
 

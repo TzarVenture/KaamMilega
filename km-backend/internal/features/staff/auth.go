@@ -40,12 +40,11 @@ type Accounts interface {
 	LookupMobile(ctx context.Context, mobile string) (string, error)
 	// CreateForStaff makes an account for a new staff member (an ordinary member, no admin role).
 	CreateForStaff(ctx context.Context, mobile, name string) (string, error)
-	// GrantAdmin adds the admin role. Call it only once the staff row exists.
+	// GrantAdmin adds the admin label to the account. Call it only once the staff row exists. The
+	// label opens nothing any more (only a staff session does); it marks the account as a team
+	// member's, so its mobile and email (which the staff sign-in uses) can only be changed by
+	// someone who manages roles, and it keeps the account out of member suggestions and counts.
 	GrantAdmin(ctx context.Context, userID string) error
-	// SignIn issues the ordinary sign-in token and returns the account for the website.
-	SignIn(ctx context.Context, userID string) (token string, user any, err error)
-	// RevokeSessions signs the account out everywhere.
-	RevokeSessions(ctx context.Context, userID string) error
 }
 
 const (
@@ -96,13 +95,22 @@ type Result struct {
 	// Step is "email" (an email code was sent) or "done" (signed in).
 	Step      string `json:"step"`
 	EmailHint string `json:"email_hint,omitempty"`
-	// Done only:
-	User         any    `json:"user,omitempty"`
-	StaffSession bool   `json:"staff_session"`
-	Notice       string `json:"notice,omitempty"`
+	// Done only. SingleFactor marks a sign-in with the SMS code alone (staff with no email yet,
+	// while the email code is not required); such a session ends when the switch goes on.
+	Staff        *StaffInfo `json:"staff,omitempty"`
+	SingleFactor bool       `json:"single_factor,omitempty"`
+	Notice       string     `json:"notice,omitempty"`
 
-	token, staffToken, device string
-	expires                   time.Time
+	staffToken, device string
+	expires            time.Time
+}
+
+// StaffInfo is who just signed in, for the admin header.
+type StaffInfo struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	RoleKey  string `json:"role_key"`
+	RoleName string `json:"role_name"`
 }
 
 // ─── Start ───────────────────────────────────────────────────────────────────
@@ -325,8 +333,9 @@ func (a *Auth) VerifySMS(ctx context.Context, id, code string, client Client) (*
 	return &Result{Step: "email", EmailHint: maskEmail(email)}, nil
 }
 
-// signInWithoutEmail is the bridge for today's admins who have no email yet: with the switch off
-// they get the ordinary admin sign-in (no staff session), as before phase A02.
+// signInWithoutEmail is the bridge for staff who have no email yet: while the email code is not
+// required they get a staff session after the SMS code alone, marked single-factor. It never signs
+// them in to their member account.
 func (a *Auth) signInWithoutEmail(ctx context.Context, ch *challenge, m *Member, client Client) (*Result, error) {
 	on, err := a.repo.LoginRequired(ctx)
 	if err != nil {
@@ -340,18 +349,16 @@ func (a *Auth) signInWithoutEmail(ctx context.Context, ch *challenge, m *Member,
 	} else if !ok {
 		return nil, errCodeExpired
 	}
-	token, user, err := a.accounts.SignIn(ctx, m.UserID)
+	res, err := a.openSession(ctx, m, ch, client, true)
 	if err != nil {
 		return nil, err
 	}
-	access.Log(access.Entry{Action: "staff.signin_without_email", StaffID: m.ID, UserID: m.UserID, RoleKey: m.RoleKey,
-		TargetType: "staff", TargetID: m.ID, IP: client.IP, UserAgent: truncate(client.UserAgent, 300)})
-	return &Result{Step: "done", User: user, StaffSession: false, token: token,
-		Notice: "Your admin account has no email yet. Ask a Super admin to add one: soon the admin area will need it to sign in."}, nil
+	res.Notice = "Your admin account has no email yet. Ask a Super admin to add one: soon the admin area will need it to sign in."
+	return res, nil
 }
 
-// VerifyEmail checks the email code and signs in: a staff session plus the ordinary sign-in. For
-// an invite it first adds the person to the team.
+// VerifyEmail checks the email code and signs in with a staff session (never the member sign-in).
+// For an invite it first adds the person to the team.
 func (a *Auth) VerifyEmail(ctx context.Context, id, code string, client Client) (*Result, error) {
 	ch, err := a.checkCode(ctx, id, "email", code)
 	if err != nil {
@@ -374,16 +381,16 @@ func (a *Auth) VerifyEmail(ctx context.Context, id, code string, client Client) 
 		} else if !ok {
 			return nil, errCodeExpired
 		}
-		// Repairs a join that stopped before the admin role was added (the staff row exists)
+		// Repairs a join that stopped before the admin label was added (the staff row exists)
 		if err := a.accounts.GrantAdmin(ctx, m.UserID); err != nil {
 			return nil, err
 		}
 	}
+	return a.openSession(ctx, m, ch, client, false)
+}
 
-	token, user, err := a.accounts.SignIn(ctx, m.UserID)
-	if err != nil {
-		return nil, err
-	}
+// openSession creates the staff session, remembers the device and writes the sign-in audit row.
+func (a *Auth) openSession(ctx context.Context, m *Member, ch *challenge, client Client, singleFactor bool) (*Result, error) {
 	device := client.Device
 	if len(device) != 64 {
 		device = randomHex(32)
@@ -391,7 +398,7 @@ func (a *Auth) VerifyEmail(ctx context.Context, id, code string, client Client) 
 	deviceHash := hashToken(device)
 	now := time.Now()
 	expires := now.Add(access.StaffSessionMax)
-	sid, err := a.repo.CreateSession(ctx, m.ID, client.IP, truncate(client.UserAgent, 300), deviceHash, expires)
+	sid, err := a.repo.CreateSession(ctx, m.ID, client.IP, truncate(client.UserAgent, 300), deviceHash, expires, singleFactor)
 	if err != nil {
 		return nil, err
 	}
@@ -408,8 +415,11 @@ func (a *Auth) VerifyEmail(ctx context.Context, id, code string, client Client) 
 	}
 
 	action := "staff.signin"
-	if ch.Purpose == "join" {
+	switch {
+	case ch.Purpose == "join":
 		action = "staff.invite_accept"
+	case singleFactor:
+		action = "staff.signin_without_email"
 	}
 	access.Log(access.Entry{Action: action, StaffID: m.ID, UserID: m.UserID, RoleKey: m.RoleKey, TargetType: "staff",
 		TargetID: m.ID, IP: client.IP, UserAgent: truncate(client.UserAgent, 300)})
@@ -421,7 +431,8 @@ func (a *Auth) VerifyEmail(ctx context.Context, id, code string, client Client) 
 			m.Name+" accepted an invite and joined the admin team as a Super admin.",
 			[][2]string{{"Staff member", m.Name}, {"Email", m.Email}}, "/admin/staff", "Open the Staff page")
 	}
-	return &Result{Step: "done", User: user, StaffSession: true, token: token, staffToken: staffToken, device: device, expires: expires}, nil
+	return &Result{Step: "done", Staff: &StaffInfo{ID: m.ID, Name: m.Name, RoleKey: m.RoleKey, RoleName: m.RoleName},
+		SingleFactor: singleFactor, staffToken: staffToken, device: device, expires: expires}, nil
 }
 
 // join adds the invited person to the team: the staff row with the invite's role first (in one

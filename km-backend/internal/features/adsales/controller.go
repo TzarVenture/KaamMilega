@@ -1,6 +1,8 @@
 package adsales
 
 import (
+	"km-backend/internal/access"
+
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/features/payment"
 
@@ -80,6 +82,9 @@ func (ctrl *Controller) Update(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	if ad != nil && ad.Revision != nil {
+		notifyAd("ad.change", "A running ad was changed", "A recruiter changed a running ad. The change waits for review.", ad.ID)
+	}
 	return c.JSON(ad)
 }
 
@@ -120,6 +125,9 @@ func (ctrl *Controller) PayWithWallet(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	if ad != nil && ad.Status == StatusPending {
+		notifyAd("ad.submitted", "New recruiter ad to review", "A recruiter paid for an ad. It goes live once approved.", ad.ID)
+	}
 	return c.JSON(fiber.Map{"ad": ad, "wallet": summary, "receipt": receipt})
 }
 
@@ -157,7 +165,16 @@ func (ctrl *Controller) VerifyPayment(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	if ad != nil && ad.Status == StatusPending {
+		notifyAd("ad.submitted", "New recruiter ad to review", "A recruiter paid for an ad. It goes live once approved.", ad.ID)
+	}
 	return c.JSON(fiber.Map{"ad": ad})
+}
+
+// notifyAd tells the ads team (admin inbox) that an ad waits for review.
+func notifyAd(kind, title, body, adID string) {
+	access.Notify(access.Alert{Kind: kind, Permission: access.AdsManage, Title: title, Body: body,
+		Link: "/admin/recruiter-ads", TargetType: "recruiter_ad", TargetID: adID})
 }
 
 // AdminPackages godoc

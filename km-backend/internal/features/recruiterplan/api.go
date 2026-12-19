@@ -31,7 +31,7 @@ func (a *Api) Setup(app *fiber.App) {
 	// Shared profile resumes, counted as resume downloads
 	app.Post("/api/recruiter/candidates/:id/resume", auth, middleware.RequireRole(user.RoleRecruiter), a.controller.CandidateResume)
 
-	admin := app.Group("/api/admin/recruiter-plans", auth, middleware.RequireRole(user.RoleAdmin))
+	admin := app.Group("/api/admin/recruiter-plans", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.FinanceConfig), a.controller.AdminPlans)
 	admin.Post("/", access.RequirePermission(access.FinanceConfig), a.controller.CreatePlan)
 	admin.Get("/settings", access.RequirePermission(access.FinanceConfig), a.controller.GetSettings)

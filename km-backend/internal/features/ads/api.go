@@ -29,7 +29,7 @@ func (a *Api) Setup(app *fiber.App) {
 	public.Post("/:id/impression", optional, a.ctrl.Impression)
 	public.Get("/:id/click", optional, a.ctrl.Click)
 
-	admin := app.Group("/api/admin/ads", middleware.AuthMiddleware(a.cfg.JWTSecret), middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/ads", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.AdsManage), a.ctrl.AdminList)
 	admin.Post("/", access.RequirePermission(access.AdsManage), a.ctrl.AdminCreate)
 	admin.Get("/:id", access.RequirePermission(access.AdsManage), a.ctrl.AdminGet)

@@ -21,11 +21,10 @@ func NewApi(ctrl *Controller, cfg *config.Config) api.Route {
 }
 
 func (a *Api) Setup(app *fiber.App) {
-	jwtAuth := middleware.AuthMiddleware(a.cfg.JWTSecret)
 
 	// Public "notify me when the app launches" form (InstantMilega landing page, download dialog)
 	app.Post("/api/app-waitlist", middleware.Limit(5, 10*time.Minute, middleware.ByIP), a.ctrl.Join)
 
-	admin := app.Group("/api/admin/app-waitlist", jwtAuth, middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/app-waitlist", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.UsersView), a.ctrl.List)
 }

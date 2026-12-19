@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 
 	"km-backend/internal/access"
@@ -21,37 +20,12 @@ type Repository struct {
 
 func NewRepository(pg *database.PostgresDB) *Repository { return &Repository{pg: pg} }
 
-// Admin is a user with the "admin" role, as found in Mongo.
-type Admin struct {
-	UserID string
-	Name   string
-	Email  string
-	Mobile string
-}
-
-// EnsureAdmin gives an admin a staff row with the Super admin role, unless they already have one
-// (then their role is kept). An email another staff row already uses is left out rather than
-// failing.
-func (r *Repository) EnsureAdmin(ctx context.Context, a Admin) error {
-	email := strings.ToLower(strings.TrimSpace(a.Email))
-	return r.pg.DB.WithContext(ctx).Exec(`
-		INSERT INTO staff (user_id, name, email, mobile, status, role_id)
-		SELECT ?, ?, CASE WHEN ? = '' OR EXISTS (SELECT 1 FROM staff WHERE email = ?) THEN NULL ELSE ? END, ?, 'active', id
-		FROM staff_roles WHERE key = ?
-		ON CONFLICT DO NOTHING`,
-		a.UserID, a.Name, email, email, email, a.Mobile, access.RoleSuperAdmin).Error
-}
-
-// Grant loads what a user may do. It is only called for users holding the "admin" role (the old
-// gate still runs first): an admin with no staff row yet is made Super admin on the spot, so no
-// existing admin is ever locked out. A disabled or invited staff member gets ErrNotStaff.
+// Grant loads what the staff member linked to an account may do. An account with no staff row,
+// or a disabled one, gets ErrNotStaff: only the staff team (invites) creates staff rows.
 func (r *Repository) Grant(ctx context.Context, userID string) (access.Grant, error) {
 	g, status, err := r.load(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := r.EnsureAdmin(ctx, Admin{UserID: userID}); err != nil {
-			return access.Grant{}, err
-		}
-		g, status, err = r.load(ctx, userID)
+		return access.Grant{}, access.ErrNotStaff
 	}
 	if err != nil {
 		return access.Grant{}, err

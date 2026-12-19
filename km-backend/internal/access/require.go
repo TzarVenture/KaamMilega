@@ -102,26 +102,20 @@ const (
 	localRecorded = "audit_recorded"
 )
 
-// RequirePermission lets the request through only for a signed-in admin whose staff role has p.
-// Put it on each admin route (never in Group arguments: a group's handlers also run for every
-// other route under the same prefix). It must come after AuthMiddleware.
+// RequirePermission lets the request through only for a staff session whose role has p. Put it on
+// each admin route (never in Group arguments: a group's handlers also run for every other route
+// under the same prefix). It must come after StaffAuth; after the member sign-in it always refuses.
 //
 // After the handler, a successful POST/PUT/PATCH/DELETE writes one audit row, unless the handler
 // already wrote a richer one with Record. Audit writing is best effort: a failure is logged and
 // never changes the response.
 func RequirePermission(p Permission) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		// Staff are also users with the "admin" role (an invite adds it after the staff row). A
-		// member gets 403 here, never the 401 below that would sign them out of the website.
-		if !middleware.HasRole(c, "admin") {
-			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Access denied"})
+		sess := CurrentStaffSession(c)
+		if sess == nil {
+			return c.Status(fiber.StatusUnauthorized).JSON(errBodySignIn)
 		}
-		// The staff sign-in (phase A02): an ended staff session, or no staff session while the
-		// "login required" switch is on, stops here
-		if ge := staffGate(c); ge != nil {
-			return c.Status(ge.status).JSON(ge.body)
-		}
-		userID, _ := c.Locals("user_id").(string)
+		userID := sess.UserID
 		g, err := resolve(c.UserContext(), userID)
 		switch {
 		case errors.Is(err, ErrNotStaff):
@@ -155,15 +149,15 @@ func isWrite(method string) bool {
 	return false
 }
 
-// Allows reports whether the signed-in user is staff whose role has p. It is for handlers outside
-// the admin routes that give staff extra power (for example deleting anyone's post). Any error
-// counts as no.
+// Allows reports whether the request came with a staff session whose role has p. It is for shared
+// handlers that give staff extra power (for example reading a private file). A member request is
+// always no, whatever labels the account carries. Any error counts as no.
 func Allows(c *fiber.Ctx, p Permission) bool {
-	if !middleware.HasRole(c, "admin") || staffGate(c) != nil {
+	sess := CurrentStaffSession(c)
+	if sess == nil {
 		return false
 	}
-	userID, _ := c.Locals("user_id").(string)
-	g, err := resolve(c.UserContext(), userID)
+	g, err := resolve(c.UserContext(), sess.UserID)
 	return err == nil && g.Has(p)
 }
 
@@ -198,7 +192,10 @@ func toJSON(v any) json.RawMessage {
 func entryFor(c *fiber.Ctx, action string) Entry {
 	g, _ := CurrentGrant(c)
 	p, _ := c.Locals(localPerm).(Permission)
-	userID, _ := c.Locals("user_id").(string)
+	userID := ""
+	if sess := CurrentStaffSession(c); sess != nil {
+		userID = sess.UserID
+	}
 	e := Entry{
 		At:         time.Now().UTC(),
 		StaffID:    g.StaffID,
@@ -240,3 +237,7 @@ func truncate(s string, n int) string {
 	}
 	return s[:n]
 }
+
+// SkipAudit stops RequirePermission writing its automatic audit row for this request, for writes
+// that touch only the staff member's own view (marking their inbox read).
+func SkipAudit(c *fiber.Ctx) { c.Locals(localRecorded, true) }

@@ -90,9 +90,9 @@ export default function ReportsExportSection({ userCount, jobCount, revenueTotal
       const filter = filters[type];
       if (filter !== 'all') url.searchParams.set(type === 'users' ? 'role' : 'status', filter);
 
-      const token = localStorage.getItem('token');
+      // The staff session cookie signs this in (never a member token)
       const response = await fetch(url.toString(), {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: { 'X-KM-Portal': 'admin' },
         credentials: 'include',
       });
       if (!response.ok) {

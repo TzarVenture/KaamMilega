@@ -158,6 +158,8 @@ func (ctrl *Controller) AddCertification(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	access.Notify(access.Alert{Kind: "certification.submitted", Permission: access.CredentialsVerify, Title: "New certificate to check",
+		Body: "A member added a certificate for review.", Link: "/admin/certifications", TargetType: "user", TargetID: me.Hex()})
 	return c.Status(fiber.StatusCreated).JSON(res)
 }
 

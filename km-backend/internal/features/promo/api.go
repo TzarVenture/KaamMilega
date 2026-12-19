@@ -4,7 +4,6 @@ import (
 	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
-	"km-backend/internal/features/user"
 	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
@@ -24,7 +23,7 @@ func (a *Api) Setup(app *fiber.App) {
 
 	app.Post("/api/coupons/quote", auth, a.controller.Quote)
 
-	admin := app.Group("/api/admin/coupons", auth, middleware.RequireRole(user.RoleAdmin))
+	admin := app.Group("/api/admin/coupons", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.FinanceConfig), a.controller.AdminCoupons)
 	admin.Post("/", access.RequirePermission(access.FinanceConfig), a.controller.CreateCoupon)
 	admin.Get("/redemptions", access.RequirePermission(access.FinanceConfig), a.controller.AdminRedemptions)

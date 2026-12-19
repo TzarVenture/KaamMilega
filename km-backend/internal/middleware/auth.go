@@ -225,6 +225,13 @@ func renewSession(c *fiber.Ctx, claims jwt.MapClaims, roles []string, jwtSecret 
 // AuthMiddleware validates JWT bearer token from Authorization header OR HttpOnly cookie
 func AuthMiddleware(jwtSecret string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
+		// The admin area never uses a member sign-in: its requests are answered only by staff routes
+		if IsAdminPortal(c) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"error": "This isn't part of the admin area.",
+				"code":  "NOT_ADMIN_ROUTE",
+			})
+		}
 		var tokenString string
 
 		// 1. Priority: Check Authorization header (Bearer <token>)
@@ -269,12 +276,7 @@ func AuthMiddleware(jwtSecret string) fiber.Handler {
 		}
 
 		c.Locals("user_id", userID)
-
-		if roles != nil {
-			c.Locals("roles", roles)
-		} else if rolesRaw, ok := claims["roles"]; ok {
-			c.Locals("roles", rolesRaw)
-		}
+		c.Locals("roles", customerRoles(roles, claims))
 		if fromCookie {
 			renewSession(c, claims, roles, jwtSecret)
 		}
@@ -294,6 +296,10 @@ func AuthMiddleware(jwtSecret string) fiber.Handler {
 // expired or revoked token, or an inactive or unfinished account, carries on as a guest.
 func OptionalAuthMiddleware(jwtSecret string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
+		// The admin area sees public pages as a guest, never as the staff member's own account
+		if IsAdminPortal(c) {
+			return c.Next()
+		}
 		tokenString := strings.TrimPrefix(c.Get("Authorization"), "Bearer ")
 		if tokenString == "" {
 			tokenString = c.Cookies("km_auth_token")
@@ -311,11 +317,37 @@ func OptionalAuthMiddleware(jwtSecret string) fiber.Handler {
 			return c.Next()
 		}
 		c.Locals("user_id", userID)
-		if roles != nil {
-			c.Locals("roles", roles)
-		} else if rolesRaw, ok := claims["roles"]; ok {
-			c.Locals("roles", rolesRaw)
-		}
+		c.Locals("roles", customerRoles(roles, claims))
 		return c.Next()
 	}
+}
+
+// PortalHeader marks a request sent by the admin area ("admin"). It only chooses which sign-in a
+// shared route checks (the staff session instead of the member's); it grants nothing by itself.
+const PortalHeader = "X-KM-Portal"
+
+// IsAdminPortal reports a request sent by the admin area.
+func IsAdminPortal(c *fiber.Ctx) bool { return c.Get(PortalHeader) == "admin" }
+
+// customerRoles is the member's roles for this request, without "admin". Admin powers come only
+// from a staff session (access.StaffAuth), never from a member sign-in, even when the account
+// still carries the old admin label.
+func customerRoles(stored []string, claims jwt.MapClaims) []string {
+	roles := stored
+	if roles == nil {
+		if raw, ok := claims["roles"].([]interface{}); ok {
+			for _, r := range raw {
+				if s, ok := r.(string); ok {
+					roles = append(roles, s)
+				}
+			}
+		}
+	}
+	out := make([]string, 0, len(roles))
+	for _, r := range roles {
+		if r != "admin" {
+			out = append(out, r)
+		}
+	}
+	return out
 }

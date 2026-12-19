@@ -10,7 +10,6 @@ import { ArrowLeftIcon, CircleNotchIcon, WarningCircleIcon } from '@phosphor-ico
 import BrandLogo from '@/components/km/BrandLogo';
 import OtpInput from '@/components/ui/OtpInput';
 import { btn } from '@/components/admin/ui';
-import { saveSession } from '@/lib/auth';
 
 /** The SMS code has 4 digits (the registered SMS template), the email code 6 */
 export const SMS_CODE_LENGTH = 4;
@@ -21,16 +20,19 @@ export const emptyCode = (length = EMAIL_CODE_LENGTH) => Array.from({ length }, 
 export interface StaffStepResult {
     step: 'email' | 'done';
     email_hint?: string;
-    user?: Parameters<typeof saveSession>[0];
-    staff_session?: boolean;
+    /** Who signed in (step "done"); the staff cookie itself is HttpOnly */
+    staff?: { id: string; name: string; role_key: string; role_name: string };
+    /** Signed in with the SMS code alone (no email on the account yet) */
+    single_factor?: boolean;
     notice?: string;
 }
 
-/** Stores the signed-in account for the admin pages (the backend set the cookies) */
+/**
+ * Whether a code step finished the sign-in. The backend set the staff session cookie; nothing is
+ * stored in the browser, and the member sign-in on this browser (if any) is left as it is.
+ */
 export function finishStaffSignIn(res: StaffStepResult): boolean {
-    if (res.step !== 'done' || !res.user) return false;
-    saveSession(res.user, 'admin');
-    return true;
+    return res.step === 'done' && Boolean(res.staff);
 }
 
 export function StaffAuthCard({ title, subtitle, error, children }: {

@@ -40,7 +40,7 @@ func (a *Api) Setup(app *fiber.App) {
 	g.Delete("/:id", a.Delete)
 	g.Post("/:id/report", a.Report)
 
-	admin := app.Group("/api/admin/stories", auth, middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/stories", access.StaffAuth())
 	admin.Get("/reports", access.RequirePermission(access.ReportsView), a.AdminReports)
 	admin.Post("/:id/decision", access.RequirePermission(access.ReportsModerate), a.AdminDecide)
 }
@@ -208,6 +208,8 @@ func (a *Api) Report(c *fiber.Ctx) error {
 	if err := a.service.Report(c.UserContext(), uid, id, req); err != nil {
 		return fail(c, err)
 	}
+	access.Notify(access.Alert{Kind: "story.reported", Permission: access.ReportsView, Title: "A story was reported",
+		Body: "Someone reported a story.", Link: "/admin/story-reports", TargetType: "story", TargetID: id.Hex()})
 	return c.SendStatus(fiber.StatusNoContent)
 }
 

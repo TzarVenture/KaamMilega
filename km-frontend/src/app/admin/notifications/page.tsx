@@ -2,70 +2,44 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowsClockwiseIcon, BellIcon, BriefcaseIcon, CalendarBlankIcon, CheckIcon, ChecksIcon, GraduationCapIcon, ShieldWarningIcon, TrashIcon, UsersIcon, VideoCameraIcon } from '@phosphor-icons/react';
-import CustomImage from '@/components/ui/CustomImage';
+import { ArrowsClockwiseIcon, BellIcon, ChecksIcon, CheckIcon, CurrencyInrIcon, FlagIcon, GraduationCapIcon, IdentificationCardIcon, MegaphoneIcon, TrashIcon } from '@phosphor-icons/react';
 import Pagination from '@/components/ui/Pagination';
-import { useNotifications, NotificationItem, sanitizeNotificationLink } from '@/lib/notifications';
 import { AdminPageHeader, AdminPanel, EmptyState, FilterTabs, SearchInput, SkeletonRows, btn, cx } from '@/components/admin/ui';
 import { notify } from "@/lib/notify";
+import { announceUnread, dismissInboxItem, fetchInbox, markInboxAllRead, markInboxRead, type InboxItem } from '@/lib/staffInbox';
 
+// The admin team inbox: alerts from the work queues this staff member's role can act on. A staff
+// member's own member notifications (connections, chats, wallet) never show here.
 const CATEGORIES = [
     { id: 'all', label: 'All', icon: BellIcon },
-    { id: 'accounts', label: 'Accounts', icon: UsersIcon },
-    { id: 'jobs', label: 'Jobs', icon: BriefcaseIcon },
-    { id: 'events', label: 'Events and bookings', icon: CalendarBlankIcon },
+    { id: 'verification', label: 'Verification', icon: IdentificationCardIcon },
+    { id: 'reports', label: 'Reports', icon: FlagIcon },
+    { id: 'money', label: 'Payouts and disputes', icon: CurrencyInrIcon },
     { id: 'experts', label: 'Experts', icon: GraduationCapIcon },
-    { id: 'resources', label: 'Videos', icon: VideoCameraIcon },
-    { id: 'system', label: 'Safety and disputes', icon: ShieldWarningIcon },
+    { id: 'ads', label: 'Ads', icon: MegaphoneIcon },
 ] as const;
 
-// Admin only receives system-level notifications, excluding personal chat messages
-const isSystemLevelNotification = (n: NotificationItem) => {
-    return n.category !== 'messages' && n.type !== 'chat_message';
+// Alert kinds (from the backend's access.Notify calls) by category
+const KIND_PREFIXES: Record<string, string[]> = {
+    verification: ['kyc.', 'certification.', 'police.'],
+    reports: ['post.', 'story.', 'chat.', 'session.'],
+    money: ['withdrawal.', 'topup_refund.', 'dispute.'],
+    experts: ['expert.'],
+    ads: ['ad.'],
 };
 
-const matchesCategory = (item: NotificationItem, category: string) => {
-    if (category === 'all') return true;
-    const type = (item.type || '').toLowerCase();
-    const cat = (item.category || '').toLowerCase();
-
-    if (category === 'accounts') {
-        return cat === 'network' || type.includes('account') || type.includes('user') || type.includes('registration');
-    }
-    if (category === 'jobs') {
-        return cat === 'jobs' || type.includes('job') || type.includes('company') || type.includes('application');
-    }
-    if (category === 'events') {
-        return type.includes('event') || type.includes('workshop') || type.includes('booking') || type.includes('interview');
-    }
-    if (category === 'experts') {
-        return type.includes('expert') || type.includes('mentor');
-    }
-    if (category === 'resources') {
-        return type.includes('video') || type.includes('resource') || type.includes('feed') || type.includes('learn');
-    }
-    if (category === 'system') {
-        return cat === 'system' || type.includes('dispute') || type.includes('report') || type.includes('security') || type.includes('alert') || type.includes('wallet');
-    }
-    return true;
-};
+const matchesCategory = (item: InboxItem, category: string) =>
+    category === 'all' || (KIND_PREFIXES[category] ?? []).some((p) => item.kind.startsWith(p));
 
 export default function AdminNotificationsPage() {
     const router = useRouter();
-    const {
-        notifications: contextNotifications,
-        fetchNotifications,
-        markAsRead,
-        markAllAsRead,
-        deleteNotification,
-    } = useNotifications();
 
     const [selectedCategory, setSelectedCategory] = useState<string>('all');
     const [searchQuery, setSearchQuery] = useState<string>('');
-    const [feedItems, setFeedItems] = useState<NotificationItem[]>([]);
+    const [feedItems, setFeedItems] = useState<InboxItem[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [isMarkingAll, setIsMarkingAll] = useState<boolean>(false);
-    const [actionInProgressId, setActionInProgressId] = useState<string | null>(null);
+    const [actionInProgressId, setActionInProgressId] = useState<number | null>(null);
 
     // Pagination state
     const [currentPage, setCurrentPage] = useState<number>(1);
@@ -75,17 +49,17 @@ export default function AdminNotificationsPage() {
     const loadNotifications = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await fetchNotifications('all', false, 200, 0);
-            const systemOnly = (res.notifications || []).filter(isSystemLevelNotification);
-            setFeedItems(systemOnly);
+            const res = await fetchInbox(200);
+            setFeedItems(res.items);
+            announceUnread(res.unread);
         } catch (err) {
-            console.error('Failed to load admin notifications:', err);
+            console.error('Failed to load the admin inbox:', err);
             notify.error(err, "Notifications couldn’t be loaded.");
             setFeedItems([]);
         } finally {
             setLoading(false);
         }
-    }, [fetchNotifications]);
+    }, []);
 
     useEffect(() => {
         loadNotifications();
@@ -96,25 +70,9 @@ export default function AdminNotificationsPage() {
         setCurrentPage(1);
     }, [selectedCategory, searchQuery]);
 
-    // Merge incoming real-time notifications from context (filtering out personal chat messages)
-    useEffect(() => {
-        if (contextNotifications.length > 0) {
-            setFeedItems((prev) => {
-                const map = new Map<string, NotificationItem>();
-                contextNotifications.filter(isSystemLevelNotification).forEach((n) => map.set(n.id, n));
-                prev.forEach((n) => {
-                    if (!map.has(n.id) && isSystemLevelNotification(n)) {
-                        map.set(n.id, n);
-                    }
-                });
-                return Array.from(map.values());
-            });
-        }
-    }, [contextNotifications]);
-
     // Calculate unread system notifications count
     const unreadSystemCount = useMemo(() => {
-        return feedItems.filter((item) => !item.is_read).length;
+        return feedItems.filter((item) => !item.read).length;
     }, [feedItems]);
 
     // Handle Mark All As Read
@@ -122,24 +80,26 @@ export default function AdminNotificationsPage() {
         if (isMarkingAll || unreadSystemCount === 0) return;
         setIsMarkingAll(true);
         try {
-            setFeedItems((prev) => prev.map((item) => ({ ...item, is_read: true })));
-            await markAllAsRead();
+            setFeedItems((prev) => prev.map((item) => ({ ...item, read: true })));
+            await markInboxAllRead();
         } catch (err) {
             console.error('Failed to mark all as read:', err);
+            notify.error(err, "Couldn't mark them as read.");
+            void loadNotifications();
         } finally {
             setIsMarkingAll(false);
         }
     };
 
     // Handle Single Mark as Read
-    const handleMarkSingleRead = async (e: React.MouseEvent, id: string) => {
+    const handleMarkSingleRead = async (e: React.MouseEvent, id: number) => {
         e.stopPropagation();
         setActionInProgressId(id);
         try {
             setFeedItems((prev) =>
-                prev.map((item) => (item.id === id ? { ...item, is_read: true } : item))
+                prev.map((item) => (item.id === id ? { ...item, read: true } : item))
             );
-            await markAsRead(id);
+            await markInboxRead(id);
         } catch (err) {
             console.error('Failed to mark notification as read:', err);
         } finally {
@@ -147,39 +107,33 @@ export default function AdminNotificationsPage() {
         }
     };
 
-    // Handle Delete Notification
-    const handleDelete = async (e: React.MouseEvent, id: string) => {
+    // Delete: removes it from this staff member's inbox only; the rest of the team still sees it
+    const handleDelete = async (e: React.MouseEvent, id: number) => {
         e.stopPropagation();
         setActionInProgressId(id);
         try {
             setFeedItems((prev) => prev.filter((item) => item.id !== id));
-            await deleteNotification(id);
+            await dismissInboxItem(id);
         } catch (err) {
             console.error('Failed to delete notification:', err);
+            notify.error(err, "Couldn't delete it.");
+            void loadNotifications();
         } finally {
             setActionInProgressId(null);
         }
     };
 
     // Card click navigation
-    const handleCardClick = async (item: NotificationItem) => {
-        if (!item.is_read) {
+    const handleCardClick = async (item: InboxItem) => {
+        if (!item.read) {
             setFeedItems((prev) =>
-                prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+                prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
             );
-            markAsRead(item.id);
+            markInboxRead(item.id).catch(() => {});
         }
-
-        if (item.type === 'connection_accepted') {
-            const targetId = item.actor_id || item.metadata?.accepted_by;
-            if (targetId) {
-                router.push(`/profile/${targetId}`);
-                return;
-            }
-        }
-
-        if (item.link) {
-            router.push(sanitizeNotificationLink(item.link, item));
+        // Alerts only ever link to admin pages
+        if (item.link.startsWith('/admin')) {
+            router.push(item.link);
         }
     };
 
@@ -189,11 +143,10 @@ export default function AdminNotificationsPage() {
             if (!matchesCategory(item, selectedCategory)) return false;
             if (!searchQuery.trim()) return true;
             const q = searchQuery.toLowerCase().trim();
-            const name = (item.actor_name || '').toLowerCase();
-            const title = (item.title || '').toLowerCase();
-            const msg = (item.message || '').toLowerCase();
-            const cat = (item.category || '').toLowerCase();
-            return name.includes(q) || title.includes(q) || msg.includes(q) || cat.includes(q);
+            const title = item.title.toLowerCase();
+            const msg = item.body.toLowerCase();
+            const cat = (CATEGORIES.find((c) => c.id !== 'all' && matchesCategory(item, c.id))?.label || '').toLowerCase();
+            return title.includes(q) || msg.includes(q) || cat.includes(q);
         });
     }, [feedItems, selectedCategory, searchQuery]);
 
@@ -233,14 +186,15 @@ export default function AdminNotificationsPage() {
     };
 
     // The first category (after "All") an item falls in, for its icon and label
-    const categoryOf = (item: NotificationItem) =>
-        CATEGORIES.find((c) => c.id !== 'all' && matchesCategory(item, c.id)) || CATEGORIES[CATEGORIES.length - 1];
+    // An alert kind with no tab of its own gets the bell and no category label
+    const categoryOf = (item: InboxItem): { label: string; icon: typeof BellIcon } =>
+        CATEGORIES.find((c) => c.id !== 'all' && matchesCategory(item, c.id)) ?? { label: '', icon: BellIcon };
 
     return (
         <div>
             <AdminPageHeader
                 title="Notifications"
-                description="Platform activity: new accounts, jobs, bookings, experts and reports"
+                description="Team inbox: new work in the queues your role looks after"
                 actions={
                     <>
                         <button type="button" onClick={loadNotifications} disabled={loading} className={btn.icon} aria-label="Refresh">
@@ -279,7 +233,7 @@ export default function AdminNotificationsPage() {
                     <EmptyState
                         icon={BellIcon}
                         title={searchQuery || selectedCategory !== 'all' ? 'No matching notifications' : 'No notifications'}
-                        description={searchQuery || selectedCategory !== 'all' ? 'Try a different search or category.' : 'Platform activity shows up here as it happens.'}
+                        description={searchQuery || selectedCategory !== 'all' ? 'Try a different search or category.' : 'New ID checks, reports, payout requests and other work for your role show up here.'}
                     />
                 ) : (
                     <>
@@ -288,34 +242,30 @@ export default function AdminNotificationsPage() {
                                 const cat = categoryOf(item);
                                 const CatIcon = cat.icon;
                                 const isBusy = actionInProgressId === item.id;
-                                const clickable = Boolean(item.link) || item.type === 'connection_accepted';
+                                const clickable = item.link.startsWith('/admin');
 
                                 return (
-                                    <li key={item.id} className={cx('relative flex items-start gap-3 px-5 py-4 transition-colors hover:bg-km-surface', !item.is_read && 'bg-blue-50/40')}>
-                                        {!item.is_read && <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-km-accent" aria-hidden="true" />}
-                                        {item.actor_avatar ? (
-                                            <CustomImage src={item.actor_avatar} alt="" className="w-9 h-9 rounded-full object-cover shrink-0 bg-km-surface" />
-                                        ) : (
-                                            <CatIcon size={22} className="mt-0.5 shrink-0 text-km-text-secondary" aria-hidden="true" />
-                                        )}
+                                    <li key={item.id} className={cx('relative flex items-start gap-3 px-5 py-4 transition-colors hover:bg-km-surface', !item.read && 'bg-blue-50/40')}>
+                                        {!item.read && <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-km-accent" aria-hidden="true" />}
+                                        <CatIcon size={22} className="mt-0.5 shrink-0 text-km-text-secondary" aria-hidden="true" />
 
                                         <button
                                             type="button"
                                             onClick={() => handleCardClick(item)}
                                             className={cx('flex-1 min-w-0 text-left', clickable ? 'cursor-pointer' : 'cursor-default')}
                                         >
-                                            <p className={cx('text-sm break-words line-clamp-2', item.is_read ? 'font-medium text-km-text-primary' : 'font-semibold text-km-heading')}>
-                                                {!item.is_read && <span className="sr-only">Unread: </span>}
+                                            <p className={cx('text-sm break-words line-clamp-2', item.read ? 'font-medium text-km-text-primary' : 'font-semibold text-km-heading')}>
+                                                {!item.read && <span className="sr-only">Unread: </span>}
                                                 {item.title}
                                             </p>
-                                            {item.message && <p className="mt-0.5 text-sm text-km-text-secondary line-clamp-2">{item.message}</p>}
+                                            {item.body && <p className="mt-0.5 text-sm text-km-text-secondary line-clamp-2">{item.body}</p>}
                                             <p className="mt-1 text-xs text-km-text-muted">
-                                                {[cat.label, item.actor_name, formatTime(item.created_at)].filter(Boolean).join(' · ')}
+                                                {[cat.label, formatTime(item.created_at)].filter(Boolean).join(' · ')}
                                             </p>
                                         </button>
 
                                         <div className="flex items-center shrink-0">
-                                            {!item.is_read && (
+                                            {!item.read && (
                                                 <button
                                                     type="button"
                                                     onClick={(e) => handleMarkSingleRead(e, item.id)}

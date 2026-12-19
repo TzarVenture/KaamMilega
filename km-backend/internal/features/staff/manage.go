@@ -12,7 +12,6 @@ import (
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/features/notification"
-	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -54,7 +53,7 @@ func NewManageApi(repo *Repository, accounts Accounts, mailer notification.Maile
 }
 
 func (a *ManageApi) Setup(app *fiber.App) {
-	admin := app.Group("/api/admin/staff", middleware.AuthMiddleware(a.cfg.JWTSecret), middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/staff", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.StaffManage), a.list)
 	admin.Put("/login-required", access.RequirePermission(access.StaffManage), a.setLoginRequired)
 	admin.Post("/invites", access.RequirePermission(access.StaffManage), a.invite)
@@ -163,11 +162,11 @@ func (a *ManageApi) list(c *fiber.Ctx) error {
 	for i, m := range notReady {
 		notReadyIDs[i] = m.ID
 	}
-	sess, _ := access.CurrentStaffSession(c)
 	return c.JSON(fiber.Map{
 		"members": members, "invites": invites, "roles": roles, "givable_role_ids": givable,
 		"login_required": on, "not_ready_ids": notReadyIDs,
-		"me": fiber.Map{"staff_id": actor.StaffID, "role_key": actor.RoleKey, "staff_session": sess != nil},
+		// staff_session: this sign-in used both codes (needed before requiring them for everyone)
+		"me": fiber.Map{"staff_id": actor.StaffID, "role_key": actor.RoleKey, "staff_session": a.twoCodeSession(c)},
 	})
 }
 
@@ -457,9 +456,9 @@ func (a *ManageApi) setStatus(c *fiber.Ctx, status, action string) error {
 	}
 	access.Forget(m.UserID)
 	if status != "active" {
-		// The ordinary sign-in also ends, so the old admin sign-in can't be used either
-		if err := a.accounts.RevokeSessions(ctx, m.UserID); err != nil {
-			log.Printf("staff: signing out a disabled staff member's account: %v", err)
+		// Only the staff sessions end: the person's own member account is not touched
+		if _, err := a.repo.RevokeStaffSessions(ctx, m.ID); err != nil {
+			log.Printf("staff: ending a disabled staff member's sessions: %v", err)
 		}
 	}
 	return a.recordAndReturn(c, action, m, "")
@@ -484,11 +483,11 @@ func (a *ManageApi) forceLogout(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"message": "Signed out everywhere"})
 }
 
+// signOutEverywhere ends every staff session of m. Their member account stays signed in: it is
+// a separate sign-in that never opens the admin area.
 func (a *ManageApi) signOutEverywhere(ctx context.Context, m *Member) error {
-	if _, err := a.repo.RevokeStaffSessions(ctx, m.ID); err != nil {
-		return err
-	}
-	return a.accounts.RevokeSessions(ctx, m.UserID)
+	_, err := a.repo.RevokeStaffSessions(ctx, m.ID)
+	return err
 }
 
 // sessions godoc
@@ -574,7 +573,7 @@ func (a *ManageApi) setLoginRequired(c *fiber.Ctx) error {
 		return respond(c, err)
 	}
 	if req.On {
-		if sess, _ := access.CurrentStaffSession(c); sess == nil {
+		if !a.twoCodeSession(c) {
 			return respond(c, errNeedStaff)
 		}
 		notReady, err := a.repo.NotReady(ctx)
@@ -592,7 +591,14 @@ func (a *ManageApi) setLoginRequired(c *fiber.Ctx) error {
 	if err := a.repo.SetLoginRequired(ctx, req.On, actor.StaffID); err != nil {
 		return respond(c, err)
 	}
-	access.ForgetLoginRequired()
+	if req.On {
+		// Sessions opened with the SMS code alone end now (CheckSession also refuses them)
+		if n, err := a.repo.RevokeSingleFactorSessions(ctx); err != nil {
+			log.Printf("staff: ending single-code sessions: %v", err)
+		} else if n > 0 {
+			log.Printf("staff: ended %d single-code sessions", n)
+		}
+	}
 	access.Record(c, "staff.login_required", "staff_settings", "login_required", fiber.Map{"on": before}, fiber.Map{"on": req.On}, "")
 	return c.JSON(fiber.Map{"login_required": req.On})
 }
@@ -626,4 +632,15 @@ func (a *ManageApi) alertRoleChange(c *fiber.Ctx, m *Member, to *Role) {
 	}
 	rows := [][2]string{{"Staff member", name}, {"From", m.RoleName}, {"To", to.Name}, {"Changed by", actorName(c, a.repo)}}
 	alertSupers(a.goAsync, a.repo, a.mailer, a.cfg, subject, intro, rows, "/admin/staff", "Open the Staff page")
+}
+
+// twoCodeSession reports whether this request's staff session was opened with both codes (not the
+// SMS code alone).
+func (a *ManageApi) twoCodeSession(c *fiber.Ctx) bool {
+	sess := access.CurrentStaffSession(c)
+	if sess == nil {
+		return false
+	}
+	info, err := a.repo.SessionByID(c.UserContext(), sess.ID)
+	return err == nil && info != nil && !info.SingleFactor
 }

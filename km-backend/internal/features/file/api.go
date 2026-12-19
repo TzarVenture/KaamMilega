@@ -1,10 +1,11 @@
 package file
 
 import (
+	"km-backend/internal/access"
+
 	"path/filepath"
 
 	"km-backend/internal/config"
-	"km-backend/internal/middleware"
 	"km-backend/internal/storage"
 
 	"github.com/gofiber/fiber/v2"
@@ -43,8 +44,9 @@ func (h *FileApi) Setup(app *fiber.App) {
 		app.Get(storage.LocalPrivatePrefix+"/*", h.controller.ServeLocalPrivate)
 	}
 
-	// Authenticated routes
-	auth := middleware.AuthMiddleware(h.config.JWTSecret)
+	// Signed-in routes. The admin area uses them too (uploads for ads, courses and events; links to
+	// private files such as KYC photos), with the staff sign-in: see access.MemberOrStaff.
+	auth := access.MemberOrStaff(h.config.JWTSecret)
 	app.Post("/api/files/upload", auth, h.controller.UploadFile)
 	app.Get("/api/files/:id/link", auth, h.controller.FileLink)
 

@@ -33,7 +33,6 @@ type fakeAccounts struct {
 	byMobile map[string]string
 	admins   map[string]bool
 	blocked  map[string]bool
-	revoked  []string
 	// grantSawStaffRow records whether the staff row existed when GrantAdmin ran
 	grantSawStaffRow []bool
 }
@@ -69,19 +68,6 @@ func (f *fakeAccounts) GrantAdmin(ctx context.Context, userID string) error {
 	return nil
 }
 
-func (f *fakeAccounts) SignIn(_ context.Context, userID string) (string, any, error) {
-	if f.blocked[userID] {
-		return "", nil, apperr.New("ACCOUNT_BLOCKED", "blocked")
-	}
-	return "user-token-" + userID, map[string]any{"id": userID, "roles": []string{"admin"}}, nil
-}
-
-func (f *fakeAccounts) RevokeSessions(_ context.Context, userID string) error {
-	f.mu.Lock()
-	f.revoked = append(f.revoked, userID)
-	f.mu.Unlock()
-	return nil
-}
 
 type fakeSMS struct {
 	mu   sync.Mutex
@@ -144,8 +130,8 @@ func newHarness(t *testing.T) *harness {
 	h.auth.goAsync = func(f func()) { f() }
 	access.SetAuditWriter(repo.WriteAudit)
 	access.SetResolver(repo.Grant)
-	access.SetStaffAuth(testSecret, repo.CheckSession, repo.LoginRequired)
-	t.Cleanup(func() { access.SetStaffAuth("", nil, nil) })
+	access.SetStaffAuth(testSecret, repo.CheckSession)
+	t.Cleanup(func() { access.SetStaffAuth("", nil) })
 	return h
 }
 
@@ -203,7 +189,7 @@ func TestSignInWithBothCodes(t *testing.T) {
 	h.member(t, access.RoleSuperAdmin, "9000000002", "boss@example.test")
 
 	res := h.signIn(t, "9000000001", "agent@example.test")
-	if res.Step != "done" || !res.StaffSession || res.staffToken == "" || res.token == "" || len(res.device) != 64 {
+	if res.Step != "done" || res.Staff == nil || res.Staff.ID != m.ID || res.SingleFactor || res.staffToken == "" || len(res.device) != 64 {
 		t.Fatalf("result %+v", res)
 	}
 	sid, sub, err := access.ParseStaffToken(testSecret, res.staffToken)
@@ -320,15 +306,29 @@ func TestStaffWithoutEmail(t *testing.T) {
 	ctx := context.Background()
 	m := h.member(t, access.RoleSuperAdmin, "9000000008", "")
 
-	// Switch off: the SMS code alone signs in, without a staff session (the old admin sign-in)
+	// Switch off: the SMS code alone gives a staff session marked single-code (never a member
+	// sign-in)
 	id, _ := h.auth.Start(ctx, "9000000008")
 	res, err := h.auth.VerifySMS(ctx, id, h.sms.last("9000000008"), Client{})
-	if err != nil || res.Step != "done" || res.StaffSession || res.token == "" || res.staffToken != "" {
+	if err != nil || res.Step != "done" || !res.SingleFactor || res.staffToken == "" || res.Staff == nil {
 		t.Fatalf("switch off: %+v %v", res, err)
 	}
-	// Switch on: refused
+	sid, _, err := access.ParseStaffToken(testSecret, res.staffToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.repo.CheckSession(ctx, sid); err != nil {
+		t.Fatalf("single-code session: %v", err)
+	}
+	// Switch on: that session ends at once, and a new sign-in is refused
 	if err := h.repo.SetLoginRequired(ctx, true, m.ID); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := h.repo.CheckSession(ctx, sid); !errors.Is(err, access.ErrStaffSessionEnded) {
+		t.Fatalf("single-code session after switch on: %v", err)
+	}
+	if n, err := h.repo.RevokeSingleFactorSessions(ctx); err != nil || n != 1 {
+		t.Fatalf("revoked %d, %v; want 1", n, err)
 	}
 	h.pg.DB.Exec(`UPDATE staff_login_challenges SET created_at = now() - interval '1 minute'`)
 	id, _ = h.auth.Start(ctx, "9000000008")
@@ -343,7 +343,7 @@ func TestSessionsEndWhenIdleExpiredOrRevoked(t *testing.T) {
 	ctx := context.Background()
 	m := h.member(t, access.RoleFinance, "9000000009", "fin@example.test")
 	newSession := func() string {
-		id, err := h.repo.CreateSession(ctx, m.ID, "", "", "", time.Now().Add(access.StaffSessionMax))
+		id, err := h.repo.CreateSession(ctx, m.ID, "", "", "", time.Now().Add(access.StaffSessionMax), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -385,24 +385,21 @@ func TestSessionsEndWhenIdleExpiredOrRevoked(t *testing.T) {
 	}
 }
 
-// adminApp is one admin route behind the real permission check. The test stands in for
-// AuthMiddleware by setting the user and roles from headers.
+// adminApp is one admin route behind the real staff sign-in and permission check.
 func adminApp() *fiber.App {
 	app := fiber.New()
-	app.Get("/api/admin/thing", func(c *fiber.Ctx) error {
-		if uid := c.Get("X-User"); uid != "" {
-			c.Locals("user_id", uid)
-			c.Locals("roles", []string{"admin"})
-		}
-		return c.Next()
-	}, access.RequirePermission(access.DashboardView), func(c *fiber.Ctx) error { return c.SendString("ok") })
+	app.Get("/api/admin/thing", access.StaffAuth(), access.RequirePermission(access.DashboardView),
+		func(c *fiber.Ctx) error { return c.SendString("ok") })
 	return app
 }
 
+// call sends a member sign-in for userID (which the admin route must ignore) and the staff cookie.
 func call(t *testing.T, app *fiber.App, userID, staffToken string) (int, string) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/api/admin/thing", nil)
-	req.Header.Set("X-User", userID)
+	memberToken, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": userID, "roles": []string{"user", "admin"},
+		"exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(testSecret))
+	req.Header.Set("Authorization", "Bearer "+memberToken)
 	if staffToken != "" {
 		req.AddCookie(&http.Cookie{Name: access.StaffCookie, Value: staffToken})
 	}
@@ -420,29 +417,23 @@ func TestAdminRoutesFollowTheStaffSession(t *testing.T) {
 	m := h.member(t, access.RoleSupportAgent, "9000000010", "agent@example.test")
 	app := adminApp()
 
-	// Switch off, no staff cookie: the old admin sign-in still works
-	if code, body := call(t, app, m.UserID, ""); code != 200 {
-		t.Fatalf("old sign-in: %d %s", code, body)
+	// The member sign-in alone never opens admin, with the switch off or on
+	for _, on := range []bool{false, true} {
+		if err := h.repo.SetLoginRequired(ctx, on, ""); err != nil {
+			t.Fatal(err)
+		}
+		if code, body := call(t, app, m.UserID, ""); code != 401 || !strings.Contains(body, "STAFF_SIGNIN_REQUIRED") {
+			t.Fatalf("switch %v, member sign-in only: %d %s", on, code, body)
+		}
 	}
 	res := h.signIn(t, "9000000010", "agent@example.test")
 	if code, body := call(t, app, m.UserID, res.staffToken); code != 200 {
 		t.Fatalf("staff session: %d %s", code, body)
 	}
-	// The staff session of another account doesn't count
+	// Next to another account's member sign-in, the staff session still decides
 	other := h.member(t, access.RoleSupportAgent, "9000000011", "other@example.test")
-	if code, body := call(t, app, other.UserID, res.staffToken); code != 401 || !strings.Contains(body, "STAFF_SESSION_ENDED") {
-		t.Fatalf("other account: %d %s", code, body)
-	}
-	// Switch on: a user sign-in alone no longer opens admin
-	if err := h.repo.SetLoginRequired(ctx, true, ""); err != nil {
-		t.Fatal(err)
-	}
-	access.ForgetLoginRequired()
-	if code, body := call(t, app, m.UserID, ""); code != 401 || !strings.Contains(body, "STAFF_SIGNIN_REQUIRED") {
-		t.Fatalf("switch on, no session: %d %s", code, body)
-	}
-	if code, _ := call(t, app, m.UserID, res.staffToken); code != 200 {
-		t.Fatalf("switch on, live session: %d", code)
+	if code, body := call(t, app, other.UserID, res.staffToken); code != 200 {
+		t.Fatalf("other member sign-in alongside: %d %s", code, body)
 	}
 	// Force logout: the same cookie now gets 401 at once
 	if _, err := h.repo.RevokeStaffSessions(ctx, m.ID); err != nil {
@@ -512,7 +503,7 @@ func TestJoinFromInvite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.StaffSession {
+	if res.Staff == nil || res.staffToken == "" {
 		t.Fatalf("join result %+v", res)
 	}
 	uid := h.accounts.byMobile["9000000012"]

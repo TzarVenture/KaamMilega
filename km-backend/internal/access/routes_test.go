@@ -12,13 +12,14 @@ import (
 )
 
 // TestEveryAdminRouteHasAPermission reads every route registration under internal/features and
-// fails if an admin route has no RequirePermission. A route counts as admin when its path starts
-// with /api/admin, or when it (or its group) is gated by RequireRole with only the admin role
+// fails if an admin route has no RequirePermission, or does not sign in with StaffAuth (the staff
+// session only, never the member sign-in). A route counts as admin when its path starts with
+// /api/admin, or when it (or its group) uses StaffAuth or RequireRole with only the admin role
 // (skills, cities, SMS). It also fails if RequirePermission is put in Group arguments, where it
 // would also run for every other route under the same prefix.
 func TestEveryAdminRouteHasAPermission(t *testing.T) {
 	fset := token.NewFileSet()
-	var missing, inGroup []string
+	var missing, noStaff, inGroup []string
 	perms := map[string]string{} // "METHOD path" -> permission constant name
 	adminRoutes := 0
 	err := filepath.WalkDir("../features", func(path string, d fs.DirEntry, err error) error {
@@ -40,11 +41,14 @@ func TestEveryAdminRouteHasAPermission(t *testing.T) {
 				case *ast.AssignStmt:
 					s.assign(n)
 				case *ast.CallExpr:
-					if route, ok := s.route(n); ok && route.admin {
+					if route, ok := s.route(n); ok && route.admin && !noPermissionNeeded[route.desc] {
 						adminRoutes++
 						perms[route.desc] = route.permName
 						if !route.perm {
 							missing = append(missing, fset.Position(n.Pos()).String()+" "+route.desc)
+						}
+						if !route.staff {
+							noStaff = append(noStaff, fset.Position(n.Pos()).String()+" "+route.desc)
 						}
 					}
 					if isGroupCall(n) && hasCall(n.Args[1:], "RequirePermission") {
@@ -72,6 +76,9 @@ func TestEveryAdminRouteHasAPermission(t *testing.T) {
 			t.Errorf("%s needs %s, has %s", route, want, got)
 		}
 	}
+	for _, m := range noStaff {
+		t.Errorf("admin route without StaffAuth (it would take the member sign-in): %s", m)
+	}
 	for _, g := range inGroup {
 		t.Errorf("RequirePermission in Group arguments (put it on each route): %s", g)
 	}
@@ -80,6 +87,7 @@ func TestEveryAdminRouteHasAPermission(t *testing.T) {
 type group struct {
 	prefix string
 	admin  bool
+	staff  bool
 }
 
 type scanner struct {
@@ -88,7 +96,7 @@ type scanner struct {
 }
 
 type routeInfo struct {
-	admin, perm bool
+	admin, perm, staff bool
 	permName    string
 	desc        string
 }
@@ -115,7 +123,8 @@ func (s *scanner) assign(a *ast.AssignStmt) {
 		}
 		parent := s.groups[recv.Name]
 		args := s.expand(rhs.Args[1:])
-		s.groups[name.Name] = group{prefix: parent.prefix + stringLit(rhs.Args[0]), admin: parent.admin || adminOnly(args)}
+		staff := parent.staff || hasCall(args, "StaffAuth")
+		s.groups[name.Name] = group{prefix: parent.prefix + stringLit(rhs.Args[0]), admin: parent.admin || staff || adminOnly(args), staff: staff}
 	}
 }
 
@@ -144,8 +153,10 @@ func (s *scanner) route(c *ast.CallExpr) (routeInfo, bool) {
 	}
 	path := g.prefix + stringLit(c.Args[0])
 	args := s.expand(c.Args[1:])
+	staff := g.staff || hasCall(args, "StaffAuth")
 	return routeInfo{
-		admin:    strings.HasPrefix(path, "/api/admin") || g.admin || adminOnly(args),
+		admin:    strings.HasPrefix(path, "/api/admin") || g.admin || staff || adminOnly(args),
+		staff:    staff,
 		perm:     hasCall(args, "RequirePermission"),
 		permName: permName(args),
 		desc:     strings.ToUpper(sel.Sel.Name) + " " + path,
@@ -232,6 +243,10 @@ func stringLit(e ast.Expr) string {
 	}
 	return ""
 }
+
+// noPermissionNeeded are staff routes that only need a live staff session: "who am I" answers
+// every staff member with their own role and permissions.
+var noPermissionNeeded = map[string]bool{"GET /api/staff/me": true}
 
 // The routes whose permission matters most for A01: a wrong mapping here would pass the scan
 // above but give the wrong roles access.
