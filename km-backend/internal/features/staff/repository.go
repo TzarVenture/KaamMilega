@@ -120,12 +120,16 @@ type AuditFilter struct {
 	Action     string
 	TargetType string
 	TargetID   string
+	From, To   time.Time // only rows at or after From and before To (zero = no limit)
 }
 
 // ListAudit returns audit rows newest first.
 func (r *Repository) ListAudit(ctx context.Context, f AuditFilter) ([]access.Entry, error) {
-	if f.Limit <= 0 || f.Limit > 200 {
+	if f.Limit <= 0 {
 		f.Limit = 50
+	}
+	if f.Limit > 5000 {
+		f.Limit = 5000
 	}
 	q := `SELECT id, at, COALESCE(staff_id::text, '') AS staff_id, COALESCE(user_id, '') AS user_id, role_key, action,
 			permission, method, path, target_type, target_id, before::text AS before, after::text AS after, reason, ip, user_agent
@@ -149,6 +153,12 @@ func (r *Repository) ListAudit(ctx context.Context, f AuditFilter) ([]access.Ent
 	}
 	if f.TargetID != "" {
 		add("target_id = ?", f.TargetID)
+	}
+	if !f.From.IsZero() {
+		add("at >= ?", f.From)
+	}
+	if !f.To.IsZero() {
+		add("at < ?", f.To)
 	}
 	q += " ORDER BY id DESC LIMIT ?"
 	args = append(args, f.Limit)

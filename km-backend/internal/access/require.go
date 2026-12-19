@@ -67,6 +67,14 @@ func Forget(userID string) {
 	resolverMu.Unlock()
 }
 
+// ForgetAll drops every cached grant, after a role's permissions change (it touches everyone with
+// that role at once).
+func ForgetAll() {
+	resolverMu.Lock()
+	cache = map[string]cachedGrant{}
+	resolverMu.Unlock()
+}
+
 func resolve(ctx context.Context, userID string) (Grant, error) {
 	resolverMu.RLock()
 	r := resolver

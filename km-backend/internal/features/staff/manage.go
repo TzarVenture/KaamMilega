@@ -46,10 +46,11 @@ type ManageApi struct {
 	accounts Accounts
 	mailer   notification.Mailer
 	cfg      *config.Config
+	goAsync  func(func())
 }
 
 func NewManageApi(repo *Repository, accounts Accounts, mailer notification.Mailer, cfg *config.Config) api.Route {
-	return &ManageApi{repo: repo, accounts: accounts, mailer: mailer, cfg: cfg}
+	return &ManageApi{repo: repo, accounts: accounts, mailer: mailer, cfg: cfg, goAsync: func(f func()) { go f() }}
 }
 
 func (a *ManageApi) Setup(app *fiber.App) {
@@ -374,6 +375,7 @@ func (a *ManageApi) setRole(c *fiber.Ctx) error {
 		return respond(c, err)
 	}
 	access.Forget(m.UserID)
+	a.alertRoleChange(c, m, role)
 	return a.recordAndReturn(c, "staff.role_change", m, "")
 }
 
@@ -607,4 +609,21 @@ func (a *ManageApi) recordAndReturn(c *fiber.Ctx, action string, before *Member,
 	}
 	access.Record(c, action, "staff", before.ID, memberView(before), memberView(after), reason)
 	return c.JSON(after)
+}
+
+// alertRoleChange emails Super admins that a staff member moved to another role, with a sharper
+// subject when they became Super admin.
+func (a *ManageApi) alertRoleChange(c *fiber.Ctx, m *Member, to *Role) {
+	name := m.Name
+	if name == "" {
+		name = "A staff member"
+	}
+	subject := "Staff role changed: " + name + " is now " + to.Name
+	intro := name + " was moved to another admin role."
+	if to.Key == access.RoleSuperAdmin {
+		subject = "New Super admin: " + name
+		intro = name + " was made a Super admin. Super admins can do everything in the admin area, including managing staff and roles."
+	}
+	rows := [][2]string{{"Staff member", name}, {"From", m.RoleName}, {"To", to.Name}, {"Changed by", actorName(c, a.repo)}}
+	alertSupers(a.goAsync, a.repo, a.mailer, a.cfg, subject, intro, rows, "/admin/staff", "Open the Staff page")
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import BrandLogo from '@/components/km/BrandLogo';
@@ -52,15 +52,22 @@ import {
     PauseCircleIcon,
     CreditCardIcon,
     UserGearIcon,
+    KeyIcon,
+    ScrollIcon,
+    LockKeyIcon,
 } from '@phosphor-icons/react';
 import { useNotifications } from '@/lib/notifications';
 import AdminGlobalSearch from '@/components/admin/AdminGlobalSearch';
 import { FEATURES } from '@/config/features';
+import { NAV_RULES, allowed, filterNav, ruleFor, type NavRule, type StaffMe } from '@/lib/adminNav';
+import { StaffContext } from '@/components/admin/StaffContext';
+import SessionWarning from '@/components/admin/SessionWarning';
 
-// perm: shown only to staff whose role has this permission (the backend is the real gate)
-type NavItem = { name: string; icon: Icon; href: string; perm?: string };
+// Each item is shown only to staff whose role may open its page (NAV_RULES in lib/adminNav); the
+// backend is the real gate
+type NavItem = NavRule & { name: string; icon: Icon; href: string };
 
-const navGroups: { label: string; items: NavItem[] }[] = [
+const rawNavGroups: { label: string; items: Omit<NavItem, keyof NavRule>[] }[] = [
     {
         label: 'Overview',
         items: [
@@ -77,8 +84,10 @@ const navGroups: { label: string; items: NavItem[] }[] = [
             { name: 'Expert requests', icon: IdentificationBadgeIcon, href: '/admin/expert-requests' },
             { name: 'Certificates', icon: CertificateIcon, href: '/admin/certifications' },
             { name: 'Police verification', icon: PoliceCarIcon, href: '/admin/police-verifications' },
-            { name: 'Worker KYC', icon: IdentificationCardIcon, href: '/admin/worker-kyc', perm: 'workers.verify' },
-            { name: 'Staff', icon: UserGearIcon, href: '/admin/staff', perm: 'staff.manage' },
+            { name: 'Worker KYC', icon: IdentificationCardIcon, href: '/admin/worker-kyc' },
+            { name: 'Staff', icon: UserGearIcon, href: '/admin/staff' },
+            { name: 'Roles', icon: KeyIcon, href: '/admin/roles' },
+            { name: 'Audit log', icon: ScrollIcon, href: '/admin/audit' },
         ],
     },
     {
@@ -135,6 +144,11 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     },
 ];
 
+const navGroups: { label: string; items: NavItem[] }[] = rawNavGroups.map((g) => ({
+    ...g,
+    items: g.items.map((i) => ({ ...i, ...(NAV_RULES[i.href] ?? { perm: 'dashboard.view' }) })),
+}));
+
 function isActive(pathname: string, href: string) {
     return href === '/admin' ? pathname === '/admin' : pathname === href || pathname.startsWith(href + '/');
 }
@@ -147,21 +161,31 @@ function SidebarContent({
     pathname,
     onSignOut,
     unreadCount = 0,
-    perms,
+    me,
+    loaded,
 }: {
     collapsed?: boolean;
     pathname: string;
     onSignOut: () => void;
     unreadCount?: number;
-    /** The staff member's permissions (null until loaded: items that need one stay hidden) */
-    perms?: string[] | null;
+    /** The signed-in staff member (null until loaded: every item stays hidden until then) */
+    me: StaffMe | null;
+    loaded: boolean;
 }) {
-    const groups = navGroups
-        .map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || Boolean(perms?.includes(i.perm))) }))
-        .filter((g) => g.items.length > 0);
+    const groups = filterNav(navGroups, me ? { permissions: me.permissions, role_key: me.staff.role_key } : null);
     return (
         <>
             <nav aria-label="Admin" className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 [scrollbar-width:thin]">
+                {!loaded && (
+                    <div className="space-y-2 px-1" aria-busy="true" aria-label="Loading menu">
+                        {Array.from({ length: 8 }, (_, i) => (
+                            <div key={i} className={`h-9 rounded-lg bg-km-border-subtle animate-pulse ${collapsed ? 'w-10 mx-auto' : ''}`} />
+                        ))}
+                    </div>
+                )}
+                {loaded && !me && !collapsed && (
+                    <p className="px-3 text-sm text-km-text-secondary">Couldn&apos;t load your menu. Refresh the page to try again.</p>
+                )}
                 {groups.map((group, gi) => (
                     <div key={group.label} className={gi > 0 ? 'mt-5' : ''}>
                         {collapsed
@@ -242,7 +266,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     // The sign-in and invite pages have no menu and need no sign-in
     const isLoginPage = pathname === '/admin/login' || pathname === '/admin/join';
-    const [perms, setPerms] = useState<string[] | null>(null);
+    const [staffMe, setStaffMe] = useState<StaffMe | null>(null);
+    const [staffLoadedState, setStaffLoadedState] = useState(false);
 
     // Remember the collapsed sidebar; by default it's open on wide screens
     useEffect(() => {
@@ -306,25 +331,27 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         }
     }, [pathname, isLoginPage, router]);
 
-    // The signed-in staff member's permissions, once per visit, for the menu items that need one.
-    // An ended admin session answers 401 here and the sign-in page takes over.
+    // The signed-in staff member (role and permissions), once per visit, for the menu, the header
+    // and the role home. An ended admin session answers 401 here and the sign-in page takes over.
     const staffLoaded = useRef(false);
     useEffect(() => {
         if (isLoginPage || isAuthChecking || staffLoaded.current) return;
         staffLoaded.current = true;
-        api.get<unknown, { permissions?: string[] }>('/staff/me')
-            .then((me) => setPerms(me.permissions ?? []))
-            .catch(() => setPerms([]));
+        api.get<unknown, StaffMe>('/staff/me')
+            .then((me) => setStaffMe({ ...me, permissions: me.permissions ?? [] }))
+            .catch(() => setStaffMe(null))
+            .finally(() => setStaffLoadedState(true));
     }, [isLoginPage, isAuthChecking]);
 
-    const handleSignOut = async () => {
+    const handleSignOut = useCallback(async () => {
         // End the staff session first (its cookie is only sent to the API), then the account sign-in
         await api.post('/staff/auth/logout').catch(() => {});
         staffLoaded.current = false;
-        setPerms(null);
+        setStaffMe(null);
+        setStaffLoadedState(false);
         await clearSession();
         router.push('/admin/login');
-    };
+    }, [router]);
 
     if (isAuthChecking) {
         return (
@@ -339,7 +366,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     if (isLoginPage) return <>{children}</>;
 
-    const initials = (adminUser?.name || 'Admin').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+    const roleName = staffMe?.staff.role_name || (staffLoadedState ? 'Administrator' : '');
+    // A page this role can't open: say so instead of showing a page whose data would be refused
+    const pageRule = ruleFor(pathname);
+    const pageBlocked = staffLoadedState && staffMe !== null && pageRule !== undefined && pathname !== '/admin'
+        && !allowed(pageRule, { permissions: staffMe.permissions, role_key: staffMe.staff.role_key });
+
+    const initials = (staffMe?.staff.name || adminUser?.name || 'Admin').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
     return (
         <div className="min-h-screen bg-km-surface flex">
@@ -362,7 +395,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         <SidebarSimpleIcon size={20} aria-hidden="true" />
                     </button>
                 )}
-                <SidebarContent collapsed={!isSidebarOpen} pathname={pathname} onSignOut={handleSignOut} unreadCount={unreadCount} perms={perms} />
+                <SidebarContent collapsed={!isSidebarOpen} pathname={pathname} onSignOut={handleSignOut} unreadCount={unreadCount} me={staffMe} loaded={staffLoadedState} />
             </aside>
 
             {/* Mobile drawer */}
@@ -376,7 +409,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                                 <XIcon size={20} aria-hidden="true" />
                             </button>
                         </div>
-                        <SidebarContent pathname={pathname} onSignOut={handleSignOut} unreadCount={unreadCount} perms={perms} />
+                        <SidebarContent pathname={pathname} onSignOut={handleSignOut} unreadCount={unreadCount} me={staffMe} loaded={staffLoadedState} />
                     </aside>
                 </div>
             )}
@@ -410,8 +443,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                             >
                                 <span className="w-8 h-8 rounded-full bg-km-primary text-white text-xs font-semibold flex items-center justify-center shrink-0">{initials}</span>
                                 <span className="hidden md:block">
-                                    <span className="block text-sm font-semibold text-km-heading leading-tight">{adminUser?.name || 'Admin'}</span>
-                                    <span className="block text-xs text-km-text-secondary leading-tight">Administrator</span>
+                                    <span className="block text-sm font-semibold text-km-heading leading-tight max-w-[12rem] truncate">{staffMe?.staff.name || adminUser?.name || 'Admin'}</span>
+                                    <span className="block text-xs text-km-text-secondary leading-tight max-w-[12rem] truncate">{roleName}</span>
                                 </span>
                                 <CaretDownIcon size={14} weight="bold" className={`hidden md:block text-km-text-muted transition-transform ${isProfileMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                             </button>
@@ -419,8 +452,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                             {isProfileMenuOpen && (
                                 <div role="menu" className="absolute right-0 top-full mt-2 w-60 bg-km-surface-raised rounded-xl shadow-lg border border-km-border p-2 z-50">
                                     <div className="px-2 pt-1 pb-2.5 border-b border-km-border-subtle md:hidden">
-                                        <p className="text-sm font-semibold text-km-heading truncate">{adminUser?.name || 'Admin'}</p>
-                                        <p className="text-xs text-km-text-secondary">Administrator</p>
+                                        <p className="text-sm font-semibold text-km-heading truncate">{staffMe?.staff.name || adminUser?.name || 'Admin'}</p>
+                                        <p className="text-xs text-km-text-secondary truncate">{roleName}</p>
                                     </div>
                                     <p className="px-2 pt-2 pb-1.5 text-xs font-medium text-km-text-secondary">Theme</p>
                                     <ThemeToggle />
@@ -441,8 +474,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </header>
 
                 <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-                    {children}
+                    <StaffContext.Provider value={{ me: staffMe, loaded: staffLoadedState }}>
+                        {pageBlocked ? (
+                            <div className="max-w-md mx-auto mt-16 text-center">
+                                <LockKeyIcon size={32} className="mx-auto text-km-text-muted" aria-hidden="true" />
+                                <h1 className="mt-3 text-lg font-semibold text-km-heading">Your role can&apos;t open this page</h1>
+                                <p className="mt-1 text-sm text-km-text-secondary">
+                                    You are signed in as {roleName}. If you need this page for your work, ask a Super admin to change your role.
+                                </p>
+                                <Link href="/admin" className="mt-4 inline-flex text-sm font-semibold text-km-link hover:underline">Go to your home page</Link>
+                            </div>
+                        ) : children}
+                    </StaffContext.Provider>
                 </main>
+                <SessionWarning me={staffMe} onEnded={handleSignOut} />
             </div>
         </div>
     );

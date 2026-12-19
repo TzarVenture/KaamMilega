@@ -3,7 +3,6 @@ package staff
 import (
 	"context"
 	"log"
-	"strconv"
 	"time"
 
 	"km-backend/internal/access"
@@ -102,7 +101,7 @@ func purge(ctx context.Context, repo *Repository) {
 	}
 }
 
-// Api serves the audit log to Super admin (audit.view).
+// Api serves the audit log to Super admin (audit.view); the handlers are in audit_api.go.
 type Api struct {
 	repo *Repository
 	cfg  *config.Config
@@ -113,37 +112,5 @@ func NewApi(repo *Repository, cfg *config.Config) api.Route { return &Api{repo: 
 func (a *Api) Setup(app *fiber.App) {
 	auth := middleware.AuthMiddleware(a.cfg.JWTSecret)
 	app.Get("/api/admin/audit-log", auth, middleware.RequireRole("admin"), access.RequirePermission(access.AuditView), a.list)
-}
-
-// list godoc
-// @Summary      Audit log (Super admin)
-// @Description  Admin changes, denied attempts and sensitive views, newest first. Page with before_id.
-// @Tags         Admin
-// @Produce      json
-// @Param        limit        query  int     false  "Rows per page (max 200, default 50)"
-// @Param        before_id    query  int     false  "Return rows older than this id"
-// @Param        staff_id     query  string  false  "Only this staff member"
-// @Param        user_id      query  string  false  "Only this user account"
-// @Param        action       query  string  false  "Only this action"
-// @Param        target_type  query  string  false  "Only this kind of target"
-// @Param        target_id    query  string  false  "Only this target"
-// @Success      200  {object}  map[string]interface{}
-// @Router       /api/admin/audit-log [get]
-func (a *Api) list(c *fiber.Ctx) error {
-	limit, _ := strconv.Atoi(c.Query("limit"))
-	before, _ := strconv.ParseInt(c.Query("before_id"), 10, 64)
-	rows, err := a.repo.ListAudit(c.UserContext(), AuditFilter{
-		Limit: limit, BeforeID: before,
-		StaffID: c.Query("staff_id"), UserID: c.Query("user_id"), Action: c.Query("action"),
-		TargetType: c.Query("target_type"), TargetID: c.Query("target_id"),
-	})
-	if err != nil {
-		log.Printf("staff: listing audit log: %v", err)
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Could not load the audit log"})
-	}
-	var next int64
-	if len(rows) > 0 {
-		next = rows[len(rows)-1].ID
-	}
-	return c.JSON(fiber.Map{"entries": rows, "next_before_id": next})
+	app.Get("/api/admin/audit-log/export", auth, middleware.RequireRole("admin"), access.RequirePermission(access.AuditView), a.export)
 }
