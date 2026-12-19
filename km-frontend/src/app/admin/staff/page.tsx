@@ -6,10 +6,12 @@ import {
     EnvelopeSimpleIcon,
     LockKeyIcon,
     PaperPlaneTiltIcon,
+    PencilSimpleIcon,
     ProhibitIcon,
     SignOutIcon,
     UserCheckIcon,
     UserGearIcon,
+    UserMinusIcon,
     UserPlusIcon,
     UsersIcon,
     WarningCircleIcon,
@@ -21,6 +23,7 @@ import {
     AdminPanel,
     ConfirmDialog,
     EmptyState,
+    FilterTabs,
     MenuItem,
     RowMenu,
     SkeletonRows,
@@ -39,13 +42,14 @@ interface Member {
     name: string;
     email: string;
     mobile: string;
-    status: 'active' | 'invited' | 'disabled';
+    status: 'active' | 'invited' | 'disabled' | 'removed';
     role_id: string;
     role_key: string;
     role_name: string;
     created_at: string;
     last_login_at?: string;
     active_sessions: number;
+    removed_at?: string;
 }
 
 interface Invite {
@@ -96,6 +100,7 @@ const STATUS: Record<Member['status'], { label: string; tone: 'green' | 'amber' 
     active: { label: 'Active', tone: 'green' },
     invited: { label: 'Invited', tone: 'amber' },
     disabled: { label: 'Disabled', tone: 'neutral' },
+    removed: { label: 'Removed', tone: 'neutral' },
 };
 
 function when(iso?: string) {
@@ -112,6 +117,9 @@ export default function StaffPage() {
     const [roleFor, setRoleFor] = useState<Member | null>(null);
     const [emailFor, setEmailFor] = useState<Member | null>(null);
     const [sessionsFor, setSessionsFor] = useState<Member | null>(null);
+    const [nameFor, setNameFor] = useState<Member | null>(null);
+    const [removeFor, setRemoveFor] = useState<Member | null>(null);
+    const [view, setView] = useState<'team' | 'removed'>('team');
 
     const load = useCallback(async () => {
         try {
@@ -160,6 +168,9 @@ export default function StaffPage() {
     const isSuper = data?.me.role_key === 'super_admin';
     const notReady = data ? data.members.filter((m) => data.not_ready_ids.includes(m.id)) : [];
     const givableRoles = data ? data.roles.filter((r) => data.givable_role_ids.includes(r.id)) : [];
+    // People taken off the team stay listed (for the record) under their own tab
+    const removedCount = data ? data.members.filter((m) => m.status === 'removed').length : 0;
+    const shown = data ? data.members.filter((m) => (view === 'removed') === (m.status === 'removed')) : [];
 
     return (
         <div>
@@ -222,10 +233,18 @@ export default function StaffPage() {
                 </AdminPanel>
             )}
 
-            <AdminPanel title="Team" bodyClassName="">
+            <AdminPanel title="Team" bodyClassName=""
+                actions={removedCount > 0 && (
+                    <FilterTabs value={view} onChange={setView} options={[
+                        { value: 'team', label: 'Team', count: (data?.members.length ?? 0) - removedCount },
+                        { value: 'removed', label: 'Removed', count: removedCount },
+                    ]} />
+                )}>
                 {!data && !loadError && <SkeletonRows rows={3} />}
-                {data && data.members.length === 0 && <EmptyState icon={UsersIcon} title="No staff yet" />}
-                {data && data.members.length > 0 && (
+                {data && shown.length === 0 && (view === 'removed'
+                    ? <EmptyState icon={UsersIcon} title="Nobody removed" />
+                    : <EmptyState icon={UsersIcon} title="No staff yet" />)}
+                {data && shown.length > 0 && (
                     <div className={table.wrap}>
                         <table className={table.table}>
                             <thead>
@@ -234,11 +253,11 @@ export default function StaffPage() {
                                     <th className={table.th}>Role</th>
                                     <th className={table.th}>Status</th>
                                     <th className={table.th}>Last two-code sign-in</th>
-                                    <th className={table.th}><span className="sr-only">Actions</span></th>
+                                    <th className={cx(table.th, 'sticky right-0')}><span className="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {data.members.map((m) => {
+                                {shown.map((m) => {
                                     const isMe = m.id === data.me.staff_id;
                                     return (
                                         <tr key={m.id} className={table.row}>
@@ -253,26 +272,36 @@ export default function StaffPage() {
                                             <td className={table.td}>
                                                 <StatusBadge tone={STATUS[m.status].tone}>{STATUS[m.status].label}</StatusBadge>
                                                 {m.active_sessions > 0 && <span className="ml-2 text-xs text-km-text-secondary">Signed in</span>}
+                                                {m.removed_at && <span className="block mt-1 text-xs text-km-text-secondary whitespace-nowrap">{when(m.removed_at)}</span>}
                                             </td>
                                             <td className={cx(table.td, 'whitespace-nowrap text-km-text-secondary')}>{when(m.last_login_at) || 'Never'}</td>
-                                            <td className={cx(table.td, 'text-right')}>
+                                            {/* Pinned to the right edge so the menu button stays in view when the table scrolls */}
+                                            <td className={cx(table.td, 'text-right sticky right-0 bg-km-surface-card')}>
+                                                {m.status === 'removed' ? (
+                                                    <span className="text-xs text-km-text-secondary whitespace-nowrap">Invite again to bring back</span>
+                                                ) : (
                                                 <RowMenu label={`Actions for ${m.name || 'staff member'}`}>
                                                     {() => (
                                                         <>
                                                             <MenuItem icon={UsersIcon} onClick={() => setSessionsFor(m)}>Sessions</MenuItem>
                                                             {!isMe && (
                                                                 <>
+                                                                    <MenuItem icon={PencilSimpleIcon} onClick={() => setNameFor(m)}>Edit name</MenuItem>
                                                                     <MenuItem icon={UserGearIcon} onClick={() => setRoleFor(m)}>Change role</MenuItem>
                                                                     <MenuItem icon={EnvelopeSimpleIcon} onClick={() => setEmailFor(m)}>{m.email ? 'Change email' : 'Add email'}</MenuItem>
                                                                     <MenuItem icon={SignOutIcon} onClick={() => setConfirm({ kind: 'logout', member: m })}>Sign out everywhere</MenuItem>
                                                                     {m.status === 'disabled'
                                                                         ? <MenuItem icon={UserCheckIcon} onClick={() => setConfirm({ kind: 'enable', member: m })}>Enable</MenuItem>
                                                                         : <MenuItem icon={ProhibitIcon} danger onClick={() => setConfirm({ kind: 'disable', member: m })}>Disable</MenuItem>}
+                                                                    {m.status === 'disabled' && (
+                                                                        <MenuItem icon={UserMinusIcon} danger onClick={() => setRemoveFor(m)}>Remove from team</MenuItem>
+                                                                    )}
                                                                 </>
                                                             )}
                                                         </>
                                                     )}
                                                 </RowMenu>
+                                                )}
                                             </td>
                                         </tr>
                                     );
@@ -338,6 +367,17 @@ export default function StaffPage() {
             {emailFor && (
                 <EmailModal member={emailFor} onClose={() => setEmailFor(null)} busy={busy}
                     onSave={async (email) => { if (await run(() => api.put(`/admin/staff/${emailFor.id}/email`, { email }), 'Email saved')) setEmailFor(null); }} />
+            )}
+            {nameFor && (
+                <NameModal member={nameFor} onClose={() => setNameFor(null)} busy={busy}
+                    onSave={async (name) => { if (await run(() => api.put(`/admin/staff/${nameFor.id}/name`, { name }), 'Name saved')) setNameFor(null); }} />
+            )}
+            {removeFor && (
+                <RemoveModal member={removeFor} onClose={() => setRemoveFor(null)} busy={busy}
+                    onRemove={async (confirmName, reason) => {
+                        if (await run(() => api.post(`/admin/staff/${removeFor.id}/remove`, { confirm_name: confirmName, reason }),
+                            `${removeFor.name || 'Staff member'} is removed from the team`)) setRemoveFor(null);
+                    }} />
             )}
             {sessionsFor && <SessionsModal member={sessionsFor} canEnd={sessionsFor.id !== data?.me.staff_id} onClose={() => setSessionsFor(null)} />}
 
@@ -476,6 +516,71 @@ function EmailModal({ member, busy, onClose, onSave }: {
                     <button type="button" className={btn.secondary} onClick={onClose} disabled={busy}>Cancel</button>
                     <button type="submit" className={btn.primary} disabled={busy || !email.trim()}>
                         {busy ? 'Saving…' : 'Save email'}
+                    </button>
+                </div>
+            </form>
+        </AdminModal>
+    );
+}
+
+function NameModal({ member, busy, onClose, onSave }: {
+    member: Member;
+    busy: boolean;
+    onClose: () => void;
+    onSave: (name: string) => void;
+}) {
+    const [name, setName] = useState(member.name);
+    return (
+        <AdminModal isOpen onClose={onClose} title={`Edit name for ${member.name || 'staff member'}`}>
+            <form onSubmit={(e) => { e.preventDefault(); onSave(name); }} className="space-y-4">
+                <label className="block">
+                    <span className={field.label}>Name</span>
+                    <input className={field.input} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoFocus />
+                    <span className={field.hint}>How the admin area and the audit log show them. Their member profile keeps its own name.</span>
+                </label>
+                <div className="flex justify-end gap-2 pt-2">
+                    <button type="button" className={btn.secondary} onClick={onClose} disabled={busy}>Cancel</button>
+                    <button type="submit" className={btn.primary} disabled={busy || !name.trim() || name.trim() === member.name}>
+                        {busy ? 'Saving…' : 'Save name'}
+                    </button>
+                </div>
+            </form>
+        </AdminModal>
+    );
+}
+
+// Removing asks for the name typed out, as removal is the last step of offboarding
+function RemoveModal({ member, busy, onClose, onRemove }: {
+    member: Member;
+    busy: boolean;
+    onClose: () => void;
+    onRemove: (confirmName: string, reason: string) => void;
+}) {
+    const [typed, setTyped] = useState('');
+    const [reason, setReason] = useState('');
+    const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+    const matches = norm(typed) !== '' && norm(typed) === norm(member.name);
+    return (
+        <AdminModal isOpen onClose={onClose} title={`Remove ${member.name || 'this staff member'} from the team?`}>
+            <form onSubmit={(e) => { e.preventDefault(); if (matches) onRemove(typed, reason); }} className="space-y-4">
+                <div className="text-sm text-km-text-secondary space-y-2">
+                    <p>They leave the team list and their email is freed. Their past actions stay in the audit log under their name, and their member account is not touched.</p>
+                    <p>To bring them back later, send them a new invite.</p>
+                </div>
+                <label className="block">
+                    <span className={field.label}>Type their name to confirm</span>
+                    <input className={field.input} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={member.name} required maxLength={100} autoFocus autoComplete="off" />
+                </label>
+                <label className="block">
+                    <span className={field.label}>Reason (optional)</span>
+                    <input className={field.input} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+                    <span className={field.hint}>Saved in the audit log, such as &ldquo;Left the company&rdquo;.</span>
+                </label>
+                <div className="flex justify-end gap-2 pt-2">
+                    <button type="button" className={btn.secondary} onClick={onClose} disabled={busy}>Cancel</button>
+                    <button type="submit" className={btn.danger} disabled={busy || !matches}>
+                        <UserMinusIcon size={16} aria-hidden="true" />
+                        {busy ? 'Removing…' : 'Remove from team'}
                     </button>
                 </div>
             </form>

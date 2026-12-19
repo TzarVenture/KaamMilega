@@ -82,6 +82,32 @@ func (a *StaffAccounts) GrantAdmin(ctx context.Context, userID string) error {
 	return ErrStaleUser
 }
 
+// RevokeAdmin takes the admin role off an account whose staff member was removed from the team.
+// An account that has no other role keeps "user", so it stays an ordinary member account.
+func (a *StaffAccounts) RevokeAdmin(ctx context.Context, userID string) error {
+	for try := 0; try < 2; try++ {
+		u, err := a.repo.FindUserByID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if u == nil || !slices.Contains(u.Roles, RoleAdmin) {
+			return nil
+		}
+		u.Roles = slices.DeleteFunc(slices.Clone(u.Roles), func(r string) bool { return r == RoleAdmin })
+		if len(u.Roles) == 0 {
+			u.Roles = []string{RoleUser}
+		}
+		if _, err := a.repo.UpdateUser(ctx, u); errors.Is(err, ErrStaleUser) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		middleware.InvalidateSession(userID)
+		return nil
+	}
+	return ErrStaleUser
+}
+
 func (a *StaffAccounts) usable(ctx context.Context, u *User) error {
 	if u.AccountStatus == AccountSuspended && a.svc != nil {
 		if err := a.svc.checkSuspension(ctx, u); err != nil {
