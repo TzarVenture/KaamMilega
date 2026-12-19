@@ -383,6 +383,11 @@ func appOptions() fx.Option {
 			// Admin team: staff, roles and the audit log (GET /api/admin/audit-log)
 			staff.NewRepository,
 			AsRoute(staff.NewApi),
+			// Staff sign-in, invites and the Staff page (phase A02)
+			fx.Annotate(user.NewStaffAccounts, fx.As(new(staff.Accounts))),
+			staff.NewAuth,
+			AsRoute(staff.NewAuthApi),
+			AsRoute(staff.NewManageApi),
 			AsRoute(network.NewNetworkApi),
 			AsRoute(event.NewEventApi),
 			AsRoute(mentorship.NewMentorshipApi),

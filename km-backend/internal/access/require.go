@@ -59,6 +59,14 @@ func SetResolver(r Resolver) {
 	cache = map[string]cachedGrant{}
 }
 
+// Forget drops a user's cached grant, so a role change, disable or enable applies on their next
+// request (on this server; others catch up within 15 s).
+func Forget(userID string) {
+	resolverMu.Lock()
+	delete(cache, userID)
+	resolverMu.Unlock()
+}
+
 func resolve(ctx context.Context, userID string) (Grant, error) {
 	resolverMu.RLock()
 	r := resolver
@@ -95,9 +103,15 @@ const (
 // never changes the response.
 func RequirePermission(p Permission) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		// Phase A01 keeps today's gate: staff are users with the "admin" role
+		// Staff are also users with the "admin" role (an invite adds it after the staff row). A
+		// member gets 403 here, never the 401 below that would sign them out of the website.
 		if !middleware.HasRole(c, "admin") {
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Access denied"})
+		}
+		// The staff sign-in (phase A02): an ended staff session, or no staff session while the
+		// "login required" switch is on, stops here
+		if ge := staffGate(c); ge != nil {
+			return c.Status(ge.status).JSON(ge.body)
 		}
 		userID, _ := c.Locals("user_id").(string)
 		g, err := resolve(c.UserContext(), userID)
@@ -137,7 +151,7 @@ func isWrite(method string) bool {
 // the admin routes that give staff extra power (for example deleting anyone's post). Any error
 // counts as no.
 func Allows(c *fiber.Ctx, p Permission) bool {
-	if !middleware.HasRole(c, "admin") {
+	if !middleware.HasRole(c, "admin") || staffGate(c) != nil {
 		return false
 	}
 	userID, _ := c.Locals("user_id").(string)

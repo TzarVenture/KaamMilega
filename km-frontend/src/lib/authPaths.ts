@@ -8,7 +8,7 @@ export function isSignupComplete(user: { is_registered?: boolean; name?: string 
 
 /** Pages that are part of signing in or signing up: never redirect away from these */
 export function isAuthPage(pathname: string): boolean {
-    return ["/login", "/register", "/signup", "/recruiter/login", "/recruiter/register", "/admin/login"].some(
+    return ["/login", "/register", "/signup", "/recruiter/login", "/recruiter/register", "/admin/login", "/admin/join"].some(
         (p) => pathname === p || pathname.startsWith(`${p}/`),
     );
 }
@@ -20,6 +20,8 @@ export function signupResumePath(pathname: string): string {
 
 /** The sign-in page for the portal a page belongs to, coming back to that page afterwards */
 export function loginPathFor(pathname: string, search = ""): string {
+    // Admin pages have their own sign-in (an ended admin session comes back here)
+    if (pathname === "/admin" || pathname.startsWith("/admin/")) return "/admin/login";
     const base = pathname.startsWith("/recruiter") ? "/recruiter/login" : "/login";
     if (pathname === "/" || isAuthPage(pathname)) return base;
     return `${base}?redirect=${encodeURIComponent(pathname + search)}`;

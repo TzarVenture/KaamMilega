@@ -49,6 +49,15 @@ func SetAuditWriter(w AuditWriter) {
 	writer = w
 }
 
+// Log stores an audit entry built outside an admin route (staff sign-in, invite accepted). Like
+// every audit write it is best effort and never fails the caller.
+func Log(e Entry) {
+	if e.At.IsZero() {
+		e.At = time.Now().UTC()
+	}
+	write(nil, e)
+}
+
 // write stores e. It is best effort: the action it describes has already happened, so a failure
 // is logged loudly and never turned into an error for the person who did it.
 func write(_ *fiber.Ctx, e Entry) {

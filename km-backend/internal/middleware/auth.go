@@ -158,6 +158,11 @@ func parseToken(tokenString, jwtSecret string) (jwt.MapClaims, string, error) {
 	if !ok {
 		return nil, "", errors.New("invalid token claims")
 	}
+	// A staff session token (admin sign-in) is checked by the admin routes only; it is never a
+	// user sign-in
+	if typ, _ := claims["typ"].(string); typ != "" {
+		return nil, "", errors.New("not a user token")
+	}
 	userID, ok := claims["sub"].(string)
 	if !ok || userID == "" {
 		return nil, "", errors.New("user ID not found in token")
