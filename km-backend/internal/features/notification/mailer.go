@@ -61,6 +61,9 @@ type Mailer interface {
 	SendRaw(to, subject, htmlBody string) error
 	// SendWithAttachments sends an HTML email with files, such as a PDF bill
 	SendWithAttachments(to, subject, htmlBody string, files []Attachment) error
+
+	// SendStaffNotice sends an admin-team email: an invite to join, or a security alert.
+	SendStaffNotice(p StaffNoticeParams) error
 }
 
 // ─── Parameter Types ──────────────────────────────────────────────────────────
@@ -521,6 +524,9 @@ func (m *smtpMailer) SendEmailOTP(p EmailOTPParams) error {
 	case "account_action":
 		subject = "Confirm your KaamMilega account change"
 		status = "Account Verification"
+	case "staff_login":
+		subject = "Your Kaam Milega admin sign-in code"
+		status = "Admin sign-in"
 	}
 	body, err := renderTemplate(m.templates, "email_otp", templateData{
 		RecipientName: p.UserName,
@@ -640,6 +646,7 @@ func (n *noopMailer) SendEmailOTP(_ EmailOTPParams) error                     { 
 func (n *noopMailer) SendAccountNotice(_ AccountNoticeParams) error           { return nil }
 func (n *noopMailer) SendJobAlert(_ JobAlertParams) error                     { return nil }
 func (n *noopMailer) SendRaw(_, _, _ string) error                            { return nil }
+func (n *noopMailer) SendStaffNotice(_ StaffNoticeParams) error               { return nil }
 func (n *noopMailer) SendWithAttachments(_, _, _ string, _ []Attachment) error {
 	return nil
 }

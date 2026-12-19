@@ -152,6 +152,11 @@ func limitRules(secret string) []*rule {
 		r("forgot-ip", "POST", `/api/auth/password/forgot`, 5, hour, ByIP),
 		r("forgot-account", "POST", `/api/auth/password/forgot`, 3, hour, byBodyField("email")),
 		r("reset-ip", "POST", `/api/auth/password/reset`, 10, hour, ByIP),
+		// Staff sign-in and invite join (admin area): the same limits as the member sign-in
+		r("staff-start-ip", "POST", `/api/staff/(auth|join)/start`, 5, 10*min, ByIP),
+		r("staff-start-mobile", "POST", `/api/staff/(auth|join)/start`, 5, hour, byBodyField("mobile")),
+		r("staff-verify-ip", "POST", `/api/staff/auth/verify-(sms|email)`, 15, 10*min, ByIP),
+		r("staff-join-check-ip", "POST", `/api/staff/join/check`, 20, 10*min, ByIP),
 		r("register", "POST", `/api/user/register`, 10, hour, ByIP),
 		r("account-code", "POST", `/api/user/account/verification-code`, 5, 10*min, user),
 		r("password-change", "PUT", `/api/user/password`, 10, hour, user),

@@ -22,9 +22,11 @@ import (
 // Install turns the permission system on: every admin route checks staff permissions through the
 // repository and writes its audit rows there. At start it also makes every current admin a Super
 // admin (keeping any role already set), and once a day it removes audit rows older than a year.
-func Install(lc fx.Lifecycle, repo *Repository, mongo *database.MongodbDB) {
+func Install(lc fx.Lifecycle, repo *Repository, mongo *database.MongodbDB, cfg *config.Config) {
 	access.SetResolver(repo.Grant)
 	access.SetAuditWriter(repo.WriteAudit)
+	// Staff sessions (phase A02): checked on every admin request, plus the "login required" switch
+	access.SetStaffAuth(cfg.JWTSecret, repo.CheckSession, repo.LoginRequired)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

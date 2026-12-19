@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import BrandLogo from '@/components/km/BrandLogo';
 import ThemeToggle from '@/components/km/ThemeToggle';
 import { clearSession, isAuthenticated } from '@/lib/auth';
+import api from '@/lib/axios';
 import type { Icon } from '@phosphor-icons/react';
 import {
     BellIcon,
@@ -50,12 +51,14 @@ import {
     ChatsCircleIcon,
     PauseCircleIcon,
     CreditCardIcon,
+    UserGearIcon,
 } from '@phosphor-icons/react';
 import { useNotifications } from '@/lib/notifications';
 import AdminGlobalSearch from '@/components/admin/AdminGlobalSearch';
 import { FEATURES } from '@/config/features';
 
-type NavItem = { name: string; icon: Icon; href: string };
+// perm: shown only to staff whose role has this permission (the backend is the real gate)
+type NavItem = { name: string; icon: Icon; href: string; perm?: string };
 
 const navGroups: { label: string; items: NavItem[] }[] = [
     {
@@ -74,7 +77,8 @@ const navGroups: { label: string; items: NavItem[] }[] = [
             { name: 'Expert requests', icon: IdentificationBadgeIcon, href: '/admin/expert-requests' },
             { name: 'Certificates', icon: CertificateIcon, href: '/admin/certifications' },
             { name: 'Police verification', icon: PoliceCarIcon, href: '/admin/police-verifications' },
-            { name: 'Worker KYC', icon: IdentificationCardIcon, href: '/admin/worker-kyc' },
+            { name: 'Worker KYC', icon: IdentificationCardIcon, href: '/admin/worker-kyc', perm: 'workers.verify' },
+            { name: 'Staff', icon: UserGearIcon, href: '/admin/staff', perm: 'staff.manage' },
         ],
     },
     {
@@ -143,16 +147,22 @@ function SidebarContent({
     pathname,
     onSignOut,
     unreadCount = 0,
+    perms,
 }: {
     collapsed?: boolean;
     pathname: string;
     onSignOut: () => void;
     unreadCount?: number;
+    /** The staff member's permissions (null until loaded: items that need one stay hidden) */
+    perms?: string[] | null;
 }) {
+    const groups = navGroups
+        .map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || Boolean(perms?.includes(i.perm))) }))
+        .filter((g) => g.items.length > 0);
     return (
         <>
             <nav aria-label="Admin" className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 [scrollbar-width:thin]">
-                {navGroups.map((group, gi) => (
+                {groups.map((group, gi) => (
                     <div key={group.label} className={gi > 0 ? 'mt-5' : ''}>
                         {collapsed
                             ? gi > 0 && <div className="mx-2 mb-3 border-t border-km-border-subtle" />
@@ -230,7 +240,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
     const profileMenuRef = useRef<HTMLDivElement>(null);
 
-    const isLoginPage = pathname === '/admin/login';
+    // The sign-in and invite pages have no menu and need no sign-in
+    const isLoginPage = pathname === '/admin/login' || pathname === '/admin/join';
+    const [perms, setPerms] = useState<string[] | null>(null);
 
     // Remember the collapsed sidebar; by default it's open on wide screens
     useEffect(() => {
@@ -294,8 +306,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         }
     }, [pathname, isLoginPage, router]);
 
-    const handleSignOut = () => {
-        clearSession();
+    // The signed-in staff member's permissions, once per visit, for the menu items that need one.
+    // An ended admin session answers 401 here and the sign-in page takes over.
+    const staffLoaded = useRef(false);
+    useEffect(() => {
+        if (isLoginPage || isAuthChecking || staffLoaded.current) return;
+        staffLoaded.current = true;
+        api.get<unknown, { permissions?: string[] }>('/staff/me')
+            .then((me) => setPerms(me.permissions ?? []))
+            .catch(() => setPerms([]));
+    }, [isLoginPage, isAuthChecking]);
+
+    const handleSignOut = async () => {
+        // End the staff session first (its cookie is only sent to the API), then the account sign-in
+        await api.post('/staff/auth/logout').catch(() => {});
+        staffLoaded.current = false;
+        setPerms(null);
+        await clearSession();
         router.push('/admin/login');
     };
 
@@ -335,7 +362,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         <SidebarSimpleIcon size={20} aria-hidden="true" />
                     </button>
                 )}
-                <SidebarContent collapsed={!isSidebarOpen} pathname={pathname} onSignOut={handleSignOut} unreadCount={unreadCount} />
+                <SidebarContent collapsed={!isSidebarOpen} pathname={pathname} onSignOut={handleSignOut} unreadCount={unreadCount} perms={perms} />
             </aside>
 
             {/* Mobile drawer */}
@@ -349,7 +376,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                                 <XIcon size={20} aria-hidden="true" />
                             </button>
                         </div>
-                        <SidebarContent pathname={pathname} onSignOut={handleSignOut} unreadCount={unreadCount} />
+                        <SidebarContent pathname={pathname} onSignOut={handleSignOut} unreadCount={unreadCount} perms={perms} />
                     </aside>
                 </div>
             )}

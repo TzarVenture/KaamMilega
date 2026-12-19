@@ -47,6 +47,7 @@ type templateRegistry struct {
 	jobAlert           *template.Template
 	newApplication     *template.Template
 	recruiterNotice    *template.Template
+	staffNotice        *template.Template
 	supportEmail       string // SUPPORT_EMAIL, shown in emails ("" = company default)
 	infoEmail          string // INFO_EMAIL, shown in email footers ("" = company default)
 }
@@ -63,6 +64,7 @@ func mustParseTemplates() *templateRegistry {
 		accountNotice:      template.Must(template.New("account_notice").Parse(baseLayout + accountNoticeTmpl)),
 		newApplication:     template.Must(template.New("new_application").Parse(baseLayout + newApplicationTmpl)),
 		recruiterNotice:    template.Must(template.New("recruiter_notice").Parse(baseLayout + recruiterNoticeTmpl)),
+		staffNotice:        template.Must(template.New("staff_notice").Parse(baseLayout + staffNoticeTmpl)),
 		jobAlert:           template.Must(template.New("job_alert").Funcs(jobAlertFuncs).Parse(baseLayout + jobAlertTmpl)),
 	}
 }
@@ -96,6 +98,8 @@ func renderTemplate(reg *templateRegistry, name string, data templateData) (stri
 		t = reg.newApplication
 	case "recruiter_notice":
 		t = reg.recruiterNotice
+	case "staff_notice":
+		t = reg.staffNotice
 	default:
 		return "", fmt.Errorf("notification: unknown template %q", name)
 	}
@@ -463,6 +467,8 @@ const emailOTPTmpl = `
 <p style="margin:0 0 16px;color:#374151;font-size:15px;line-height:1.65;">
   {{if eq .Status "Password Reset"}}
     We received a request to reset your password. Use the 4-digit verification code below to proceed with setting a new password:
+  {{else if eq .Status "Admin sign-in"}}
+    Use the 6-digit code below to finish signing in to the Kaam Milega admin area. It works for 10 minutes. If you did not try to sign in, tell a Super admin straight away.
   {{else if eq .Status "Account Verification"}}
     Use the verification code below to confirm a change to your account (deactivation or deletion). Only enter it on kaammilega.com:
   {{else}}
