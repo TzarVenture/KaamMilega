@@ -1,4 +1,4 @@
-h1:NTL2QdzJ6vX7j3hWCKpH2mJIHwh1LLNTLbJeILzlOEY=
+h1:F9f3GUwCPkWD/w/S2R8k7Vw6zk/GVF/XifHLkcTcOEU=
 20261116000001_money_and_purchases.sql h1:GNRihfxX28ShXy0SAyIOWI624XdGsLCl/Q9ibTdcgo4=
 20261117000001_events_soft_delete.sql h1:LzFYVkGUn7k7Q4j4dsPOdDJJfayTC3ehPxANanLosb4=
 20261117000002_mentorships_soft_delete.sql h1:pzZ8fi6J1wus0Y1GicxPfuIffM9jB2VX4wB3kI5jrkg=
@@ -35,3 +35,4 @@ h1:NTL2QdzJ6vX7j3hWCKpH2mJIHwh1LLNTLbJeILzlOEY=
 20261216000001_instant_client_markets.sql h1:xxMMhiFKPWnNFe4mEK2UdRJOgKIEyDj62SQM/uAOZuA=
 20261217000001_instant_worker_kyc.sql h1:zG0k7H/+6ivUCIAKQjMir078R6hebCCEp2b/CRWFtbU=
 20261219000001_admin_staff_login.sql h1:LGg44+IQUAmAxbwcNInDTvTyeHYDhCS0KKWISfG0eb0=
+20261219000002_admin_staff_inbox.sql h1:vNzINL3f+MR8O4qW/6QbtOxHi/Jgq7LIOtsUVEQ0q2s=

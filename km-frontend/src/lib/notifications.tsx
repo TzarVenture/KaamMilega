@@ -7,6 +7,7 @@ import { notify } from "@/lib/notify";
 import CustomImage from "@/components/ui/CustomImage";
 import api from "./axios";
 import { isAuthenticated } from "./auth";
+import { isAdminPath } from "./authPaths";
 import { playNotificationSound } from "@/lib/sound";
 
 export interface NotificationItem {
@@ -406,6 +407,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
                     // Sound and a toast only for someone looking at this tab; otherwise the
                     // device's push notification does the job. The chat screen has its own.
                     if (document.hidden || (isChat && window.location.pathname.startsWith("/chat"))) return;
+                    // Never in the admin area: a staff member's own notifications stay out of it
+                    if (isAdminPath(window.location.pathname)) return;
                     playNotificationSound();
                     showAlertRef.current(n);
                     return;

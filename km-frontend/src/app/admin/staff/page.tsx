@@ -187,7 +187,7 @@ export default function StaffPage() {
                     title="Two-code staff sign-in"
                     description={data.login_required
                         ? 'Required: the admin area only opens after the SMS code and the email code.'
-                        : 'Not required yet: the old one-code admin sign-in still works.'}
+                        : 'Not required yet: staff with no email can still sign in with the SMS code alone.'}
                     actions={isSuper && (
                         <button type="button" className={data.login_required ? btn.secondary : btn.primary}
                             onClick={() => setConfirm({ kind: 'switch', on: !data.login_required })}

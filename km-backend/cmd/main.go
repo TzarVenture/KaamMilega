@@ -390,6 +390,8 @@ func appOptions() fx.Option {
 			AsRoute(staff.NewManageApi),
 			AsRoute(staff.NewRolesApi),
 			AsRoute(staff.NewHomeApi),
+			// Admin team inbox (alerts from the work queues), in place of member notifications
+			AsRoute(staff.NewInboxApi),
 			AsRoute(network.NewNetworkApi),
 			AsRoute(event.NewEventApi),
 			AsRoute(mentorship.NewMentorshipApi),

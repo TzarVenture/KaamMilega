@@ -4,7 +4,6 @@ import (
 	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
-	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -19,13 +18,12 @@ func NewTestimonialApi(ctrl *TestimonialController, cfg *config.Config) api.Rout
 }
 
 func (a *TestimonialApi) Setup(app *fiber.App) {
-	jwtAuth := middleware.AuthMiddleware(a.cfg.JWTSecret)
 
 	// Public Endpoint for Home Page
 	app.Get("/api/testimonials", a.ctrl.GetTestimonials)
 
 	// Admin Endpoints for Testimonial Management
-	admin := app.Group("/api/admin/testimonials", jwtAuth, middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/testimonials", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.ContentManage), a.ctrl.GetAdminTestimonials)
 	admin.Post("/", access.RequirePermission(access.ContentManage), a.ctrl.CreateTestimonial)
 	admin.Put("/:id", access.RequirePermission(access.ContentManage), a.ctrl.UpdateTestimonial)

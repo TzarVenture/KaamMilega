@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"km-backend/internal/access"
+
 	"context"
 	"errors"
 	"fmt"
@@ -519,6 +521,8 @@ func (c *Controller) CreateReport(ctx *fiber.Ctx) error {
 	if err != nil {
 		return ctx.Status(fiber.StatusBadRequest).JSON(apperr.Body(err))
 	}
+	access.Notify(access.Alert{Kind: "chat.reported", Permission: access.ReportsView, Title: "A chat was reported",
+		Body: "Someone reported a conversation.", Link: "/admin/chat-reports", TargetType: "conversation", TargetID: conversationID.Hex()})
 
 	return ctx.Status(fiber.StatusCreated).JSON(report)
 }

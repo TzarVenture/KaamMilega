@@ -130,7 +130,7 @@ export default function LearnVideosPage() {
     }) => {
         if (formData.id) {
             // Update across platform
-            const updated: any = await api.put(`/courses/${formData.id}`, {
+            const updated: any = await api.put(`/admin/courses/${formData.id}`, {
                 title: formData.title,
                 youtube_url: formData.youtube_url,
                 category: formData.category,
@@ -142,7 +142,7 @@ export default function LearnVideosPage() {
             setVideos(prev => prev.map(v => v.id === formData.id ? { ...v, ...updated } : v));
         } else {
             // Create across platform
-            const created: any = await api.post('/courses', {
+            const created: any = await api.post('/admin/courses', {
                 title: formData.title,
                 youtube_url: formData.youtube_url,
                 category: formData.category,
@@ -162,7 +162,7 @@ export default function LearnVideosPage() {
         if (!deleteModalVideo) return;
         setIsDeleting(true);
         try {
-            await api.delete(`/courses/${deleteModalVideo.id}`);
+            await api.delete(`/admin/courses/${deleteModalVideo.id}`);
             notify.success('Course deleted');
             setVideos(prev => prev.filter(v => v.id !== deleteModalVideo.id));
             if (paginatedVideos.length === 1 && currentPage > 1) {

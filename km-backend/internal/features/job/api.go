@@ -49,7 +49,7 @@ func (api *JobApi) Setup(app *fiber.App) {
 	app.Get("/api/jobs/:id", api.controller.GetJob)
 
 	// Admin Job Moderation Routes
-	adminJobs := app.Group("/api/admin/jobs", jwtAuth, middleware.RequireRole("admin"))
+	adminJobs := app.Group("/api/admin/jobs", access.StaffAuth())
 	adminJobs.Get("/", access.RequirePermission(access.JobsModerate), api.controller.GetJobs)
 	adminJobs.Patch("/:id/status", access.RequirePermission(access.JobsModerate), api.controller.AdminUpdateJobStatus)
 	adminJobs.Delete("/:id", access.RequirePermission(access.JobsModerate), api.controller.AdminDeleteJob)

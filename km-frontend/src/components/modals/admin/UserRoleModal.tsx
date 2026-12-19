@@ -21,9 +21,12 @@ const AVAILABLE_ROLES = [
     {
         id: 'admin',
         title: 'Admin',
-        description: 'Full platform access: moderate vacancies, verify companies, and manage all users.',
+        // Read-only: marks a team member's account. It opens nothing; admin access is the staff
+        // sign-in, given and taken away on the Staff page.
+        description: 'Admin team member. Admin access is managed on the Staff page, not here.',
         icon: ShieldIcon,
-        color: 'text-km-link bg-km-surface border-km-border   '
+        color: 'text-km-link bg-km-surface border-km-border   ',
+        locked: true,
     },
     {
         id: 'expert',
@@ -54,6 +57,7 @@ const UserRoleModal = ({ isOpen, onClose, user, onSaveRoles }: UserRoleModalProp
     }, [user, isOpen]);
 
     const toggleRole = (roleId: string) => {
+        if (AVAILABLE_ROLES.find((r) => r.id === roleId)?.locked) return;
         setSelectedRoles(prev => {
             if (prev.includes(roleId)) {
                 // Keep at least one role
@@ -96,13 +100,16 @@ const UserRoleModal = ({ isOpen, onClose, user, onSaveRoles }: UserRoleModalProp
                         {AVAILABLE_ROLES.map((role) => {
                             const isSelected = selectedRoles.includes(role.id);
                             const Icon = role.icon;
+                            const locked = Boolean(role.locked);
 
                             return (
                                 <button
                                     key={role.id}
                                     type="button"
                                     onClick={() => toggleRole(role.id)}
-                                    className={`w-full p-4 rounded-2xl border text-left transition-all flex items-start justify-between gap-4 ${isSelected
+                                    disabled={locked}
+                                    title={locked ? 'Managed on the Staff page' : undefined}
+                                    className={`w-full p-4 rounded-2xl border text-left transition-all flex items-start justify-between gap-4 disabled:cursor-not-allowed disabled:opacity-70 ${isSelected
  ?'bg-km-surface  border-km-border  ring-2 ring-km-border'
                                         : 'bg-km-surface-card border-km-border  hover:border-km-border  hover:bg-km-surface '
                                         }`}

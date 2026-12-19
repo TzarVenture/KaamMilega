@@ -21,16 +21,25 @@ import (
 const sessionTouchEvery = time.Minute
 
 // CreateSession starts a staff session that ends at expires.
-func (r *Repository) CreateSession(ctx context.Context, staffID, ip, userAgent, deviceHash string, expires time.Time) (string, error) {
+func (r *Repository) CreateSession(ctx context.Context, staffID, ip, userAgent, deviceHash string, expires time.Time, singleFactor bool) (string, error) {
 	var id string
 	err := r.pg.DB.WithContext(ctx).Raw(`
-		INSERT INTO staff_sessions (staff_id, expires_at, ip, user_agent, device_hash)
-		VALUES (?, ?, ?, ?, ?) RETURNING id`, staffID, expires, ip, userAgent, deviceHash).Scan(&id).Error
+		INSERT INTO staff_sessions (staff_id, expires_at, ip, user_agent, device_hash, single_factor)
+		VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, staffID, expires, ip, userAgent, deviceHash, singleFactor).Scan(&id).Error
 	return id, err
 }
 
+// RevokeSingleFactorSessions ends every open session opened with the SMS code alone (when the
+// email code becomes required).
+func (r *Repository) RevokeSingleFactorSessions(ctx context.Context) (int64, error) {
+	res := r.pg.DB.WithContext(ctx).Exec(`
+		UPDATE staff_sessions SET revoked_at = now() WHERE single_factor AND revoked_at IS NULL AND expires_at > now()`)
+	return res.RowsAffected, res.Error
+}
+
 // CheckSession is the access.SessionChecker: the session must be unrevoked, used within the last
-// 30 min, inside its 12 h, and its staff member active. It refreshes the last use.
+// 30 min, inside its 12 h, and its staff member active; a single-code session also ends once the
+// email code is required. It refreshes the last use.
 func (r *Repository) CheckSession(ctx context.Context, sessionID string) (access.StaffSession, error) {
 	var row struct {
 		ID, StaffID, UserID, Status string
@@ -38,8 +47,10 @@ func (r *Repository) CheckSession(ctx context.Context, sessionID string) (access
 		Revoked                     bool
 	}
 	err := r.pg.DB.WithContext(ctx).Raw(`
-		SELECT ss.id, ss.staff_id, s.user_id, s.status, ss.last_seen_at, ss.expires_at, ss.revoked_at IS NOT NULL AS revoked
+		SELECT ss.id, ss.staff_id, s.user_id, s.status, ss.last_seen_at, ss.expires_at,
+			(ss.revoked_at IS NOT NULL OR (ss.single_factor AND COALESCE(st.login_required, false))) AS revoked
 		FROM staff_sessions ss JOIN staff s ON s.id = ss.staff_id
+		LEFT JOIN staff_settings st ON st.id
 		WHERE ss.id::text = ?`, sessionID).Scan(&row).Error
 	if err != nil {
 		return access.StaffSession{}, err
@@ -67,14 +78,16 @@ type SessionInfo struct {
 	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
 	IP         string     `json:"ip"`
 	UserAgent  string     `json:"user_agent"`
-	Active     bool       `json:"active"`
+	// SingleFactor: opened with the SMS code alone (no email on the account yet)
+	SingleFactor bool `json:"single_factor"`
+	Active       bool `json:"active"`
 }
 
 // SessionByID returns one session (for the "current session" view), or nil.
 func (r *Repository) SessionByID(ctx context.Context, id string) (*SessionInfo, error) {
 	var rows []SessionInfo
 	err := r.pg.DB.WithContext(ctx).Raw(`
-		SELECT id, staff_id, created_at, last_seen_at, expires_at, revoked_at, ip, user_agent FROM staff_sessions
+		SELECT id, staff_id, created_at, last_seen_at, expires_at, revoked_at, ip, user_agent, single_factor FROM staff_sessions
 		WHERE id::text = ?`, id).Scan(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return nil, err
@@ -87,7 +100,7 @@ func (r *Repository) SessionByID(ctx context.Context, id string) (*SessionInfo, 
 func (r *Repository) ListSessions(ctx context.Context, staffID string) ([]SessionInfo, error) {
 	rows := []SessionInfo{}
 	err := r.pg.DB.WithContext(ctx).Raw(`
-		SELECT id, staff_id, created_at, last_seen_at, expires_at, revoked_at, ip, user_agent FROM staff_sessions
+		SELECT id, staff_id, created_at, last_seen_at, expires_at, revoked_at, ip, user_agent, single_factor FROM staff_sessions
 		WHERE staff_id = ? ORDER BY created_at DESC LIMIT 20`, staffID).Scan(&rows).Error
 	markActive(rows)
 	return rows, err

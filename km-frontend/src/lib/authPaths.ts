@@ -18,10 +18,15 @@ export function signupResumePath(pathname: string): string {
     return pathname.startsWith("/recruiter") ? "/recruiter/register" : "/login?complete=1";
 }
 
+/** Admin area pages. They use only the staff sign-in, never the member one (see lib/axios). */
+export function isAdminPath(pathname: string): boolean {
+    return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
 /** The sign-in page for the portal a page belongs to, coming back to that page afterwards */
 export function loginPathFor(pathname: string, search = ""): string {
     // Admin pages have their own sign-in (an ended admin session comes back here)
-    if (pathname === "/admin" || pathname.startsWith("/admin/")) return "/admin/login";
+    if (isAdminPath(pathname)) return "/admin/login";
     const base = pathname.startsWith("/recruiter") ? "/recruiter/login" : "/login";
     if (pathname === "/" || isAuthPage(pathname)) return base;
     return `${base}?redirect=${encodeURIComponent(pathname + search)}`;

@@ -3,18 +3,17 @@ package instant_work
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/golang-jwt/jwt/v5"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -94,12 +93,12 @@ func TestServiceAreasAdmin(t *testing.T) {
 	t.Cleanup(func() { access.SetResolver(nil); access.SetAuditWriter(nil) })
 	app := fiber.New()
 	NewInstantWorkApi(&InstantWorkController{service: e.svc}, &config.Config{JWTSecret: "areas-secret"}).Setup(app)
+	fakeStaffSessions(t, "areas-secret")
 	do := func(user, method, path, body string) (int, map[string]any) {
 		t.Helper()
-		tok, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": user, "roles": []string{"admin"}, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("areas-secret"))
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+tok)
+		req.AddCookie(&http.Cookie{Name: access.StaffCookie, Value: staffCookie(t, "areas-secret", user)})
 		res, err := app.Test(req, -1)
 		if err != nil {
 			t.Fatal(err)

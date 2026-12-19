@@ -44,7 +44,7 @@ func (a *EventApi) Setup(app *fiber.App) {
 	app.Get("/api/events/:id", a.ctrl.GetEventByID)
 
 	// Admin Superpower Routes (Strictly Authenticated & Admin-Only)
-	adminEvents := app.Group("/api/admin/events", jwtAuth, middleware.RequireRole("admin"))
+	adminEvents := app.Group("/api/admin/events", access.StaffAuth())
 	adminEvents.Get("/", access.RequirePermission(access.ContentManage), a.ctrl.AdminGetAllEvents)
 	adminEvents.Post("/", access.RequirePermission(access.ContentManage), a.ctrl.AdminCreateEvent)
 	adminEvents.Get("/:id", access.RequirePermission(access.ContentManage), a.ctrl.AdminGetEventDetail)

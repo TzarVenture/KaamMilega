@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import BrandLogo from '@/components/km/BrandLogo';
 import ThemeToggle from '@/components/km/ThemeToggle';
-import { clearSession, isAuthenticated } from '@/lib/auth';
 import api from '@/lib/axios';
 import type { Icon } from '@phosphor-icons/react';
 import {
@@ -56,7 +55,7 @@ import {
     ScrollIcon,
     LockKeyIcon,
 } from '@phosphor-icons/react';
-import { useNotifications } from '@/lib/notifications';
+import { useInboxUnread } from '@/lib/staffInbox';
 import AdminGlobalSearch from '@/components/admin/AdminGlobalSearch';
 import { FEATURES } from '@/config/features';
 import { NAV_RULES, allowed, filterNav, ruleFor, type NavRule, type StaffMe } from '@/lib/adminNav';
@@ -250,18 +249,14 @@ function SidebarContent({
     );
 }
 
-type AdminUser = { name?: string; roles?: string[] };
-
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
-    const { unreadCount } = useNotifications();
 
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
     const [isAuthChecking, setIsAuthChecking] = useState(true);
-    const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
     const profileMenuRef = useRef<HTMLDivElement>(null);
 
     // The sign-in and invite pages have no menu and need no sign-in
@@ -308,48 +303,44 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         };
     }, [isProfileMenuOpen]);
 
+    // Who is signed in: the staff session only (its cookie is HttpOnly, so the server says). The
+    // member sign-in on this browser, if any, plays no part. No session answers 401 and the staff
+    // sign-in page takes over. Loaded once per visit, for the menu, the header and the role home.
+    const staffLoaded = useRef(false);
     useEffect(() => {
         if (isLoginPage) {
             setIsAuthChecking(false);
             return;
         }
-        const userStr = localStorage.getItem('user');
-        if (!userStr || !isAuthenticated()) {
-            router.push('/admin/login');
-            return;
-        }
-        try {
-            const user = JSON.parse(userStr) as AdminUser;
-            if (!user.roles?.includes('admin')) {
-                router.push('/admin/login');
-                return;
-            }
-            setAdminUser(user);
-            setIsAuthChecking(false);
-        } catch {
-            router.push('/admin/login');
-        }
-    }, [pathname, isLoginPage, router]);
-
-    // The signed-in staff member (role and permissions), once per visit, for the menu, the header
-    // and the role home. An ended admin session answers 401 here and the sign-in page takes over.
-    const staffLoaded = useRef(false);
-    useEffect(() => {
-        if (isLoginPage || isAuthChecking || staffLoaded.current) return;
+        if (staffLoaded.current) return;
         staffLoaded.current = true;
+        setIsAuthChecking(true);
         api.get<unknown, StaffMe>('/staff/me')
-            .then((me) => setStaffMe({ ...me, permissions: me.permissions ?? [] }))
-            .catch(() => setStaffMe(null))
+            .then((me) => {
+                setStaffMe({ ...me, permissions: me.permissions ?? [] });
+                setIsAuthChecking(false);
+            })
+            .catch((err: { status?: number }) => {
+                setStaffMe(null);
+                if (err?.status === 401 || err?.status === 403) {
+                    staffLoaded.current = false;
+                    router.push('/admin/login');
+                    return;
+                }
+                setIsAuthChecking(false);
+            })
             .finally(() => setStaffLoadedState(true));
-    }, [isLoginPage, isAuthChecking]);
+    }, [isLoginPage, router]);
+
+    // The bell: unread alerts in the admin team inbox (refreshed on every page change)
+    const unreadCount = useInboxUnread(!isLoginPage && staffMe !== null, pathname);
 
     const handleSignOut = useCallback(async () => {
-        // End the staff session first (its cookie is only sent to the API), then the account sign-in
+        // Ends the staff session only: a member sign-in on this browser is separate and stays
         await api.post('/staff/auth/logout').catch(() => {});
         staffLoaded.current = false;
         setStaffMe(null);
         setStaffLoadedState(false);
-        await clearSession();
         router.push('/admin/login');
     }, [router]);
 
@@ -372,7 +363,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const pageBlocked = staffLoadedState && staffMe !== null && pageRule !== undefined && pathname !== '/admin'
         && !allowed(pageRule, { permissions: staffMe.permissions, role_key: staffMe.staff.role_key });
 
-    const initials = (staffMe?.staff.name || adminUser?.name || 'Admin').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+    const initials = (staffMe?.staff.name || 'Admin').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
     return (
         <div className="min-h-screen bg-km-surface flex">
@@ -443,7 +434,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                             >
                                 <span className="w-8 h-8 rounded-full bg-km-primary text-white text-xs font-semibold flex items-center justify-center shrink-0">{initials}</span>
                                 <span className="hidden md:block">
-                                    <span className="block text-sm font-semibold text-km-heading leading-tight max-w-[12rem] truncate">{staffMe?.staff.name || adminUser?.name || 'Admin'}</span>
+                                    <span className="block text-sm font-semibold text-km-heading leading-tight max-w-[12rem] truncate">{staffMe?.staff.name || 'Admin'}</span>
                                     <span className="block text-xs text-km-text-secondary leading-tight max-w-[12rem] truncate">{roleName}</span>
                                 </span>
                                 <CaretDownIcon size={14} weight="bold" className={`hidden md:block text-km-text-muted transition-transform ${isProfileMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -452,7 +443,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                             {isProfileMenuOpen && (
                                 <div role="menu" className="absolute right-0 top-full mt-2 w-60 bg-km-surface-raised rounded-xl shadow-lg border border-km-border p-2 z-50">
                                     <div className="px-2 pt-1 pb-2.5 border-b border-km-border-subtle md:hidden">
-                                        <p className="text-sm font-semibold text-km-heading truncate">{staffMe?.staff.name || adminUser?.name || 'Admin'}</p>
+                                        <p className="text-sm font-semibold text-km-heading truncate">{staffMe?.staff.name || 'Admin'}</p>
                                         <p className="text-xs text-km-text-secondary truncate">{roleName}</p>
                                     </div>
                                     <p className="px-2 pt-2 pb-1.5 text-xs font-medium text-km-text-secondary">Theme</p>

@@ -779,6 +779,8 @@ func (ctrl *UserController) ApplyForExpert(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(validationStatus(err)).JSON(apperr.Body(err))
 	}
+	access.Notify(access.Alert{Kind: "expert.applied", Permission: access.ExpertsApprove, Title: "New Expert application",
+		Body: "A member applied to become an Expert.", Link: "/admin/expert-requests", TargetType: "user", TargetID: userID})
 
 	return c.JSON(user)
 }

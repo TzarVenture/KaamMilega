@@ -9,7 +9,6 @@ import (
 	"km-backend/internal/common/api"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
-	"km-backend/internal/features/user"
 	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
@@ -30,7 +29,7 @@ func (a *Api) Setup(app *fiber.App) {
 	mine.Get("/", a.overview)
 	mine.Post("/claim", a.claim)
 
-	admin := app.Group("/api/admin/referrals", auth, middleware.RequireRole(user.RoleAdmin))
+	admin := app.Group("/api/admin/referrals", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.FinanceConfig), a.adminReferrals)
 	admin.Get("/settings", access.RequirePermission(access.FinanceConfig), a.getSettings)
 	admin.Put("/settings", access.RequirePermission(access.FinanceConfig), a.saveSettings)

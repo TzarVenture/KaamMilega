@@ -49,7 +49,7 @@ func (a *FeedApi) Setup(app *fiber.App) {
 	feed.Post("/:id/report", auth, a.controller.Report)
 
 	// Moderators review reported posts
-	admin := app.Group("/api/admin/feed", auth, middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/feed", access.StaffAuth())
 	admin.Get("/reports", access.RequirePermission(access.ReportsView), a.controller.AdminReports)
 	admin.Get("/reports/:id", access.RequirePermission(access.ReportsView), a.controller.AdminReportDetail)
 	admin.Post("/reports/:id/decision", access.RequirePermission(access.ReportsModerate), a.controller.AdminModerate)

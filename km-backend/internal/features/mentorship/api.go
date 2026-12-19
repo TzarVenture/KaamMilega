@@ -22,12 +22,12 @@ func (api *MentorshipApi) Setup(app *fiber.App) {
 	// so someone whose Expert role is removed can still finish or cancel sessions already paid for.
 	expertOnly := middleware.RequireRole("expert", "admin")
 
-	admin := app.Group("/api/admin/mentorship/reports", jwtAuth, middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/mentorship/reports", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.ReportsView), api.controller.GetReportedBookings)
 	admin.Post("/:id/resolve", access.RequirePermission(access.ReportsModerate), api.controller.ResolveReport)
 
 	// Experts on hold after 10 reviews of 2 stars or less
-	held := app.Group("/api/admin/mentorship/experts-on-hold", jwtAuth, middleware.RequireRole("admin"))
+	held := app.Group("/api/admin/mentorship/experts-on-hold", access.StaffAuth())
 	held.Get("/", access.RequirePermission(access.ExpertsApprove), api.controller.ListHeldExperts)
 	held.Post("/:id/lift", access.RequirePermission(access.ExpertsApprove), api.controller.LiftExpertHold)
 

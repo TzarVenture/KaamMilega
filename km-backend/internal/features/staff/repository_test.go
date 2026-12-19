@@ -101,49 +101,19 @@ func TestRoleTemplatesFollowTheMatrix(t *testing.T) {
 	}
 }
 
-func TestAdminWithoutStaffRowBecomesSuperAdmin(t *testing.T) {
-	repo, _ := newRepo(t)
-	ctx := context.Background()
-	uid := primitive.NewObjectID().Hex()
-	g1, err := repo.Grant(ctx, uid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	g2, err := repo.Grant(ctx, uid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if g1.RoleKey != access.RoleSuperAdmin || g1.StaffID == "" || g1.StaffID != g2.StaffID {
-		t.Fatalf("grants %+v then %+v, want one super admin staff row", g1, g2)
-	}
-}
 
-func TestEnsureAdminKeepsAnExistingRole(t *testing.T) {
+// An account with no staff row is never staff, whatever labels it carries: nothing is created on
+// the fly any more.
+func TestAccountWithoutStaffRowIsNotStaff(t *testing.T) {
 	repo, pg := newRepo(t)
 	ctx := context.Background()
-	uid := addStaff(t, pg, access.RoleFinance, "active")
-	if err := repo.EnsureAdmin(ctx, Admin{UserID: uid, Name: "A", Email: "a@example.com"}); err != nil {
-		t.Fatal(err)
+	uid := primitive.NewObjectID().Hex()
+	if _, err := repo.Grant(ctx, uid); !errors.Is(err, access.ErrNotStaff) {
+		t.Fatalf("err = %v, want ErrNotStaff", err)
 	}
-	g, err := repo.Grant(ctx, uid)
-	if err != nil || g.RoleKey != access.RoleFinance {
-		t.Fatalf("grant %+v, %v; want finance kept", g, err)
-	}
-}
-
-func TestEnsureAdminSkipsAnEmailAlreadyUsed(t *testing.T) {
-	repo, _ := newRepo(t)
-	ctx := context.Background()
-	a := Admin{UserID: primitive.NewObjectID().Hex(), Email: "same@example.com"}
-	b := Admin{UserID: primitive.NewObjectID().Hex(), Email: "same@example.com"}
-	if err := repo.EnsureAdmin(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.EnsureAdmin(ctx, b); err != nil {
-		t.Fatalf("second admin with the same email: %v", err)
-	}
-	if g, err := repo.Grant(ctx, b.UserID); err != nil || g.RoleKey != access.RoleSuperAdmin {
-		t.Fatalf("grant %+v, %v", g, err)
+	var n int64
+	if err := pg.DB.Raw(`SELECT count(*) FROM staff WHERE user_id = ?`, uid).Scan(&n).Error; err != nil || n != 0 {
+		t.Fatalf("staff rows = %d (%v), want none created", n, err)
 	}
 }
 

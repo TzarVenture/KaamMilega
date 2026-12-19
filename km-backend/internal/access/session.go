@@ -6,17 +6,20 @@ import (
 	"sync"
 	"time"
 
+	"km-backend/internal/middleware"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// Staff sign-in (admin platform plan, phase A02). A staff member signs in with an SMS code and then
-// an email code; that creates a staff session, named by the km_staff_token cookie. Admin routes
-// check the session on every request: it ends after 30 min without use, after 12 h at most, or as
-// soon as it is revoked (sign out, force logout, disable).
+// Staff sign-in (admin platform plan, phase A02; staff kept apart from member accounts in A03b).
 //
-// While the "login required" switch is off, an admin without a staff cookie still gets in with
-// the ordinary user sign-in (as in phase A01). With it on, only a live staff session opens admin.
+// A staff member signs in with an SMS code and then an email code (the SMS code alone, while the
+// "email code required" switch is off, for staff who have no email yet). That creates a staff
+// session, named by the km_staff_token cookie. It is the only thing that opens the admin area:
+// admin routes run StaffAuth instead of the member sign-in, and a member token, even one whose
+// account carries the old admin label, is never looked at there. The session ends after 30 min
+// without use, after 12 h at most, or as soon as it is revoked (sign out, force logout, disable).
 
 const (
 	// StaffCookie holds the staff session token. HttpOnly, SameSite=Strict, Path /api.
@@ -35,7 +38,9 @@ var (
 	ErrStaffSessionEnded = errors.New("access: staff session ended")
 )
 
-// StaffSession is a live staff sign-in.
+// StaffSession is a live staff sign-in. UserID is the member account linked to the staff row: the
+// admin handlers still record "who did it" by that id, but it never brings that account's own
+// data (notifications, wallet, chats) into the admin area.
 type StaffSession struct {
 	ID      string
 	StaffID string
@@ -46,58 +51,21 @@ type StaffSession struct {
 // ErrStaffSessionEnded for a session that no longer counts, and other errors for a database fault.
 type SessionChecker func(ctx context.Context, sessionID string) (StaffSession, error)
 
-// LoginRequiredFunc reads the "login required" switch.
-type LoginRequiredFunc func(ctx context.Context) (bool, error)
-
 var (
-	staffMu       sync.RWMutex
-	staffSecret   string
-	checkSession  SessionChecker
-	loginRequired LoginRequiredFunc
-	requiredCache struct {
-		on    bool
-		until time.Time
-	}
+	staffMu      sync.RWMutex
+	staffSecret  string
+	checkSession SessionChecker
 )
 
 // SetStaffAuth installs the staff session check (staff.Install does it at startup).
-func SetStaffAuth(secret string, check SessionChecker, required LoginRequiredFunc) {
+func SetStaffAuth(secret string, check SessionChecker) {
 	staffMu.Lock()
 	defer staffMu.Unlock()
-	staffSecret, checkSession, loginRequired = secret, check, required
-	requiredCache.until = time.Time{}
-}
-
-// ForgetLoginRequired drops the cached switch, after it changes.
-func ForgetLoginRequired() {
-	staffMu.Lock()
-	requiredCache.until = time.Time{}
-	staffMu.Unlock()
-}
-
-// IsLoginRequired reports the switch, cached for 15 s. With no staff auth installed it is off.
-func IsLoginRequired(ctx context.Context) (bool, error) {
-	staffMu.RLock()
-	f, on, until := loginRequired, requiredCache.on, requiredCache.until
-	staffMu.RUnlock()
-	if f == nil {
-		return false, nil
-	}
-	if time.Now().Before(until) {
-		return on, nil
-	}
-	on, err := f(ctx)
-	if err != nil {
-		return false, err
-	}
-	staffMu.Lock()
-	requiredCache.on, requiredCache.until = on, time.Now().Add(cacheFor)
-	staffMu.Unlock()
-	return on, nil
+	staffSecret, checkSession = secret, check
 }
 
 // IssueStaffToken signs the staff cookie value for a new session. It is a different kind of token
-// from the user sign-in (typ=staff): neither is accepted in place of the other.
+// from the member sign-in (typ=staff): neither is accepted in place of the other.
 func IssueStaffToken(secret, userID, staffID, sessionID string, now time.Time) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"typ": tokenTypeStaff,
@@ -126,23 +94,14 @@ func ParseStaffToken(secret, token string) (sessionID, userID string, err error)
 	return sid, sub, nil
 }
 
-const localStaffSession = "staff_session"
+// localStaff holds the *StaffSession StaffAuth accepted for this request.
+const localStaff = "staff_session"
 
-type sessionResult struct {
-	sess *StaffSession
-	err  error
-}
-
-// CurrentStaffSession returns the request's live staff session: nil with no staff cookie,
-// ErrStaffSessionEnded for a cookie whose session no longer counts. The result is kept for the
-// rest of the request. A database fault is returned as is (callers fail closed).
-func CurrentStaffSession(c *fiber.Ctx) (*StaffSession, error) {
-	if r, ok := c.Locals(localStaffSession).(sessionResult); ok {
-		return r.sess, r.err
-	}
-	sess, err := loadStaffSession(c)
-	c.Locals(localStaffSession, sessionResult{sess, err})
-	return sess, err
+// CurrentStaffSession is the staff session StaffAuth accepted for this request, or nil for a
+// request that did not come through StaffAuth (a member request).
+func CurrentStaffSession(c *fiber.Ctx) *StaffSession {
+	s, _ := c.Locals(localStaff).(*StaffSession)
+	return s
 }
 
 func loadStaffSession(c *fiber.Ctx) (*StaffSession, error) {
@@ -170,50 +129,46 @@ func loadStaffSession(c *fiber.Ctx) (*StaffSession, error) {
 	return &sess, nil
 }
 
-// gateError is why a request may not use admin powers: nil means it may (go on to the grant).
-type gateError struct {
-	status int
-	body   fiber.Map
-}
+var (
+	errBodySessionEnded = fiber.Map{"error": "Your admin session has ended. Please sign in again.", "code": "STAFF_SESSION_ENDED"}
+	errBodySignIn       = fiber.Map{"error": "Please sign in to the admin area.", "code": "STAFF_SIGNIN_REQUIRED"}
+	errBodyRetry        = fiber.Map{"error": "Please try again in a moment"}
+)
 
-// staffGate applies the staff sign-in rules for a request that already passed AuthMiddleware.
-//   - A staff cookie whose session ended: 401 (sign in again), whatever the switch says.
-//   - A live staff session for another account than the signed-in user: 401.
-//   - No staff cookie while the switch is on: 401.
-//   - No staff cookie while the switch is off: the old rule (the Mongo admin role) decides.
-func staffGate(c *fiber.Ctx) *gateError {
-	sess, err := CurrentStaffSession(c)
-	switch {
-	case errors.Is(err, ErrStaffSessionEnded):
-		return &gateError{fiber.StatusUnauthorized, fiber.Map{
-			"error": "Your admin session has ended. Please sign in again.", "code": "STAFF_SESSION_ENDED"}}
-	case err != nil:
-		return &gateError{fiber.StatusServiceUnavailable, fiber.Map{"error": "Please try again in a moment"}}
-	}
-	userID, _ := c.Locals("user_id").(string)
-	if sess != nil {
-		if sess.UserID != userID {
-			return &gateError{fiber.StatusUnauthorized, fiber.Map{
-				"error": "Your admin session has ended. Please sign in again.", "code": "STAFF_SESSION_ENDED"}}
+// StaffAuth signs a request in with the staff session only, in place of the member sign-in. It
+// never reads the Authorization header or the member cookie. With no staff cookie, or one whose
+// session ended, the answer is 401 with code STAFF_SIGNIN_REQUIRED or STAFF_SESSION_ENDED (the
+// admin pages then show the staff sign-in; the member sign-in on the same browser is untouched).
+//
+// It sets user_id (the linked account, for handlers that record who acted) and roles ["admin"],
+// so the admin handlers written for the old sign-in keep working.
+func StaffAuth() fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		sess, err := loadStaffSession(c)
+		switch {
+		case errors.Is(err, ErrStaffSessionEnded):
+			return c.Status(fiber.StatusUnauthorized).JSON(errBodySessionEnded)
+		case err != nil:
+			return c.Status(fiber.StatusServiceUnavailable).JSON(errBodyRetry)
+		case sess == nil:
+			return c.Status(fiber.StatusUnauthorized).JSON(errBodySignIn)
 		}
-		return nil
+		c.Locals(localStaff, sess)
+		c.Locals("user_id", sess.UserID)
+		c.Locals("roles", []string{"admin"})
+		return c.Next()
 	}
-	on, err := IsLoginRequired(c.UserContext())
-	if err != nil {
-		return &gateError{fiber.StatusServiceUnavailable, fiber.Map{"error": "Please try again in a moment"}}
-	}
-	if on {
-		return &gateError{fiber.StatusUnauthorized, fiber.Map{
-			"error": "Please sign in to the admin area.", "code": "STAFF_SIGNIN_REQUIRED"}}
-	}
-	return nil
 }
 
-// GateCheck applies the staff sign-in rules without writing any audit row (for the "who am I"
-// endpoint). ok false comes with the status and body to answer.
-func GateCheck(c *fiber.Ctx) (status int, body fiber.Map, ok bool) {
-	if ge := staffGate(c); ge != nil {
-		return ge.status, ge.body, false
+// MemberOrStaff is for the few shared routes the admin area also uses (file uploads and file
+// links). A request from the admin area (the X-KM-Portal: admin header) signs in with StaffAuth;
+// any other with the member sign-in. The header only picks which sign-in is checked.
+func MemberOrStaff(jwtSecret string) fiber.Handler {
+	member, staff := middleware.AuthMiddleware(jwtSecret), StaffAuth()
+	return func(c *fiber.Ctx) error {
+		if middleware.IsAdminPortal(c) {
+			return staff(c)
+		}
+		return member(c)
 	}
-	return 0, nil, true
 }

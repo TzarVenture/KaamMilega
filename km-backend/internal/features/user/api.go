@@ -79,8 +79,10 @@ func (api *UserApi) Setup(app *fiber.App) {
 	settings.Post("/me", api.controller.UpdateSettings)
 
 	// Admin routes
-	admin := app.Group("/api/admin", middleware.AuthMiddleware(api.controller.config.JWTSecret), middleware.RequireRole(RoleAdmin))
+	admin := app.Group("/api/admin", access.StaffAuth())
 	admin.Get("/users", access.RequirePermission(access.UsersView), api.controller.GetAllUsers)
+	// A member's profile as staff see it (the admin area has no member sign-in for /api/user/:id)
+	admin.Get("/users/:id/profile", access.RequirePermission(access.UsersView), api.controller.GetOtherUserProfile)
 	admin.Patch("/users/:id/roles", access.RequirePermission(access.RolesManage), api.controller.UpdateUserRoles)
 	admin.Patch("/users/:id", access.RequirePermission(access.UsersEdit), api.controller.AdminUpdateUserProfile)
 	admin.Put("/experts/:id/approve", access.RequirePermission(access.ExpertsApprove), api.controller.ApproveExpert)

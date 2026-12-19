@@ -1,6 +1,8 @@
 package application
 
 import (
+	"km-backend/internal/access"
+
 	"km-backend/internal/common/api"
 	"km-backend/internal/middleware"
 
@@ -30,6 +32,8 @@ func (api *ApplicationApi) Setup(app *fiber.App) {
 	// Recruiter sees applications for a job (jobId query param or path param?)
 	// Let's use /api/applications/job/:jobId
 	protected.Get("/job/:jobId", api.controller.GetJobApplications)
+	// The same list for staff (admin Jobs page), with the staff sign-in
+	app.Get("/api/admin/jobs/:jobId/applications", access.StaffAuth(), access.RequirePermission(access.JobsModerate), api.controller.GetJobApplications)
 	protected.Get("/recruiter/all", api.controller.GetRecruiterApplications) // New route
 	// Employer portal: paged, searchable applicant list with stage counts; bulk moves; private review
 	protected.Get("/recruiter/pipeline", middleware.RequireRole("recruiter", "expert", "admin"), api.controller.Pipeline)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,16 +41,22 @@ func newWorld(t *testing.T) *fakeWorld {
 	return w
 }
 
-// app signs every request in as user "u1" with the roles from the X-Roles header.
+// fakeAuth signs a request in as user "u1". With "admin" in the X-Roles header it stands for
+// StaffAuth (a live staff session); otherwise for the member sign-in, which never brings one.
+func fakeAuth(c *fiber.Ctx) error {
+	c.Locals("user_id", "u1")
+	if r := c.Get("X-Roles"); r != "" {
+		c.Locals("roles", strings.Split(r, ","))
+		if slices.Contains(strings.Split(r, ","), "admin") {
+			c.Locals(localStaff, &StaffSession{ID: "sess1", StaffID: "s1", UserID: "u1"})
+		}
+	}
+	return c.Next()
+}
+
 func testApp(perm Permission, handler fiber.Handler) *fiber.App {
 	app := fiber.New()
-	auth := func(c *fiber.Ctx) error {
-		c.Locals("user_id", "u1")
-		if r := c.Get("X-Roles"); r != "" {
-			c.Locals("roles", strings.Split(r, ","))
-		}
-		return c.Next()
-	}
+	auth := fakeAuth
 	app.Get("/api/admin/things/:id", auth, RequirePermission(perm), handler)
 	app.Post("/api/admin/things/:id", auth, RequirePermission(perm), handler)
 	return app
@@ -73,8 +80,8 @@ func call(t *testing.T, app *fiber.App, method, roles string) int {
 func TestUserWithoutAdminRoleIsDenied(t *testing.T) {
 	w := newWorld(t)
 	w.grants["u1"] = Grant{StaffID: "s1", RoleKey: RoleSuperAdmin}
-	if got := call(t, testApp(UsersView, ok), "GET", "user"); got != 403 {
-		t.Fatalf("status %d, want 403", got)
+	if got := call(t, testApp(UsersView, ok), "GET", "user"); got != 401 {
+		t.Fatalf("status %d, want 401", got)
 	}
 }
 
@@ -202,9 +209,7 @@ func TestAllowsChecksTheStaffPermission(t *testing.T) {
 	w.grants["u1"] = Grant{StaffID: "s1", RoleKey: RoleSupportAgent, Perms: []Permission{UsersView}}
 	got := map[string]bool{}
 	app := fiber.New()
-	app.Get("/x", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "u1")
-		c.Locals("roles", strings.Split(c.Get("X-Roles"), ","))
+	app.Get("/x", fakeAuth, func(c *fiber.Ctx) error {
 		got[c.Get("X-Roles")+" view"] = Allows(c, UsersView)
 		got[c.Get("X-Roles")+" moderate"] = Allows(c, ReportsModerate)
 		return nil

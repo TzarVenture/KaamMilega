@@ -41,21 +41,21 @@ func (api *WalletApi) Setup(app *fiber.App) {
 	walletGroup.Get("/my/disputes", api.controller.GetMyDisputes)
 
 	// Admin Dispute Routes (F73)
-	adminDisputes := app.Group("/api/admin/disputes", jwtAuth, middleware.RequireRole("admin"))
+	adminDisputes := app.Group("/api/admin/disputes", access.StaffAuth())
 	adminDisputes.Get("/", access.RequirePermission(access.DisputesResolve), api.controller.GetAdminDisputes)
 	adminDisputes.Put("/:id/resolve", access.RequirePermission(access.DisputesResolve), api.controller.ResolveAdminDispute)
 
-	adminWithdrawals := app.Group("/api/admin/withdrawals", jwtAuth, middleware.RequireRole("admin"))
+	adminWithdrawals := app.Group("/api/admin/withdrawals", access.StaffAuth())
 	adminWithdrawals.Get("/", access.RequirePermission(access.PayoutsManage), api.controller.GetAdminWithdrawals)
 	adminWithdrawals.Post("/:id/reveal-account", access.RequirePermission(access.BankReveal), api.controller.RevealWithdrawalAccount)
 	adminWithdrawals.Put("/:id", access.RequirePermission(access.PayoutsManage), api.controller.UpdateWithdrawal)
 
-	adminTopupRefunds := app.Group("/api/admin/topup-refunds", jwtAuth, middleware.RequireRole("admin"))
+	adminTopupRefunds := app.Group("/api/admin/topup-refunds", access.StaffAuth())
 	adminTopupRefunds.Get("/", access.RequirePermission(access.PayoutsManage), api.controller.GetAdminTopupRefunds)
 	adminTopupRefunds.Post("/:id/approve", access.RequirePermission(access.PayoutsManage), api.controller.ApproveTopupRefund)
 	adminTopupRefunds.Post("/:id/reject", access.RequirePermission(access.PayoutsManage), api.controller.RejectTopupRefund)
 
-	adminWallets := app.Group("/api/admin/wallets", jwtAuth, middleware.RequireRole("admin"))
+	adminWallets := app.Group("/api/admin/wallets", access.StaffAuth())
 	adminWallets.Get("/overview", access.RequirePermission(access.PaymentsView), api.controller.GetFinanceOverview)
 	adminWallets.Get("/lookup", access.RequirePermission(access.PaymentsView), api.controller.LookupWallet)
 	adminWallets.Put("/:user_id/status", access.RequirePermission(access.PayoutsManage), api.controller.SetWalletStatus)

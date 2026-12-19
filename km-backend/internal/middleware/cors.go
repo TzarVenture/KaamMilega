@@ -27,7 +27,7 @@ func CORSMiddleware(production bool) fiber.Handler {
 		AllowOrigins:     "https://kaammilega.com",
 		AllowOriginsFunc: func(origin string) bool { return allowedOrigin(origin, production) },
 		AllowMethods:     "GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD",
-		AllowHeaders:     "Origin, Content-Type, Accept, Authorization, X-Requested-With",
+		AllowHeaders:     "Origin, Content-Type, Accept, Authorization, X-Requested-With, X-KM-Portal",
 		AllowCredentials: true,
 		ExposeHeaders:    "Retry-After",
 		MaxAge:           600,

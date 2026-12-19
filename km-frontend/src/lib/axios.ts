@@ -1,6 +1,6 @@
 
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
-import { isAuthPage, loginPathFor, signupResumePath } from "./authPaths";
+import { isAdminPath, isAuthPage, loginPathFor, signupResumePath } from "./authPaths";
 const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 /** localStorage key: when this browser last made an admin request (ms since 1970) */
@@ -16,10 +16,18 @@ const api = axios.create({
     timeout: 20000,
 });
 
+/** True while the page in the browser is part of the admin area */
+const onAdminPage = () => typeof window !== "undefined" && isAdminPath(window.location.pathname);
+
 // Request Interceptor: Attach Token (keeps backwards compatibility for stored tokens)
 api.interceptors.request.use(
     (config: InternalAxiosRequestConfig) => {
-        if (typeof window !== "undefined") {
+        if (onAdminPage()) {
+            // The admin area signs in with the staff session cookie only. The header tells shared
+            // routes (file uploads and links) to check that session; member-only routes refuse it,
+            // so a staff member's own notifications, wallet or chats never reach the admin pages.
+            config.headers["X-KM-Portal"] = "admin";
+        } else if (typeof window !== "undefined") {
             const token = localStorage.getItem("token");
             if (token) {
                 config.headers.Authorization = `Bearer ${token}`;
@@ -54,7 +62,14 @@ api.interceptors.response.use(
 
             // Handle 401 Unauthorized (expired token, or own account no longer exists:
             // the backend answers 401 for a deleted user on /user/profile)
-            if (error.response.status === 401) {
+            // In the admin area a 401 means the staff session ended: back to the staff sign-in. The
+            // member sign-in on this browser (if any) is a separate thing and stays as it is.
+            if (error.response.status === 401 && onAdminPage()) {
+                const currentPath = window.location.pathname;
+                if (!isAuthPage(currentPath)) {
+                    window.location.href = "/admin/login";
+                }
+            } else if (error.response.status === 401) {
                 if (typeof window !== "undefined") {
                     localStorage.removeItem("token");
                     localStorage.removeItem("user");

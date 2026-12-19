@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
+	"km-backend/internal/access"
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/middleware"
@@ -139,7 +140,7 @@ func (ctrl *CourseController) UpdateCourse(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
 	}
 
-	updated, err := ctrl.service.UpdateCourse(c.Context(), id, userID, req)
+	updated, err := ctrl.service.UpdateCourse(c.Context(), id, userID, access.Allows(c, access.ContentManage), req)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(apperr.Body(err))
 	}
@@ -154,7 +155,7 @@ func (ctrl *CourseController) DeleteCourse(c *fiber.Ctx) error {
 	}
 
 	id := c.Params("id")
-	if err := ctrl.service.DeleteCourse(c.Context(), id, userID); err != nil {
+	if err := ctrl.service.DeleteCourse(c.Context(), id, userID, access.Allows(c, access.ContentManage)); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(apperr.Body(err))
 	}
 

@@ -39,7 +39,7 @@ func (a *CourseApi) Setup(app *fiber.App) {
 	app.Get("/api/courses/:id", a.ctrl.GetCourse)
 
 	// Admin alias routes
-	admin := app.Group("/api/admin/courses", jwtAuth, middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/courses", access.StaffAuth())
 	admin.Get("", access.RequirePermission(access.ContentManage), a.ctrl.GetCourses)
 	admin.Get("/", access.RequirePermission(access.ContentManage), a.ctrl.GetCourses)
 	admin.Post("", access.RequirePermission(access.ContentManage), a.ctrl.CreateCourse)

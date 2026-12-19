@@ -41,7 +41,7 @@ func (a *paymentApi) Setup(app *fiber.App) {
 	app.Post("/api/payments/confirm", jwtAuth, a.controller.Confirm)
 	app.Get("/api/payments/orders/:order_id", jwtAuth, a.controller.OrderStatus)
 
-	admin := app.Group("/api/admin/payments", jwtAuth, middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/payments", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.PaymentsView), a.controller.AdminList)
 	admin.Post("/:id/refund", access.RequirePermission(access.RefundsRequest), a.controller.AdminRefund)
 }

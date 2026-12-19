@@ -14,7 +14,6 @@ import (
 	"km-backend/internal/common/apperr"
 	"km-backend/internal/config"
 	"km-backend/internal/features/notification"
-	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -51,7 +50,7 @@ func NewRolesApi(repo *Repository, mailer notification.Mailer, cfg *config.Confi
 }
 
 func (a *RolesApi) Setup(app *fiber.App) {
-	admin := app.Group("/api/admin/roles", middleware.AuthMiddleware(a.cfg.JWTSecret), middleware.RequireRole("admin"))
+	admin := app.Group("/api/admin/roles", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.RolesManage), a.list)
 	admin.Post("/", access.RequirePermission(access.RolesManage), a.create)
 	admin.Put("/:id", access.RequirePermission(access.RolesManage), a.update)

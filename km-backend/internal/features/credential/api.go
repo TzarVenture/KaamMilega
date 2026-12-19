@@ -4,7 +4,6 @@ import (
 	"km-backend/internal/access"
 	"km-backend/internal/common/api"
 	"km-backend/internal/config"
-	"km-backend/internal/features/user"
 	"km-backend/internal/middleware"
 
 	"github.com/gofiber/fiber/v2"
@@ -34,7 +33,7 @@ func (a *Api) Setup(app *fiber.App) {
 	g.Patch("/certifications/:id", auth, a.controller.UpdateCertification)
 	g.Delete("/certifications/:id", auth, a.controller.DeleteCertification)
 
-	admin := app.Group("/api/admin/certifications", auth, middleware.RequireRole(user.RoleAdmin))
+	admin := app.Group("/api/admin/certifications", access.StaffAuth())
 	admin.Get("/", access.RequirePermission(access.CredentialsVerify), a.controller.ReviewQueue)
 	admin.Post("/:id/review", access.RequirePermission(access.CredentialsVerify), a.controller.Review)
 }

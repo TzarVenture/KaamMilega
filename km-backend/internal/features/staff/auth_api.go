@@ -34,7 +34,7 @@ func (a *AuthApi) Setup(app *fiber.App) {
 	app.Post("/api/staff/auth/logout", a.logout)
 	app.Post("/api/staff/join/check", a.checkInvite)
 	app.Post("/api/staff/join/start", a.startJoin)
-	app.Get("/api/staff/me", middleware.AuthMiddleware(a.cfg.JWTSecret), a.me)
+	app.Get("/api/staff/me", access.StaffAuth(), a.me)
 }
 
 func client(c *fiber.Ctx) Client {
@@ -174,21 +174,15 @@ func (a *AuthApi) startJoin(c *fiber.Ctx) error {
 
 // me godoc
 // @Summary      Who am I in the admin area
-// @Description  The signed-in staff member, their role and permissions, and the staff session (null for the old admin sign-in). Writes no audit row.
+// @Description  The signed-in staff member, their role and permissions, and the staff session. Needs the staff sign-in. Writes no audit row.
 // @Tags         Staff
 // @Produce      json
 // @Success      200  {object}  map[string]interface{}
 // @Router       /api/staff/me [get]
 func (a *AuthApi) me(c *fiber.Ctx) error {
-	if !middleware.HasRole(c, "admin") {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Access denied"})
-	}
-	if status, body, ok := access.GateCheck(c); !ok {
-		return c.Status(status).JSON(body)
-	}
-	userID, _ := c.Locals("user_id").(string)
+	sess := access.CurrentStaffSession(c)
 	ctx := c.UserContext()
-	g, err := a.repo.Grant(ctx, userID)
+	g, err := a.repo.Grant(ctx, sess.UserID)
 	if errors.Is(err, access.ErrNotStaff) {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Access denied"})
 	}
@@ -212,10 +206,9 @@ func (a *AuthApi) me(c *fiber.Ctx) error {
 		"login_required": required,
 		"idle_limit_sec": int(access.StaffIdleLimit.Seconds()),
 	}
-	if sess, _ := access.CurrentStaffSession(c); sess != nil {
-		if info, err := a.repo.SessionByID(ctx, sess.ID); err == nil && info != nil {
-			out["session"] = fiber.Map{"id": info.ID, "created_at": info.CreatedAt, "expires_at": info.ExpiresAt, "last_seen_at": info.LastSeenAt}
-		}
+	if info, err := a.repo.SessionByID(ctx, sess.ID); err == nil && info != nil {
+		out["session"] = fiber.Map{"id": info.ID, "created_at": info.CreatedAt, "expires_at": info.ExpiresAt,
+			"last_seen_at": info.LastSeenAt, "single_factor": info.SingleFactor}
 	}
 	return c.JSON(out)
 }
@@ -231,21 +224,14 @@ func (a *AuthApi) secure(c *fiber.Ctx) bool {
 	return a.cfg.Environment == "production" || c.Protocol() == "https"
 }
 
-// setCookies signs the browser in after a finished step: the ordinary sign-in cookies (the admin
-// pages also call member endpoints) and, with a staff session, the staff cookie and device cookie.
+// setCookies signs the browser in to the admin area after a finished step: the staff cookie and
+// the device cookie. The member sign-in cookies are never set or touched here: a staff member who
+// is also a member signs in to the website separately.
 func (a *AuthApi) setCookies(c *fiber.Ctx, res *Result) {
-	if res.Step != "done" || res.token == "" {
+	if res.Step != "done" || res.staffToken == "" {
 		return
 	}
 	secure := a.secure(c)
-	userExpires := time.Now().Add(middleware.SessionTTL)
-	c.Cookie(&fiber.Cookie{Name: "km_auth_token", Value: res.token, Path: "/", Expires: userExpires,
-		MaxAge: int(middleware.SessionTTL.Seconds()), HTTPOnly: true, Secure: secure, SameSite: "Lax"})
-	c.Cookie(&fiber.Cookie{Name: "km_user_role", Value: "admin", Path: "/", Expires: userExpires,
-		MaxAge: int(middleware.SessionTTL.Seconds()), Secure: secure, SameSite: "Lax"})
-	if res.staffToken == "" {
-		return
-	}
 	c.Cookie(&fiber.Cookie{Name: access.StaffCookie, Value: res.staffToken, Path: "/api", Expires: res.expires,
 		MaxAge: int(time.Until(res.expires).Seconds()), HTTPOnly: true, Secure: secure, SameSite: "Strict"})
 	const year = 365 * 24 * time.Hour
@@ -258,8 +244,6 @@ func (a *AuthApi) clearCookies(c *fiber.Ctx) {
 	past := time.Now().Add(-24 * time.Hour)
 	for _, ck := range []fiber.Cookie{
 		{Name: access.StaffCookie, Path: "/api", HTTPOnly: true, SameSite: "Strict"},
-		{Name: "km_auth_token", Path: "/", HTTPOnly: true, SameSite: "Lax"},
-		{Name: "km_user_role", Path: "/", SameSite: "Lax"},
 	} {
 		ck.Expires, ck.MaxAge, ck.Secure = past, -1, secure
 		c.Cookie(&ck)
