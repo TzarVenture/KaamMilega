@@ -416,6 +416,11 @@ func (a *Auth) VerifyEmail(ctx context.Context, id, code string, client Client) 
 	if isNew && ch.Purpose == "login" {
 		a.goAsync(func() { a.alertNewDevice(m, client, now) })
 	}
+	if ch.Purpose == "join" && m.RoleKey == access.RoleSuperAdmin {
+		alertSupers(a.goAsync, a.repo, a.mailer, a.cfg, "New Super admin: "+m.Name,
+			m.Name+" accepted an invite and joined the admin team as a Super admin.",
+			[][2]string{{"Staff member", m.Name}, {"Email", m.Email}}, "/admin/staff", "Open the Staff page")
+	}
 	return &Result{Step: "done", User: user, StaffSession: true, token: token, staffToken: staffToken, device: device, expires: expires}, nil
 }
 

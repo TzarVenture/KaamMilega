@@ -3,6 +3,9 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import { isAuthPage, loginPathFor, signupResumePath } from "./authPaths";
 const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+/** localStorage key: when this browser last made an admin request (ms since 1970) */
+export const ADMIN_LAST_CALL_KEY = "km_admin_last_call";
+
 const api = axios.create({
     baseURL: `${apiUrl}/api`,
     headers: {
@@ -21,6 +24,11 @@ api.interceptors.request.use(
             if (token) {
                 config.headers.Authorization = `Bearer ${token}`;
             }
+        }
+        // Admin requests keep the staff session alive on the server: remember the last one (shared
+        // by every tab) for the "you'll be signed out soon" warning
+        if (typeof window !== "undefined" && (config.url?.startsWith("/admin") || config.url?.startsWith("/staff/me"))) {
+            try { localStorage.setItem(ADMIN_LAST_CALL_KEY, String(Date.now())); } catch { /* private mode */ }
         }
         // File uploads can take longer than 20s on a slow connection
         if (typeof FormData !== "undefined" && config.data instanceof FormData && config.timeout === 20000) {

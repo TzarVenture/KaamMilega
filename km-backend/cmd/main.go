@@ -388,6 +388,8 @@ func appOptions() fx.Option {
 			staff.NewAuth,
 			AsRoute(staff.NewAuthApi),
 			AsRoute(staff.NewManageApi),
+			AsRoute(staff.NewRolesApi),
+			AsRoute(staff.NewHomeApi),
 			AsRoute(network.NewNetworkApi),
 			AsRoute(event.NewEventApi),
 			AsRoute(mentorship.NewMentorshipApi),

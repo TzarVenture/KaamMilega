@@ -16,6 +16,9 @@ import {
   WarningCircleIcon,
 } from '@phosphor-icons/react';
 import { AdminPageHeader, AdminPanel, EmptyState, SkeletonRows, StatCard, btn } from '@/components/admin/ui';
+import RoleHome from '@/components/admin/RoleHome';
+import { useStaffMe } from '@/components/admin/StaffContext';
+import { SUPER_ADMIN } from '@/lib/adminNav';
 
 interface PlatformStats {
   total_users?: number;
@@ -51,7 +54,24 @@ function ActivityIcon({ type }: { type?: string }) {
   return <UserCheckIcon size={20} className={cls} aria-hidden="true" />;
 }
 
+// Each role gets its own home (admin platform phase A03). Super admins keep the platform totals
+// below, with their queues and the latest audit entries on top.
 export default function AdminDashboardPage() {
+  const { me, loaded } = useStaffMe();
+  const isSuper = me?.staff.role_key === SUPER_ADMIN;
+  if (!loaded) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" aria-busy="true">
+        {Array.from({ length: 4 }, (_, i) => <div key={i} className="h-28 rounded-2xl bg-km-border-subtle animate-pulse" />)}
+      </div>
+    );
+  }
+  if (!isSuper) return <RoleHome me={me} />;
+  return <PlatformDashboard />;
+}
+
+function PlatformDashboard() {
+  const { me } = useStaffMe();
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -115,6 +135,10 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      <RoleHome me={me} embedded />
+
+      <section aria-labelledby="home-platform-totals">
+      <h2 id="home-platform-totals" className="text-sm font-semibold text-km-text-secondary mb-2">Platform totals</h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard label="Total users" value={value(stats?.total_users)} icon={UsersIcon} href="/admin/users"
           hint={isLoading ? undefined : `${fmt(stats?.jobseekers)} jobseekers, ${fmt(stats?.recruiters)} employers`} />
@@ -125,6 +149,7 @@ export default function AdminDashboardPage() {
         <StatCard label="Revenue" value={isLoading ? '–' : `₹${fmt(stats?.revenue)}`} icon={CurrencyInrIcon} iconClassName="text-km-skills-text"
           hint="Completed transactions" />
       </div>
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <AdminPanel title="Users by type" actions={<Link href="/admin/users" className="text-sm font-medium text-km-link hover:underline">View users</Link>} bodyClassName="p-5 space-y-4">
