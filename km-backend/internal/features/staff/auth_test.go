@@ -59,6 +59,13 @@ func (f *fakeAccounts) CreateForStaff(_ context.Context, mobile, _ string) (stri
 	return id, nil
 }
 
+func (f *fakeAccounts) RevokeAdmin(_ context.Context, userID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.admins, userID)
+	return nil
+}
+
 func (f *fakeAccounts) GrantAdmin(ctx context.Context, userID string) error {
 	m, err := f.repo.MemberByUserID(ctx, userID)
 	f.mu.Lock()

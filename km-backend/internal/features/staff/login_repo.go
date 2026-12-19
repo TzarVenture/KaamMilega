@@ -247,20 +247,22 @@ type Member struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	LastLoginAt    *time.Time `json:"last_login_at,omitempty"`
 	ActiveSessions int        `json:"active_sessions"`
+	// RemovedAt: taken off the team (status "removed"); the row stays for the audit trail
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
 }
 
 const memberSelect = `
 	SELECT s.id, s.user_id, s.name, COALESCE(s.email, '') AS email, s.mobile, s.status, s.role_id,
-		r.key AS role_key, r.name AS role_name, COALESCE(s.invited_by::text, '') AS invited_by, s.created_at, s.last_login_at,
+		r.key AS role_key, r.name AS role_name, COALESCE(s.invited_by::text, '') AS invited_by, s.created_at, s.last_login_at, s.removed_at,
 		(SELECT count(*) FROM staff_sessions ss WHERE ss.staff_id = s.id AND ss.revoked_at IS NULL
 			AND ss.expires_at > now() AND ss.last_seen_at > now() - interval '30 minutes') AS active_sessions
 	FROM staff s JOIN staff_roles r ON r.id = s.role_id`
 
-// ListMembers returns the whole team: active first, then invited and disabled, by name.
+// ListMembers returns the whole team: active first, then invited, disabled and removed, by name.
 func (r *Repository) ListMembers(ctx context.Context) ([]Member, error) {
 	rows := []Member{}
 	err := r.pg.DB.WithContext(ctx).Raw(memberSelect + `
-		ORDER BY CASE s.status WHEN 'active' THEN 0 WHEN 'invited' THEN 1 ELSE 2 END, lower(s.name), s.created_at`).Scan(&rows).Error
+		ORDER BY CASE s.status WHEN 'active' THEN 0 WHEN 'invited' THEN 1 WHEN 'disabled' THEN 2 ELSE 3 END, lower(s.name), s.created_at`).Scan(&rows).Error
 	return rows, err
 }
 
@@ -386,6 +388,31 @@ func (r *Repository) SetStatus(ctx context.Context, m *Member, status string) er
 		}
 		return nil
 	})
+}
+
+// errNotDisabled: only a disabled staff member can be removed from the team.
+var errNotDisabled = apperr.New("STAFF_NOT_DISABLED", "Disable this staff member first, then remove them from the team.")
+
+// Remove takes a disabled staff member off the team: status "removed", no email (so it can be
+// used again), every session ended. The row stays so the audit log keeps naming them.
+func (r *Repository) Remove(ctx context.Context, id, byStaffID string) error {
+	return r.pg.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Exec(`
+			UPDATE staff SET status = 'removed', email = NULL, removed_at = now(), removed_by = NULLIF(?, '')::uuid
+			WHERE id = ? AND status = 'disabled'`, byStaffID, id)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errNotDisabled
+		}
+		return tx.Exec(`UPDATE staff_sessions SET revoked_at = now() WHERE staff_id = ? AND revoked_at IS NULL`, id).Error
+	})
+}
+
+// SetName changes the name the admin area shows for a staff member.
+func (r *Repository) SetName(ctx context.Context, id, name string) error {
+	return r.pg.DB.WithContext(ctx).Exec(`UPDATE staff SET name = ? WHERE id = ?`, name, id).Error
 }
 
 // SetEmail changes a staff member's email (lower case; "" clears it).
@@ -546,8 +573,14 @@ func (r *Repository) acceptInvite(ctx context.Context, challengeID, inviteID, us
 		if len(inv) == 0 {
 			return errInviteUsed
 		}
+		// Someone removed from the team earlier comes back on their old row (so the audit trail
+		// stays one person); anyone else on the team already, or the email in use, is refused
+		var removedID string
+		if err := tx.Raw(`SELECT id FROM staff WHERE user_id = ? AND status = 'removed'`, userID).Scan(&removedID).Error; err != nil {
+			return err
+		}
 		var taken int64
-		if err := tx.Raw(`SELECT count(*) FROM staff WHERE user_id = ? OR lower(email) = ?`, userID, inv[0].Email).Scan(&taken).Error; err != nil {
+		if err := tx.Raw(`SELECT count(*) FROM staff WHERE (user_id = ? AND status <> 'removed') OR lower(email) = ?`, userID, inv[0].Email).Scan(&taken).Error; err != nil {
 			return err
 		}
 		if taken > 0 {
@@ -556,7 +589,15 @@ func (r *Repository) acceptInvite(ctx context.Context, challengeID, inviteID, us
 		if name == "" {
 			name = inv[0].Name
 		}
-		if err := tx.Raw(`
+		if removedID != "" {
+			if err := tx.Raw(`
+				UPDATE staff SET name = ?, email = ?, mobile = ?, status = 'active', role_id = ?, invited_by = ?::uuid,
+					removed_at = NULL, removed_by = NULL
+				WHERE id = ? RETURNING id`,
+				name, inv[0].Email, mobile, inv[0].RoleID, nullString(inv[0].InvitedBy), removedID).Scan(&staffID).Error; err != nil {
+				return err
+			}
+		} else if err := tx.Raw(`
 			INSERT INTO staff (user_id, name, email, mobile, status, role_id, invited_by)
 			VALUES (?, ?, ?, ?, 'active', ?, ?::uuid) RETURNING id`,
 			userID, name, inv[0].Email, mobile, inv[0].RoleID, nullString(inv[0].InvitedBy)).Scan(&staffID).Error; err != nil {

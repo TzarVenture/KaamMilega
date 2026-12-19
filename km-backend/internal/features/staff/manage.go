@@ -30,6 +30,9 @@ var (
 	errAboveYou   = apperr.New("STAFF_ABOVE_FORBIDDEN", "That role can do things your role can't, so you can't give it or manage someone who has it.")
 	errSuperOnly  = apperr.New("STAFF_SUPER_FORBIDDEN", "Only a Super admin can do this.")
 	errNoMember   = apperr.New("STAFF_NOT_FOUND", "This staff member was not found.")
+	errRemoved    = apperr.New("STAFF_REMOVED", "This person was removed from the team. Invite them again to bring them back.")
+	errBadName    = apperr.New("NAME_INVALID", "Please enter their name.")
+	errNameCheck  = apperr.New("STAFF_NAME_MISMATCH", "Type their name exactly as shown to confirm.")
 	errNoRole     = apperr.New("ROLE_NOT_FOUND", "This role was not found.")
 	errNoInvite   = apperr.New("INVITE_NOT_FOUND", "This invite was not found or is no longer open.")
 	errNoSession  = apperr.New("SESSION_NOT_FOUND", "This session was not found.")
@@ -63,6 +66,8 @@ func (a *ManageApi) Setup(app *fiber.App) {
 	admin.Get("/:id/sessions", access.RequirePermission(access.StaffManage), a.sessions)
 	admin.Put("/:id/role", access.RequirePermission(access.StaffManage), a.setRole)
 	admin.Put("/:id/email", access.RequirePermission(access.StaffManage), a.setEmail)
+	admin.Put("/:id/name", access.RequirePermission(access.StaffManage), a.setName)
+	admin.Post("/:id/remove", access.RequirePermission(access.StaffManage), a.remove)
 	admin.Post("/:id/disable", access.RequirePermission(access.StaffManage), a.disable)
 	admin.Post("/:id/enable", access.RequirePermission(access.StaffManage), a.enable)
 	admin.Post("/:id/logout", access.RequirePermission(access.StaffManage), a.forceLogout)
@@ -111,6 +116,9 @@ func (a *ManageApi) target(c *fiber.Ctx) (*Member, access.Grant, error) {
 	}
 	if m == nil {
 		return nil, actor, errNoMember
+	}
+	if m.Status == "removed" {
+		return nil, actor, errRemoved
 	}
 	return m, actor, a.canManage(c.UserContext(), actor, m)
 }
@@ -462,6 +470,80 @@ func (a *ManageApi) setStatus(c *fiber.Ctx, status, action string) error {
 		}
 	}
 	return a.recordAndReturn(c, action, m, "")
+}
+
+// setName godoc
+// @Summary      Change a staff member's name (staff.manage)
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Param        id    path  string             true  "Staff id"
+// @Param        body  body  map[string]string  true  "{name}"
+// @Success      200  {object}  Member
+// @Router       /api/admin/staff/{id}/name [put]
+func (a *ManageApi) setName(c *fiber.Ctx) error {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request"})
+	}
+	name := strings.Join(strings.Fields(req.Name), " ")
+	if name == "" || len(name) > 100 {
+		return respond(c, errBadName)
+	}
+	m, _, err := a.target(c)
+	if err != nil {
+		return respond(c, err)
+	}
+	if name == m.Name {
+		return c.JSON(m)
+	}
+	if err := a.repo.SetName(c.UserContext(), m.ID, name); err != nil {
+		return respond(c, err)
+	}
+	return a.recordAndReturn(c, "staff.rename", m, "")
+}
+
+// remove godoc
+// @Summary      Remove a disabled staff member from the team (staff.manage)
+// @Description  The person must be disabled first, and the request repeats their name to confirm.
+// @Description  The row stays for the audit log; the email is freed and the mobile can be invited again.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Param        id    path  string             true  "Staff id"
+// @Param        body  body  map[string]string  true  "{confirm_name, reason}"
+// @Success      200  {object}  Member
+// @Router       /api/admin/staff/{id}/remove [post]
+func (a *ManageApi) remove(c *fiber.Ctx) error {
+	var req struct {
+		ConfirmName string `json:"confirm_name"`
+		Reason      string `json:"reason"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request"})
+	}
+	m, actor, err := a.target(c)
+	if err != nil {
+		return respond(c, err)
+	}
+	if m.Status != "disabled" {
+		return respond(c, errNotDisabled)
+	}
+	if !strings.EqualFold(strings.Join(strings.Fields(req.ConfirmName), " "), strings.Join(strings.Fields(m.Name), " ")) {
+		return respond(c, errNameCheck)
+	}
+	ctx := c.UserContext()
+	if err := a.repo.Remove(ctx, m.ID, actor.StaffID); err != nil {
+		return respond(c, err)
+	}
+	access.Forget(m.UserID)
+	// The admin label goes too: it marked a team member's account. Their member account stays.
+	if err := a.accounts.RevokeAdmin(ctx, m.UserID); err != nil {
+		log.Printf("staff: taking the admin label off a removed staff member: %v", err)
+	}
+	return a.recordAndReturn(c, "staff.remove", m, truncate(strings.TrimSpace(req.Reason), 500))
 }
 
 // forceLogout godoc

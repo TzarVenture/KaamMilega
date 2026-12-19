@@ -45,6 +45,8 @@ type Accounts interface {
 	// member's, so its mobile and email (which the staff sign-in uses) can only be changed by
 	// someone who manages roles, and it keeps the account out of member suggestions and counts.
 	GrantAdmin(ctx context.Context, userID string) error
+	// RevokeAdmin takes the admin label off again, once the person is removed from the team.
+	RevokeAdmin(ctx context.Context, userID string) error
 }
 
 const (
@@ -178,9 +180,10 @@ func (a *Auth) StartJoin(ctx context.Context, token, mobile string) (string, err
 		return "", err
 	}
 	if userID != "" {
+		// Someone removed from the team may be invited again
 		if m, err := a.repo.MemberByUserID(ctx, userID); err != nil {
 			return "", err
-		} else if m != nil {
+		} else if m != nil && m.Status != "removed" {
 			return "", errAlreadyStaff
 		}
 	}

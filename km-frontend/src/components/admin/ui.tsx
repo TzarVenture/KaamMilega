@@ -318,7 +318,10 @@ export function RowMenu({ label, children }: {
         if (!r) return;
         // Open upwards when the button sits in the lower part of the screen
         const up = r.bottom > window.innerHeight * 0.6;
-        setPos({ top: up ? r.top - 4 : r.bottom + 4, right: window.innerWidth - r.right, up });
+        // Keep the whole menu (w-56, 224px) on screen even when the button is scrolled part-way
+        // out of a wide table
+        const right = Math.min(Math.max(8, window.innerWidth - r.right), Math.max(8, window.innerWidth - 224 - 8));
+        setPos({ top: up ? r.top - 4 : r.bottom + 4, right, up });
     };
 
     return (
